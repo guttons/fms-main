@@ -29,6 +29,8 @@ export default defineConfig(({ mode }) => {
           output: {
             manualChunks(id) {
               if (id.includes('node_modules')) {
+                if (id.includes('xlsx')) return 'xlsx';
+                if (id.includes('jspdf') || id.includes('html2canvas')) return 'pdf';
                 if (id.includes('recharts')) return 'recharts';
                 if (id.includes('lucide-react')) return 'lucide';
                 if (id.includes('@supabase')) return 'supabase';

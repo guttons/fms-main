@@ -4,6 +4,7 @@ import { Anchor, Droplet, FileText, CheckCircle, Scale, Thermometer, AlertOctago
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { FuelType, UserRole } from '../types';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface DischargeLog {
     id: string;
@@ -996,19 +997,19 @@ export const TankerDischarge: React.FC = () => {
       await createAlert({
         severity: 'low',
         message: `Bulk import completed: ${curCalcs.summary.totalObservedVolume.toLocaleString()} KL discharged into tanks from vessel ${tankerName}`,
-        timestamp: new Date().toISOString(),
+        timestamp: serverTimeService.getServerIso(),
         acknowledged: false,
         targetRole: UserRole.DEPOT_MANAGER
       });
 
       // 3. Log detailed report locally
       const newLog: DischargeLog = {
-        id: `d${Date.now()}`,
+        id: `d${serverTimeService.getServerEpochMs()}`,
         vessel: tankerName.toUpperCase(),
         bol: bolNo.toUpperCase(),
         product: fuelProduct,
         quantity: curCalcs.summary.metricTonsAir || curCalcs.summary.totalObservedVolume,
-        date: new Date().toLocaleDateString(),
+        date: serverTimeService.getServerDate(),
         status: 'COMPLETED',
         tankName: curTanks.tank1.after.tankId ? curTanks.tank1.after.tankId : 'DEPOT TANK',
         
@@ -2190,7 +2191,7 @@ export const TankerDischarge: React.FC = () => {
                       bol: reportType === 'JETA1' ? jetA1Header.shipmentNo : (reportType === 'MGO' ? mgoHeader.reportNo : petrolHeader.reportNo),
                       product: reportType === 'JETA1' ? FuelType.JET_A1 : (reportType === 'MGO' ? FuelType.DIESEL : FuelType.PETROL),
                       quantity: activeCalcs.summary.metricTonsAir || activeCalcs.summary.totalObservedVolume,
-                      date: new Date().toLocaleDateString(),
+                      date: serverTimeService.getServerDate(),
                       tankName: activeTanks.tank1.before.tankId || 'DEPOT TANK',
                       
                       isDetailedReport: true,

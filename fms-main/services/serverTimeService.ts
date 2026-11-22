@@ -84,6 +84,10 @@ class ServerTimeService {
   /**
    * Performs high-precision clock synchronization with the server.
    */
+  public async syncWithServer(): Promise<boolean> {
+    return this.syncTime();
+  }
+
   public async syncTime(): Promise<boolean> {
     if (this.isSyncing) return false;
     this.isSyncing = true;

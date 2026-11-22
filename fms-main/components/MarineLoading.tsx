@@ -9,6 +9,7 @@ import { supabaseService } from '../services/supabaseService';
 import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice } from '../services/invoicePdfService';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface MarineLoadingLog {
     id: string;
@@ -125,7 +126,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
     visualCheck: false,
     waterCheck: false,
     deliveryNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: serverTimeService.getServerDate(),
     operatorName: '',
     supervisorName: '',
     signerName: '',
@@ -260,11 +261,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
   };
 
   const setNow = (field: 'startTime' | 'endTime') => {
-    const now = new Date();
-    const hours = now.getHours().toString().padStart(2, '0');
-    const minutes = now.getMinutes().toString().padStart(2, '0');
-    const timeStr = `${hours}:${minutes}`;
-    setFormData(prev => ({ ...prev, [field]: timeStr }));
+    setFormData(prev => ({ ...prev, [field]: serverTimeService.getServerTimeString() }));
   };
 
   const getPreviewTicket = () => {
@@ -360,8 +357,8 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
     setShowConfirmModal(false);
 
     try {
-      const newLogId = `ml-${Date.now()}`;
-      const signedTimestamp = new Date().toISOString();
+      const newLogId = `ml-${serverTimeService.getServerEpochMs()}`;
+      const signedTimestamp = serverTimeService.getServerIso();
 
       // Save to global flight/operations log
       const logToSave: FlightLog = {
@@ -383,8 +380,8 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
         intDom: 'DOM',
         deliveryNumber: finalDeliveryNumber || undefined,
         operationalDate: formData.date,
-        timestampStart: formData.startTime ? new Date(`${formData.date}T${formData.startTime}:00`).toISOString() : `${formData.date}T00:00:00.000Z`,
-        timestampFinalEnd: formData.endTime ? new Date(`${formData.date}T${formData.endTime}:00`).toISOString() : `${formData.date}T00:00:00.000Z`,
+        timestampStart: formData.startTime ? serverTimeService.toMaldivesIso(formData.date, formData.startTime) : `${formData.date}T00:00:00.000Z`,
+        timestampFinalEnd: formData.endTime ? serverTimeService.toMaldivesIso(formData.date, formData.endTime) : `${formData.date}T00:00:00.000Z`,
         timestampClearance: signedTimestamp,
         meterOpen: parsedMeterOpen,
         meterClose: parsedMeterClose,
@@ -451,7 +448,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
               await createAlert({
                 severity: 'medium',
                 message: `Replenishment requested for unit ${formData.refuellerId} (Low fuel: ${newVolume.toLocaleString()}L)`,
-                timestamp: new Date().toISOString(),
+                timestamp: serverTimeService.getServerIso(),
                 acknowledged: false,
                 targetRole: UserRole.DEPOT_OPERATOR
               });
@@ -468,7 +465,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
         await createAlert({
           severity: 'low',
           message: `Marine loading completed: ${formData.vesselName} loaded with ${parsedVolume.toLocaleString()}L from ${formData.refuellerId}${finalDeliveryNumber ? ` (Ticket: ${finalDeliveryNumber})` : ''}`,
-          timestamp: new Date().toISOString(),
+          timestamp: serverTimeService.getServerIso(),
           acknowledged: false,
           targetRole: UserRole.DEPOT_MANAGER
         });
@@ -503,7 +500,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
       visualCheck: false,
       waterCheck: false,
       deliveryNumber: '',
-      date: new Date().toISOString().split('T')[0],
+      date: serverTimeService.getServerDate(),
       operatorName: '',
       supervisorName: '',
       signerName: '',
@@ -928,7 +925,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('startTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim active:scale-95 cursor-pointer"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim active:scale-95 cursor-pointer min-h-[48px] min-w-[52px] flex items-center justify-center"
                                         title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />
@@ -949,7 +946,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('endTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim active:scale-95 cursor-pointer"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim active:scale-95 cursor-pointer min-h-[48px] min-w-[52px] flex items-center justify-center"
                                         title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />

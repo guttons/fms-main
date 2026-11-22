@@ -14,6 +14,7 @@ import { cleanAircraftTypeName } from '../services/aircraftLookupService';
 import { useFuelDispatch } from '../hooks/useFuelDispatch';
 import { FuelDispatchControl } from './FuelDispatchControl';
 import { useRolePermissions } from '../hooks/useRolePermissions';
+import { serverTimeService } from '../services/serverTimeService';
 
 export const COMMON_MLE_STANDS = [
   'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9',
@@ -170,7 +171,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
     crossCheckDailyFlights
   } = useOperationalData();
   const todayDate = selectedBriefingDate;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = serverTimeService.getServerDate();
   const isHistoricalView = selectedBriefingDate < todayStr;
 
   const crossCheckResults = crossCheckDailyFlights ? crossCheckDailyFlights(todayDate) : [];
@@ -397,7 +398,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
 
     try {
       await addFlightJob({
-        id: `fj-${Date.now()}`,
+        id: `fj-${serverTimeService.getServerEpochMs()}`,
         flightNumber: flight,
         aircraftReg: ac,
         aircraftType: ac,
@@ -1023,7 +1024,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
 
   const handleAddAdhocFlight = async (flightData: AdhocFlightData) => {
     const newAdhoc = {
-      id: `ah-custom-${Date.now()}`,
+      id: `ah-custom-${serverTimeService.getServerEpochMs()}`,
       flightNumber: flightData.flightNumber,
       std: flightData.std,
       sta: '---',

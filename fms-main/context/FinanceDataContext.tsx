@@ -1822,11 +1822,11 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
         const short = amount - remaining;
         
         const newReq: FuelRequest = {
-          id: `fr-${Date.now()}`,
+          id: `fr-${serverTimeService.getServerEpochMs()}`,
           deliveryNumber: `${Math.floor(312000 + Math.random() * 9000)}`,
           customerId,
           customerName: customer.name,
-          date: new Date().toISOString().split('T')[0],
+          date: serverTimeService.getServerDate(),
           quantityLiters,
           pricePerLiter,
           amount,
@@ -1871,11 +1871,11 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
         );
 
         const newReq: FuelRequest = {
-          id: `fr-${Date.now()}`,
+          id: `fr-${serverTimeService.getServerEpochMs()}`,
           deliveryNumber: `${Math.floor(312000 + Math.random() * 9000)}`,
           customerId,
           customerName: customer.name,
-          date: new Date().toISOString().split('T')[0],
+          date: serverTimeService.getServerDate(),
           quantityLiters,
           pricePerLiter,
           amount,
@@ -1927,11 +1927,11 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
       );
 
       const newReq: FuelRequest = {
-        id: `fr-${Date.now()}`,
+        id: `fr-${serverTimeService.getServerEpochMs()}`,
         deliveryNumber: `${Math.floor(312000 + Math.random() * 9000)}`,
         customerId,
         customerName: customer.name,
-        date: new Date().toISOString().split('T')[0],
+        date: serverTimeService.getServerDate(),
         quantityLiters,
         pricePerLiter,
         amount,
@@ -1965,11 +1965,11 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
       return { success: true, message: `Credit Uplift approved! Fuel delivery registered. Invoicing will trigger in the next periodic run.` };
     } else {
       const newReq: FuelRequest = {
-        id: `fr-${Date.now()}`,
+        id: `fr-${serverTimeService.getServerEpochMs()}`,
         deliveryNumber: `${Math.floor(312000 + Math.random() * 9000)}`,
         customerId,
         customerName: customer.name,
-        date: new Date().toISOString().split('T')[0],
+        date: serverTimeService.getServerDate(),
         quantityLiters,
         pricePerLiter,
         amount,
@@ -2027,14 +2027,14 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
       const invNum = `FFF/2025/250000${Math.floor(1200 + Math.random() * 200)}`;
 
       newInvoices.push({
-        id: `inv-${Date.now()}-${customerId}`,
+        id: `inv-${serverTimeService.getServerEpochMs()}-${customerId}`,
         invoiceNumber: invNum,
         customerId,
         customerName: customer.name,
         classification,
         amount: totalAmount,
         period: classification === 'ADVANCE' ? 'Weekly Uplifts' : classification === 'CREDIT' ? 'Monthly Accumulation' : 'Immediate Cash Run',
-        date: new Date().toISOString().split('T')[0],
+        date: serverTimeService.getServerDate(),
         status: 'UNPAID',
         remainingAmount: totalAmount
       });
@@ -2090,8 +2090,8 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     if (!customer) return;
 
     const newRecord: ProformaRecord = {
-      id: `prof-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
+      id: `prof-${serverTimeService.getServerEpochMs()}`,
+      date: serverTimeService.getServerDate(),
       customerId,
       customerName: customer.name,
       amount,
@@ -2140,9 +2140,9 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     const fobValue = Math.round(barrels * plattsRate);
 
     const newPR: ProcurementPR = {
-      id: `pr-${Date.now()}`,
+      id: `pr-${serverTimeService.getServerEpochMs()}`,
       prNumber: `PR-2026-${Math.floor(10 + Math.random() * 90)}`,
-      date: new Date().toISOString().split('T')[0],
+      date: serverTimeService.getServerDate(),
       fuelType,
       quantityLiters,
       plattsRate,
@@ -2221,7 +2221,7 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
       originalValue,
       surchargeAmount: amount,
       notes,
-      date: new Date().toISOString().split('T')[0]
+      date: serverTimeService.getServerDate()
     };
 
     setSurcharges(prev => [newSurcharge, ...prev]);
@@ -2274,7 +2274,7 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     supabaseService.upsertFinCustomers([normalized]).catch(err => {
       console.warn('[Finance] Failed to upsert customer to Supabase, queueing offline outbox:', err);
       fmsDb.enqueueOutbox({
-        idempotencyKey: `customer-upsert-${normalized.id}-${Date.now()}`,
+        idempotencyKey: `customer-upsert-${normalized.id}-${serverTimeService.getServerEpochMs()}`,
         entityType: 'customer',
         entityId: normalized.id,
         action: 'UPDATE',
@@ -2482,11 +2482,11 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
         (payload.flightNumber || '').toUpperCase().startsWith('VP');
 
       const newReq: FuelRequest = {
-        id: payload.id ? `fr-${payload.id}` : `fr-${Date.now()}`,
+        id: payload.id ? `fr-${payload.id}` : `fr-${serverTimeService.getServerEpochMs()}`,
         deliveryNumber: payload.deliveryNumber || `${Math.floor(312000 + Math.random() * 9000)}`,
         customerId: customer.id,
         customerName: customer.name,
-        date: payload.date || new Date().toISOString().split('T')[0],
+        date: payload.date || serverTimeService.getServerDate(),
         quantityLiters: volume,
         pricePerLiter,
         amount,
@@ -2537,8 +2537,8 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
 
       const newBalance = customer.classification === 'ADVANCE' ? nextAdvance : nextRunning;
       const eventRecord: RealTimeDeductionEvent = {
-        id: `ded-${Date.now()}`,
-        timestamp: new Date().toISOString(),
+        id: `ded-${serverTimeService.getServerEpochMs()}`,
+        timestamp: serverTimeService.getServerIso(),
         deliveryNumber: newReq.deliveryNumber,
         flightNumber: newReq.flightNumber,
         airlineName: airlineHolding?.name || payload.airline || customer.name,
@@ -2597,7 +2597,7 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
 
       deductFlightUpliftRealtime({
         id: log.id,
-        deliveryNumber: log.deliveryNumber || `TKT-${Date.now()}`,
+        deliveryNumber: log.deliveryNumber || `TKT-${serverTimeService.getServerEpochMs()}`,
         flightNumber: log.flightNumber || '',
         airline: log.airline || log.operatorName || '',
         co: log.co || '',
@@ -3058,51 +3058,92 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     ]);
   };
 
+  const contextValue = useMemo(() => ({
+    customers,
+    upcomingPayments,
+    invoices,
+    receipts,
+    proformaRegister,
+    fuelRequests,
+    varianceLogs,
+    procurementPRs,
+    surcharges,
+    mpdSales,
+    customsShipments,
+    realtimeDeductions,
+    
+    // Jet A-1 Fuel Rates Schedule
+    fuelRates,
+    activeUsdToMvrRate,
+    updateFuelRate,
+    addFuelRate,
+    deleteFuelRate,
+    getActiveFuelRate,
+    
+    // Actions
+    uploadSwiftCopy,
+    reviewSwiftCopy,
+    syncOracleReceipt,
+    submitFuelRequest,
+    upsertCustomerAccount,
+    deleteCustomerAccount,
+    resolveCustomerByFlightOrAirline,
+    deductFlightUpliftRealtime,
+    rollbackFlightDeduction,
+    updateFlightDeduction,
+    runBillingProcess,
+    applyFIFOLogic,
+    generateProforma,
+    approveVariance,
+    createProcurementPR,
+    verifyVendorInvoice,
+    raisePO,
+    enterAPInvoice,
+    addSurcharge,
+    resetAllFinanceMockData
+  }), [
+    customers,
+    upcomingPayments,
+    invoices,
+    receipts,
+    proformaRegister,
+    fuelRequests,
+    varianceLogs,
+    procurementPRs,
+    surcharges,
+    mpdSales,
+    customsShipments,
+    realtimeDeductions,
+    fuelRates,
+    activeUsdToMvrRate,
+    updateFuelRate,
+    addFuelRate,
+    deleteFuelRate,
+    getActiveFuelRate,
+    uploadSwiftCopy,
+    reviewSwiftCopy,
+    syncOracleReceipt,
+    submitFuelRequest,
+    upsertCustomerAccount,
+    deleteCustomerAccount,
+    resolveCustomerByFlightOrAirline,
+    deductFlightUpliftRealtime,
+    rollbackFlightDeduction,
+    updateFlightDeduction,
+    runBillingProcess,
+    applyFIFOLogic,
+    generateProforma,
+    approveVariance,
+    createProcurementPR,
+    verifyVendorInvoice,
+    raisePO,
+    enterAPInvoice,
+    addSurcharge,
+    resetAllFinanceMockData
+  ]);
+
   return (
-    <FinanceDataContext.Provider value={{
-      customers,
-      upcomingPayments,
-      invoices,
-      receipts,
-      proformaRegister,
-      fuelRequests,
-      varianceLogs,
-      procurementPRs,
-      surcharges,
-      mpdSales,
-      customsShipments,
-      realtimeDeductions,
-      
-      // Jet A-1 Fuel Rates Schedule
-      fuelRates,
-      activeUsdToMvrRate,
-      updateFuelRate,
-      addFuelRate,
-      deleteFuelRate,
-      getActiveFuelRate,
-      
-      // Actions
-      uploadSwiftCopy,
-      reviewSwiftCopy,
-      syncOracleReceipt,
-      submitFuelRequest,
-      upsertCustomerAccount,
-      deleteCustomerAccount,
-      resolveCustomerByFlightOrAirline,
-      deductFlightUpliftRealtime,
-      rollbackFlightDeduction,
-      updateFlightDeduction,
-      runBillingProcess,
-      applyFIFOLogic,
-      generateProforma,
-      approveVariance,
-      createProcurementPR,
-      verifyVendorInvoice,
-      raisePO,
-      enterAPInvoice,
-      addSurcharge,
-      resetAllFinanceMockData
-    }}>
+    <FinanceDataContext.Provider value={contextValue}>
       {children}
     </FinanceDataContext.Provider>
   );

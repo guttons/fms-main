@@ -6,7 +6,6 @@ import type { AirlineMaster, FlightMaster, AircraftMaster, AirlineHierarchyNode 
 import { supabaseService } from '../services/supabaseService';
 import { aircraftLookupService, normalizeRegistration, cleanAircraftTypeName } from '../services/aircraftLookupService';
 import type { NotificationType } from '../context/NotificationContext';
-import masterDbData from '../services/masterDbData.json';
 
 interface FlightMasterTabProps {
   push: (msg: string, type?: NotificationType) => void;
@@ -106,6 +105,7 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
       setSyncing(true);
       push('Syncing Master Database from BigQuery log dataset...', 'info');
       try {
+        const masterDbData = (await import('../services/masterDbData.json')).default;
         const stats = await supabaseService.bulkSeedMasterDB(masterDbData as any[]);
         push(`BigQuery Sync Complete! Synced ${stats.airlinesCount} Airlines (${stats.flightsCount} Flight Numbers, ${stats.aircraftsCount} Registered Aircrafts).`, 'success');
         await loadData();

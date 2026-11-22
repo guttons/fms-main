@@ -85,11 +85,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
   };
 
   const getTodayDateString = () => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
+    return serverTimeService.getServerDate();
   };
 
   const [formData, setFormData] = useState({
@@ -126,7 +122,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
       await createAlert({
         severity: 'low',
         message: `Replenishment Initiated: Refueller ${vehicleId} is being loaded at the depot`,
-        timestamp: new Date().toISOString(),
+        timestamp: serverTimeService.getServerIso(),
         acknowledged: false,
         targetRole: UserRole.ITP_MANAGER
       });
@@ -199,11 +195,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
   };
 
   const setNow = (field: 'startTime' | 'endTime') => {
-    const now = new Date();
-    const hours = now.getHours().toString().padStart(2, '0');
-    const minutes = now.getMinutes().toString().padStart(2, '0');
-    const timeStr = `${hours}:${minutes}`;
-    setFormData(prev => ({ ...prev, [field]: timeStr }));
+    setFormData(prev => ({ ...prev, [field]: serverTimeService.getServerTimeString() }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -303,7 +295,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
         try {
           const raw = localStorage.getItem('fms_bridging_logs');
           const list = raw ? JSON.parse(raw) : [];
-          list.unshift({ ...logToSave, id: `bl-${Date.now()}` });
+          list.unshift({ ...logToSave, id: `bl-${serverTimeService.getServerEpochMs()}` });
           localStorage.setItem('fms_bridging_logs', JSON.stringify(list.slice(0, 500)));
         } catch {}
         
@@ -315,7 +307,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
           await createAlert({
             severity: 'low',
             message: `Replenishment Complete: Refueller ${formData.vehicleId} loaded with ${Number(formData.volume).toLocaleString()}L by ${formData.operatorName || user?.name || 'Operator'}`,
-            timestamp: new Date().toISOString(),
+            timestamp: serverTimeService.getServerIso(),
             acknowledged: false,
             targetRole: UserRole.ITP_MANAGER
           });
@@ -620,7 +612,8 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('startTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
+                                        title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />
                                     </button>
@@ -640,7 +633,8 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('endTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
+                                        title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />
                                     </button>

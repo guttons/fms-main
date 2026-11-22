@@ -8,6 +8,7 @@ import { useFinanceData } from '../context/FinanceDataContext';
 import { User, UserRole, FlightLog } from '../types';
 import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice } from '../services/invoicePdfService';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface LfsAfsProps {
     user?: User | null;
@@ -45,7 +46,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
     const [formData, setFormData] = useState({
         station: 'LFS', // LFS or AFS
         fuelType: 'Diesel', // Diesel, Petrol, Lube Oil, Internal
-        date: new Date().toISOString().split('T')[0],
+        date: serverTimeService.getServerDate(),
         invoiceNumber: '',
         vehicleReg: '',
         driverName: '', // Holds "On account of" value
@@ -215,8 +216,8 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
         setLoading(true);
         try {
             const parsedVolume = parseFloat(formData.volume.replace(/,/g, '')) || 0;
-            const signedTimestamp = new Date().toISOString();
-            const newLogId = `fs-${Date.now()}`;
+            const signedTimestamp = serverTimeService.getServerIso();
+            const newLogId = `fs-${serverTimeService.getServerEpochMs()}`;
             
             // ── Deduct fuel from the corresponding AFS / LFS tank if a matching tank exists ──
             const targetTankId = `${formData.station.toLowerCase()}-${formData.fuelType.toLowerCase()}`;
@@ -336,7 +337,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
         setFormData({
             station: 'LFS',
             fuelType: 'Diesel',
-            date: new Date().toISOString().split('T')[0],
+            date: serverTimeService.getServerDate(),
             invoiceNumber: '',
             vehicleReg: '',
             driverName: '',

@@ -106,6 +106,7 @@ export interface FlightJob {
   assignedOfficer?: string; // Officer User ID for Refueller
   assignedTeam?: string; // Team ID for Domestic/Refueller
   equipmentUsage?: 'HYDRANT' | 'REFUELLER';
+  estimatedFuel?: number;
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | string;
   vehicleId?: string;
   remarks?: string;

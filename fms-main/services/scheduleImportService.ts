@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx/dist/xlsx.full.min.js';
 import { InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, FlightJob, FlightLog } from '../types';
 import { serverTimeService } from './serverTimeService';
 
@@ -398,12 +397,25 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
   },
 
   /**
+   * Helper to convert row/col indices to Excel cell address (e.g. 0,0 -> A1)
+   */
+  encodeCellAddress(r: number, c: number): string {
+    let colStr = '';
+    let col = c;
+    while (col >= 0) {
+      colStr = String.fromCharCode((col % 26) + 65) + colStr;
+      col = Math.floor(col / 26) - 1;
+    }
+    return `${colStr}${r + 1}`;
+  },
+
+  /**
    * Checks if a row in SheetJS worksheet is highlighted red (signifying a cancelled flight)
    */
   isRowHighlightedRed(sheet: any, r: number, maxCol: number = 12): boolean {
     if (!sheet) return false;
     for (let c = 0; c < maxCol; c++) {
-      const cellAddress = XLSX.utils.encode_cell({ r, c });
+      const cellAddress = this.encodeCellAddress(r, c);
       const cell = sheet[cellAddress];
       if (!cell) continue;
 
@@ -457,11 +469,12 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
    *   A=#, C=AIRLINE, D=Days Of Ops, E=A/C TYPE, F=ROUTE, G=FLT NO, H=STA or STD (per sub-table), I=EFFECTIVE, J=SEATS
    *   Each airline has separate arrival (STA) and departure (STD) sub-tables with their own header rows.
    */
-  parseScheduleExcel(fileBuffer: ArrayBuffer, fileName: string, uploader: string = 'Admin'): { 
+  async parseScheduleExcel(fileBuffer: ArrayBuffer, fileName: string, uploader: string = 'Admin'): Promise<{ 
     schedules: InternationalSchedule[]; 
     errors: string[];
     stats: { totalRows: number; parsedCount: number; airlineCount: number; season: string }
-  } {
+  }> {
+    const XLSX = await import('xlsx/dist/xlsx.full.min.js');
     const workbook = XLSX.read(fileBuffer, { type: 'array', cellStyles: true, cellFormulas: true });
     const schedules: InternationalSchedule[] = [];
     const errors: string[] = [];

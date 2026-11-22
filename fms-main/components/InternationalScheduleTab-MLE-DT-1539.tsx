@@ -188,11 +188,11 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     }
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const buffer = event.target?.result as ArrayBuffer;
       if (buffer) {
         try {
-          const { schedules, errors, stats } = scheduleImportService.parseScheduleExcel(buffer, file.name, uploader);
+          const { schedules, errors, stats } = await scheduleImportService.parseScheduleExcel(buffer, file.name, uploader);
           setParsedSchedules(schedules);
           const domCount = schedules.filter(s => s.isDomestic).length;
           const intlCount = schedules.length - domCount;

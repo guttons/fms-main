@@ -9,6 +9,7 @@ import { UserRole, FlightLog } from '../types';
 import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice } from '../services/invoicePdfService';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface SeaplaneProps {
     user?: any;
@@ -37,7 +38,7 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
     const [formData, setFormData] = useState({
         operator: '',
         pumpId: 'SCADA',
-        date: new Date().toISOString().split('T')[0],
+        date: serverTimeService.getServerDate(),
         deliveryNumber: '',
         volume: '',
         officer: '',
@@ -177,8 +178,8 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
         try {
             const parsedVolume = parseFloat(formData.volume.replace(/,/g, '')) || 0;
             const chosenPump = (formData.pumpId || 'SCADA').toUpperCase();
-            const newLogId = `sp-${Date.now()}`;
-            const signedTimestamp = new Date().toISOString();
+            const newLogId = `sp-${serverTimeService.getServerEpochMs()}`;
+            const signedTimestamp = serverTimeService.getServerIso();
 
             const logToSave: FlightLog = {
                 id: newLogId,
@@ -277,7 +278,7 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
         setFormData({
             operator: '',
             pumpId: 'SCADA',
-            date: new Date().toISOString().split('T')[0],
+            date: serverTimeService.getServerDate(),
             deliveryNumber: '',
             volume: '',
             officer: '',

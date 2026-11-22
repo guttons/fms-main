@@ -444,7 +444,7 @@ const ScreenDashboard: React.FC<{
   useEffect(() => {
     const loadAssignments = async () => {
       try {
-        const todayDate = new Date().toISOString().split('T')[0];
+        const todayDate = serverTimeService.getServerDate();
         const data = await supabaseService.getDomesticAssignments(todayDate);
         if (data && data.length > 0) {
           setLocalDomesticAssignments(data);
@@ -1405,7 +1405,7 @@ const ScreenDashboard: React.FC<{
                                   <button
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
-                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
                                       title="Edit Aircraft Details"
                                   >
                                       <Pencil className="w-3 h-3" />
@@ -1450,7 +1450,7 @@ const ScreenDashboard: React.FC<{
                                   <button
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
-                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-0 group-hover:opacity-100 cursor-pointer"
+                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
                                       title="Edit Aircraft & Stand"
                                   >
                                       <Pencil className="w-3 h-3" />
@@ -1963,7 +1963,7 @@ const ScreenTimestamps: React.FC<{
                           <input
                               type="date"
                               required
-                              value={activeFlight?.operationalDate || selectedBriefingDate || new Date().toISOString().split('T')[0]}
+                              value={activeFlight?.operationalDate || selectedBriefingDate || serverTimeService.getServerDate()}
                               onChange={(e) => onInputChange('operationalDate' as any, e.target.value)}
                               onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
                               className="w-full pl-10 pr-4 py-3 bg-surface-dim border border-outline rounded-2xl text-[13px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:left-0 [&::-webkit-calendar-picker-indicator]:top-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
@@ -2855,7 +2855,7 @@ const ScreenQC: React.FC<{
                 signatureDataUrl={activeFlight?.signatureDataUrl || null}
                 onSignatureChange={(val) => {
                   onInputChange('signatureDataUrl', val);
-                  onInputChange('signedAt', val ? new Date().toISOString() : undefined);
+                  onInputChange('signedAt', val ? serverTimeService.getServerIso() : undefined);
                   onInputChange('declarationConfirmed', !!val);
                 }}
                 disabled={isReadOnly(user.role)}
@@ -2969,7 +2969,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
       const saved = localStorage.getItem(`fms_active_flight_${user?.id || ''}`);
       if (saved) {
         const parsed = JSON.parse(saved);
-        const today = new Date().toISOString().split('T')[0];
+        const today = serverTimeService.getServerDate();
         const flightDate = parsed?.operationalDate || (parsed?.timestampStart ? parsed.timestampStart.split('T')[0] : '');
         if (flightDate && flightDate !== today) {
           localStorage.removeItem(`fms_active_flight_${user?.id || ''}`);
@@ -2987,7 +2987,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
   const [cashCurrency, setCashCurrency] = useState<'USD' | 'MVR'>('USD');
   const [cashRate, setCashRate] = useState<string>('1.85');
   const [showVoidModal, setShowVoidModal] = useState(false);
-  const [voidForm, setVoidForm] = useState({ date: new Date().toISOString().split('T')[0], deliveryNumber: '' });
+  const [voidForm, setVoidForm] = useState({ date: serverTimeService.getServerDate(), deliveryNumber: '' });
   const [voidSaving, setVoidSaving] = useState(false);
   const [voidSuccess, setVoidSuccess] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -3085,7 +3085,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
         logType: 'FLIGHT' as const,
         deliveryNumber: `MLE-${voidForm.deliveryNumber}`,
         timestampStart: `${voidForm.date}T00:00:00.000Z`,
-        timestampClearance: new Date().toISOString(),
+        timestampClearance: serverTimeService.getServerIso(),
         meterOpen: 0,
         meterClose: 0,
         volume: 0,
@@ -3100,7 +3100,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
         setVoidSuccess(false);
         setShowVoidModal(false);
         setPaymentType('CREDIT');
-        setVoidForm({ date: new Date().toISOString().split('T')[0], deliveryNumber: '' });
+        setVoidForm({ date: serverTimeService.getServerDate(), deliveryNumber: '' });
       }, 2000);
     } catch (e) {
       console.error('Void save failed:', e);
@@ -3187,14 +3187,17 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
   useEffect(() => {
     activeFlightRef.current = activeFlight;
     if (activeFlight && activeFlight.flightNumber) {
-      try {
-        localStorage.setItem(`fms_active_flight_${user?.id || ''}`, JSON.stringify(activeFlight));
-        const normNo = (activeFlight.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-        const fDate = activeFlight.operationalDate || selectedBriefingDate || new Date().toISOString().split('T')[0];
-        if (normNo) {
-          localStorage.setItem(`fms_flight_draft_${normNo}_${fDate}`, JSON.stringify(activeFlight));
-        }
-      } catch {}
+      const handler = setTimeout(() => {
+        try {
+          localStorage.setItem(`fms_active_flight_${user?.id || ''}`, JSON.stringify(activeFlight));
+          const normNo = (activeFlight.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+          const fDate = activeFlight.operationalDate || selectedBriefingDate || serverTimeService.getServerDate();
+          if (normNo) {
+            localStorage.setItem(`fms_flight_draft_${normNo}_${fDate}`, JSON.stringify(activeFlight));
+          }
+        } catch {}
+      }, 300);
+      return () => clearTimeout(handler);
     }
   }, [activeFlight, user?.id, selectedBriefingDate]);
 
@@ -3395,7 +3398,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
       (job.id && j.id === job.id) ||
       ((j.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase() === normJobNo && (!j.date || j.date.split('T')[0] === targetFlightDate))
     );
-    const targetJobId = matchingJob?.id || matchingRawJob?.id || job.id || (normJobNo ? `fj-${normJobNo}` : `fj-${Date.now()}`);
+    const targetJobId = matchingJob?.id || matchingRawJob?.id || job.id || (normJobNo ? `fj-${normJobNo}` : `fj-${serverTimeService.getServerEpochMs()}`);
     const effectiveAssignee = matchingJob?.assignedTo || matchingRawJob?.assignedTo || job.assignedTo || (user.role === UserRole.ITP_OPERATOR || user.role === UserRole.ITP_HD_OPERATOR ? user.id : '');
 
     const cleanFlightNo = normJobNo;
@@ -3483,7 +3486,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
     const resolvedOperatorName = job.isAdhoc ? ((job as any).operatorName || matchingAdhoc?.operatorName || '') : '';
 
     // Check if there is a saved draft for this flight job on this date
-    const resolvedOpDate = targetFlightDate || new Date().toISOString().split('T')[0];
+    const resolvedOpDate = targetFlightDate || serverTimeService.getServerDate();
     let savedDraft: Partial<FlightLog> | null = null;
     try {
       const rawDraft = normJobNo ? localStorage.getItem(`fms_flight_draft_${normJobNo}_${resolvedOpDate}`) : null;
@@ -3712,14 +3715,8 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
       }
     }
 
-    const dateStr = activeFlight?.operationalDate || new Date().toISOString().split('T')[0];
-    const [year, month, day] = dateStr.split('-').map(Number);
-    const [hours, minutes] = timeVal.split(':').map(Number);
-    
-    const localDate = new Date();
-    localDate.setFullYear(year, month - 1, day);
-    localDate.setHours(hours, minutes, 0, 0);
-    const isoVal = localDate.toISOString();
+    const dateStr = activeFlight?.operationalDate || serverTimeService.getServerDate();
+    const isoVal = serverTimeService.toMaldivesIso(dateStr, timeVal);
     handleInputChange(field, isoVal);
 
     if (field === 'timestampClearance') {
@@ -3757,7 +3754,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
     isSubmittingOrCompletingRef.current = true;
     const currentActive = activeFlightRef.current || activeFlight;
     const normNo = (currentActive?.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-    const fDate = currentActive?.operationalDate || selectedBriefingDate || new Date().toISOString().split('T')[0];
+    const fDate = currentActive?.operationalDate || selectedBriefingDate || serverTimeService.getServerDate();
     try {
       localStorage.removeItem(`fms_active_flight_${user?.id || ''}`);
       if (normNo) {
@@ -3882,7 +3879,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
     if (finalDeliveryNumber) {
       // Exclude any ghost optimistic entry for the currently active flight in case a prior save attempt failed
       const currentNormFn = (activeFlight.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-      const currentOpDate = activeFlight.operationalDate || selectedBriefingDate || new Date().toISOString().split('T')[0];
+      const currentOpDate = activeFlight.operationalDate || selectedBriefingDate || serverTimeService.getServerDate();
       const logsForValidation = (flightLogs || []).filter(l => {
         if (!l) return false;
         const lFn = (l.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
@@ -3995,7 +3992,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
         resolvedTacticalOperator = isSeaplaneFlight ? '' : (assignedOpName || user.name);
       }
 
-      const newLogId = `op-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const newLogId = `op-${serverTimeService.getServerEpochMs()}-${Math.random().toString(36).slice(2, 7)}`;
 
       const logToSave: FlightLog = {
         id: newLogId,
@@ -4013,7 +4010,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
         timestampInitialEnd: activeFlight.timestampInitialEnd,
         timestampFinalStart: activeFlight.timestampFinalStart,
         timestampFinalEnd: activeFlight.timestampFinalEnd,
-        timestampClearance: activeFlight.timestampClearance || new Date().toISOString(),
+        timestampClearance: activeFlight.timestampClearance || serverTimeService.getServerIso(),
         std: resolvedStd,
         tobt: resolvedTobt,
         frtAirline: resolvedFrtAirline,
@@ -4039,8 +4036,8 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
           : (activeFlight.isAdhoc
               ? (activeFlight.co || activeFlight.operatorName || 'GENERAL AVIATION')
               : (getAirlineName(activeFlight.flightNumber || '', externalFlights) || activeFlight.airline || 'N/A')),
-        operationalDate: activeFlight.operationalDate || new Date().toISOString().split('T')[0],
-        created_at: new Date().toISOString(),
+        operationalDate: activeFlight.operationalDate || serverTimeService.getServerDate(),
+        created_at: serverTimeService.getServerIso(),
         psi: activeFlight.psi,
         lpm: activeFlight.lpm,
         officer: resolvedOfficer,
@@ -4057,9 +4054,9 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
         signerName: activeFlight.signerName ? activeFlight.signerName.toUpperCase() : undefined,
         signerDesignation: activeFlight.signerDesignation || undefined,
         signerEmail: activeFlight.signerEmail || undefined,
-        signedAt: activeFlight.signatureDataUrl ? (activeFlight.signedAt || new Date().toISOString()) : undefined,
+        signedAt: activeFlight.signatureDataUrl ? (activeFlight.signedAt || serverTimeService.getServerIso()) : undefined,
         declarationConfirmed: !!activeFlight.signatureDataUrl,
-        invoiceSavedAt: new Date().toISOString(),
+        invoiceSavedAt: serverTimeService.getServerIso(),
       };
 
       // Cache signature metadata for immediate/future invoice generation
@@ -4070,7 +4067,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
             signerName: (activeFlight.signerName || '').toUpperCase(),
             signerDesignation: activeFlight.signerDesignation,
             signerEmail: activeFlight.signerEmail,
-            signedAt: activeFlight.signedAt || new Date().toISOString()
+            signedAt: activeFlight.signedAt || serverTimeService.getServerIso()
           };
           if (finalDeliveryNumber) {
             localStorage.setItem(`fms_sig_${finalDeliveryNumber}`, JSON.stringify(sigPayload));
@@ -4112,7 +4109,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
               createAlert({
                 severity: 'medium',
                 message: `Replenishment requested for unit ${selectedVehicleId} (Low fuel: ${newVolume.toLocaleString()}L)`,
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }),
+                timestamp: serverTimeService.getServerTimeString(),
                 acknowledged: false,
                 targetRole: UserRole.DEPOT_OPERATOR
               }).catch(err => console.error("Auto alert trigger failed:", err));
@@ -4517,7 +4514,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                   signatureDataUrl={activeFlight.signatureDataUrl || null}
                   onSignatureChange={(val) => {
                     handleInputChange('signatureDataUrl', val);
-                    handleInputChange('signedAt', val ? new Date().toISOString() : undefined);
+                    handleInputChange('signedAt', val ? serverTimeService.getServerIso() : undefined);
                     handleInputChange('declarationConfirmed', !!val);
                   }}
                   designationPresets={[

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { User } from '../types';
 import { useOperationalData } from '../context/OperationalDataContext';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface ExecutiveModuleProps {
   user?: User | null;
@@ -200,13 +201,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
   const tanksCurrentLevel = useMemo(() => nffTanks.reduce((acc, t) => acc + t.currentLevel, 0) || 33765840, [nffTanks]);
 
   const [activeTab, setActiveTab] = useState<'daily' | 'shipment'>('daily');
-  const [currentDate, setCurrentDate] = useState<string>(() => {
-    const d = new Date();
-    const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  });
+  const [currentDate, setCurrentDate] = useState<string>(() => serverTimeService.getServerDate());
   const [initialStock, setInitialStock] = useState<number | null>(null);
   const activeInitialStock = initialStock !== null ? initialStock : tanksCurrentLevel;
 

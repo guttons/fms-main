@@ -1000,3 +1000,52 @@ input[type="checkbox"] {
     width: 0%;
   }
 }
+
+/* ─── Tablet & Mobile Usability Overhaul ─── */
+@media (max-width: 1024px) {
+  /* Prevent iOS automatic zoom on form input focus while preserving layout */
+  input[type="text"],
+  input[type="number"],
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="date"],
+  input[type="time"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Touch Targets - 44px/48px minimum touch ergonomics */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (pointer: coarse) {
+  .touch-target-coarse {
+    min-height: 48px;
+    min-width: 48px;
+  }
+}
+
+/* Responsive Table Scroll Container with Momentum Scrolling */
+.table-responsive-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* Safe Area Insets for Mobile Notches and Home Indicator */
+.safe-area-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+.safe-area-top {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}

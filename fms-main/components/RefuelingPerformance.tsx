@@ -3,6 +3,7 @@ import { User, FlightLog, FlightJob, isDomesticFlight, cleanRemarks } from '../t
 import { useOperationalData } from '../context/OperationalDataContext';
 import { haptic } from '../utils/haptics';
 import { DelayRecordsLog, DelayRecordsLogHandle } from './DelayRecordsLog';
+import { serverTimeService } from '../services/serverTimeService';
 import { 
   Gauge, 
   Plane, 
@@ -141,7 +142,8 @@ const getMinutesBetween = (startStr?: string, endStr?: string): number | null =>
   }
 };
 
-export const getLocalDateString = (d: Date = new Date()): string => {
+export const getLocalDateString = (d?: Date): string => {
+  if (!d) return serverTimeService.getServerDate();
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -390,21 +392,13 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
     });
   }, [flightLogs, flightJobs, logRev]);
 
-  // Dynamic Date string anchors based on client's local date
-  const todayStr = useMemo(() => getLocalDateString(new Date()), []);
-  const yesterdayStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return getLocalDateString(d);
-  }, []);
-  const sevenDaysAgoStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return getLocalDateString(d);
-  }, []);
+  // Dynamic Date string anchors based on authoritative server date
+  const todayStr = useMemo(() => serverTimeService.getServerDate(), []);
+  const yesterdayStr = useMemo(() => serverTimeService.getRelativeDate(-1), []);
+  const sevenDaysAgoStr = useMemo(() => serverTimeService.getRelativeDate(-7), []);
   const monthStartStr = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+    const parts = serverTimeService.getMaldivesParts();
+    return `${parts.year}-${String(parts.month).padStart(2, '0')}-01`;
   }, []);
 
   // Step 1: Filter enriched logs by the active date preset / custom date range
@@ -635,7 +629,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Refueling_Performance_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Refueling_Performance_${serverTimeService.getServerDate()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -682,7 +676,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `MACL_AOCC_Delay_Log_${new Date().toISOString().split('T')[0]}.csv`;
+      link.download = `MACL_AOCC_Delay_Log_${serverTimeService.getServerDate()}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     }

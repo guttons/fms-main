@@ -61,6 +61,7 @@ import {
   DomesticTeamAssignment,
   isStaffEligible
 } from '../services/assignmentEngine';
+import { serverTimeService } from '../services/serverTimeService';
 
 const STAFF_STATUS_PRESETS = [
   { id: 'SL', label: 'SL', color: 'bg-amber-500/10 text-amber-500 border border-amber-500/30' },
@@ -96,7 +97,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     updateDomesticAssignment
   } = useOperationalData();
   const activeStaff = staff && staff.length > 0 ? staff : MOCK_USERS;
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = serverTimeService.getServerDate();
   const isHistoricalView = selectedBriefingDate < todayStr;
 
   const [historyMap, setHistoryMap] = useState<Map<string, StaffAssignmentHistory>>(new Map());
@@ -398,9 +399,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
   const formattedBriefingDate = new Date(selectedBriefingDate + 'T00:00:00').toLocaleDateString('en-GB', { 
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' 
   });
-  const [currentTime] = useState(new Date().toLocaleTimeString('en-GB', { 
-    hour: '2-digit', minute: '2-digit' 
-  }));
+  const [currentTime] = useState(() => serverTimeService.getServerTimeString());
 
   // Local state for editing, initialized from context
   const [additionalInfo, setAdditionalInfo] = useState(briefingInfo?.info || []);
@@ -884,7 +883,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
   const handleAddAdhocFlight = async (flightData: AdhocFlightData) => {
     const newAdhoc = {
-      id: `ah-custom-${Date.now()}`,
+      id: `ah-custom-${serverTimeService.getServerEpochMs()}`,
       flightNumber: flightData.flightNumber,
       std: flightData.std,
       sta: '---',

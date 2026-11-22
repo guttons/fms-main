@@ -12,6 +12,7 @@ import { staffAuthService } from '../services/staffAuthService';
 import { supabaseService } from '../services/supabaseService';
 import { useStaffActivityTracker, ENABLE_REMOTE_STAFF_TRACKING } from '../hooks/useStaffActivityTracker';
 import { haptic } from '../utils/haptics';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface StaffTrackerProps {
   user: User;
@@ -70,7 +71,7 @@ export const isStaffMatch = (staffMember: any, target?: string | null): boolean 
  */
 export const isTodayLog = (log: FlightLog, todayDateStr?: string): boolean => {
   if (!log) return false;
-  const today = todayDateStr || new Date().toISOString().split('T')[0];
+  const today = todayDateStr || serverTimeService.getServerDate();
   if (log.operationalDate && log.operationalDate === today) return true;
   if (log.timestampStart && log.timestampStart.startsWith(today)) return true;
   if (log.timestampFinalEnd && log.timestampFinalEnd.startsWith(today)) return true;
@@ -124,7 +125,7 @@ export const formatTimelineTimestamp = (created_at?: string | null): string => {
 };
 
 export const getJobStartTime = (job: any, todayStr: string): string => {
-  if (!job) return new Date().toISOString();
+  if (!job) return serverTimeService.getServerIso();
   if (job.timestampStart) {
     const d = new Date(job.timestampStart);
     if (!isNaN(d.getTime())) return d.toISOString();
@@ -143,7 +144,7 @@ export const getJobStartTime = (job: any, todayStr: string): string => {
     const d = new Date(`${todayStr}T${cleanTime}`);
     if (!isNaN(d.getTime())) return d.toISOString();
   }
-  return new Date().toISOString();
+  return serverTimeService.getServerIso();
 };
 
 export const SHIFTS = ['Morning', 'Evening', 'Night'] as const;
@@ -245,7 +246,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   // Fetch today's flight logs from Supabase API to ensure completed liters and flight counts are 100% accurate
   const loadTodayFlightLogs = useCallback(async () => {
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = serverTimeService.getServerDate();
       const res = await supabaseService.getFlightLogs({ 
         startDate: todayStr, 
         endDate: todayStr,
@@ -288,7 +289,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   // Compute enriched staff data with real-time multi-device sync and today-only metrics
   const enrichedStaff = useMemo(() => {
     const effectiveStaff = remoteStaffList.length > 0 ? remoteStaffList : staff;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = serverTimeService.getServerDate();
 
     return effectiveStaff.map((s: any) => {
       // Check active in-progress job (STRICTLY TODAY — ignore previous dates & non-in-progress)
@@ -350,7 +351,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
 
       let isRecentlyActive = false;
       if (lastActive) {
-        const diffMs = Date.now() - new Date(lastActive).getTime();
+        const diffMs = serverTimeService.getServerEpochMs() - new Date(lastActive).getTime();
         isRecentlyActive = diffMs < 15 * 60 * 1000; // Active within past 15 mins
       }
 
@@ -398,7 +399,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
         timeSince = 'Active now';
         lastOnlineText = 'Active now';
       } else if (latestActiveTimestamp) {
-        const diffMs = Date.now() - new Date(latestActiveTimestamp).getTime();
+        const diffMs = serverTimeService.getServerEpochMs() - new Date(latestActiveTimestamp).getTime();
         const diffMins = Math.floor(diffMs / 60000);
         if (diffMins < 2) {
           timeSince = 'Active now';
@@ -431,7 +432,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   // Load shift briefing data for selected shift (Morning, Evening, Night)
   useEffect(() => {
     let isCancelled = false;
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = serverTimeService.getServerDate();
 
     try {
       const local = localStorage.getItem(`fms_briefing_info_${todayStr}_${selectedShift}`);
@@ -628,7 +629,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
           }
 
           // 2. Add real completed operations from today's flight logs
-          const todayStr = new Date().toISOString().split('T')[0];
+          const todayStr = serverTimeService.getServerDate();
           const staffLogs = allFlightLogs.filter(log => 
             isTodayLog(log, todayStr) && (
               isStaffMatch(selectedStaff, log.operatorId) ||
@@ -641,7 +642,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
           staffLogs.forEach(log => {
             const vol = Number(log.volume || (log as any).grossLiters || 0);
             const logRawTime = log.timestampFinalEnd || log.timestampStart || log.operationalDate;
-            let logIso = new Date().toISOString();
+            let logIso = serverTimeService.getServerIso();
             if (logRawTime) {
               const d = new Date(logRawTime);
               if (!isNaN(d.getTime())) logIso = d.toISOString();
@@ -682,7 +683,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
               activity_data: { 
                 description: `Airfield positioning active at ${selectedStaff.current_location.zone || 'Velana Airfield'} (±${selectedStaff.current_location.accuracy || 5}m)` 
               },
-              created_at: selectedStaff.current_location.timestamp || new Date().toISOString()
+              created_at: selectedStaff.current_location.timestamp || serverTimeService.getServerIso()
             });
           }
 
@@ -690,7 +691,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
           const hasLogin = timeline.some(t => t.activity_type === 'LOGIN');
           if (!hasLogin && ['ONLINE', 'ON_JOB', 'ON_BREAK'].includes(selectedStaff.liveStatus)) {
             const rawLogin = selectedStaff.last_active_at || selectedStaff.lastActiveAt;
-            let loginIso = new Date().toISOString();
+            let loginIso = serverTimeService.getServerIso();
             if (rawLogin) {
               const d = new Date(rawLogin);
               if (!isNaN(d.getTime())) loginIso = d.toISOString();

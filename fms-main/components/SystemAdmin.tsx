@@ -14,6 +14,7 @@ import { useNotification, NotificationType } from '../context/NotificationContex
 import { useOperationalData } from '../context/OperationalDataContext';
 import { supabaseService } from '../services/supabaseService';
 import { staffAuthService } from '../services/staffAuthService';
+import { serverTimeService } from '../services/serverTimeService';
 import { activityLogService, LogModule, LogAction } from '../services/activityLogService';
 import { FlightMasterTab } from './FlightMasterTab';
 import { InternationalScheduleTab } from './InternationalScheduleTab';
@@ -227,7 +228,7 @@ const StaffTab: React.FC<{
     email: '',
     designation: '',
     status: 'active',
-    joinDate: new Date().toISOString(),
+    joinDate: serverTimeService.getServerIso(),
     avatar: ''
   };
   const [form, setForm] = useState<Omit<StaffMember, 'id'>>(emptyForm);

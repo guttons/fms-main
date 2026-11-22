@@ -436,8 +436,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     
     // Auto-detect current shift based on Maldives authoritative time
     const parts = serverTimeService.getMaldivesParts();
-    const hour = parts.hours;
-    const min = parts.minutes;
+    const hour = parts.hour;
+    const min = parts.minute;
     const time = hour + min / 60;
     
     // Morning: 07:30 (7.5) to 16:00 (16.0)

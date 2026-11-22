@@ -4,6 +4,7 @@ import { RefreshCw, AlertTriangle, Save, Droplet, Plane, Fuel, Database, Search,
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { CALIBRATED_TANK_IDS, lookupVolumeSync, preloadCalibrationData } from '../services/calibrationService';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface StockProps {
   user?: User | null;
@@ -17,8 +18,10 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
   const [tempReadings, setTempReadings] = useState<Record<string, string>>({});
   const [sgReadings, setSgReadings] = useState<Record<string, string>>({});
   
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
-  const [layoutMode, setLayoutMode] = useState<'cards' | 'table'>('table'); // Default to Table mode!
+  const [selectedDate, setSelectedDate] = useState(serverTimeService.getServerDate());
+  const [layoutMode, setLayoutMode] = useState<'cards' | 'table'>(() => {
+    return typeof window !== 'undefined' && window.innerWidth < 1024 ? 'cards' : 'table';
+  });
   const [serviceTankDropdownOpen, setServiceTankDropdownOpen] = useState(false);
 
   // Preload calibration data on mount
@@ -194,7 +197,7 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
           {/* Sync Container */}
           <div className="flex items-center sm:bg-surface-dim sm:p-1.5 sm:rounded-2xl sm:border sm:border-outline sm:shadow-inner">
             <span className="hidden sm:block text-[10px] font-black text-on-surface-dim px-4 uppercase tracking-widest opacity-60">
-              Sync: {new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', hour12: false})}
+              Sync: {serverTimeService.getServerTimeString()}
             </span>
             <button className="p-3.5 hover:bg-surface-lowest rounded-xl border border-outline bg-surface-dim transition-all active:scale-95 shadow-sm">
               <RefreshCw className="w-4 h-4 text-primary" />

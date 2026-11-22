@@ -4,6 +4,7 @@ import { Logo } from './Logo';
 import { aiAssistantService, AIResponse, ConversationContext } from '../services/aiAssistantService';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useFinanceData } from '../context/FinanceDataContext';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface Message {
   id: string;
@@ -43,7 +44,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
           id: 'welcome-1',
           sender: 'ai',
           text: 'Hello! Welcome to MACL FMS Assistant.\n\nYou can search operational logs, fuel uplifts, sales summaries, tank storage levels, staff records, or refueler loading stats.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          timestamp: serverTimeService.getServerTimeString().slice(0, 5)
         }
       ]);
     }
@@ -67,10 +68,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     if (!query.trim() || isTyping) return;
 
     const userMsg: Message = {
-      id: `usr-${Date.now()}`,
+      id: `usr-${serverTimeService.getServerEpochMs()}`,
       sender: 'user',
       text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      timestamp: serverTimeService.getServerTimeString().slice(0, 5)
     };
 
     setMessages(prev => [...prev, userMsg]);
@@ -90,10 +91,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
       setConvCtx(updatedConvCtx);
 
       const aiMsg: Message = {
-        id: `ai-${Date.now()}`,
+        id: `ai-${serverTimeService.getServerEpochMs()}`,
         sender: 'ai',
         text: response.answer,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        timestamp: serverTimeService.getServerTimeString().slice(0, 5),
         responseObj: response
       };
 
@@ -103,10 +104,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
       setMessages(prev => [
         ...prev,
         {
-          id: `ai-err-${Date.now()}`,
+          id: `ai-err-${serverTimeService.getServerEpochMs()}`,
           sender: 'ai',
           text: 'I encountered an issue accessing historical operational logs. Showing available live system data.',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          timestamp: serverTimeService.getServerTimeString().slice(0, 5)
         }
       ]);
     } finally {

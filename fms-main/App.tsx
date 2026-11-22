@@ -1,38 +1,40 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
 import { IntoPlane } from './components/IntoPlane';
-import { Forecasting } from './components/Forecasting';
 import { Bridging } from './components/Bridging';
 import { TankerDischarge } from './components/TankerDischarge';
 import { Stock } from './components/Stock';
-import { LogHistory } from './components/LogHistory';
 import { Schedule } from './components/Schedule';
-import { ShiftBriefing } from './components/ShiftBriefing';
-import { SystemAdmin } from './components/SystemAdmin';
-import { CommercialReports } from './components/CommercialReports';
 import { Seaplane } from './components/Seaplane';
 import { EquipmentStatus } from './components/EquipmentStatus';
 import { MarineLoading } from './components/MarineLoading';
 import { LfsAfs } from './components/LfsAfs';
-import { FuelReports } from './components/FuelReports';
-import { RefuelingPerformance } from './components/RefuelingPerformance';
 import { Login } from './components/Login';
 import { Logo } from './components/Logo';
 import { BottomNav } from './components/BottomNav';
 import { NotificationProvider, useNotification, NotificationType } from './context/NotificationContext';
 import { OperationalDataProvider, useOperationalData } from './context/OperationalDataContext';
 import { FinanceDataProvider } from './context/FinanceDataContext';
-import { FinanceModule } from './components/FinanceModule';
-import { CustomerPortal } from './components/CustomerPortal';
-import { ExecutiveModule } from './components/ExecutiveModule';
 import { MOCK_USERS } from './constants';
-import { AIChatModal } from './components/AIChatModal';
-import { StaffTracker } from './components/StaffTracker';
 import { LocationPromptModal } from './components/LocationPromptModal';
 import { FullScreenAlert } from './components/FullScreenAlert';
 import { supabaseService } from './services/supabaseService';
+
+// Lazy-loaded heavy modules for route-level code splitting
+const Forecasting = lazy(() => import('./components/Forecasting').then(m => ({ default: m.Forecasting })));
+const FinanceModule = lazy(() => import('./components/FinanceModule').then(m => ({ default: m.FinanceModule })));
+const ExecutiveModule = lazy(() => import('./components/ExecutiveModule').then(m => ({ default: m.ExecutiveModule })));
+const SystemAdmin = lazy(() => import('./components/SystemAdmin').then(m => ({ default: m.SystemAdmin })));
+const RefuelingPerformance = lazy(() => import('./components/RefuelingPerformance').then(m => ({ default: m.RefuelingPerformance })));
+const FuelReports = lazy(() => import('./components/FuelReports').then(m => ({ default: m.FuelReports })));
+const CommercialReports = lazy(() => import('./components/CommercialReports').then(m => ({ default: m.CommercialReports })));
+const CustomerPortal = lazy(() => import('./components/CustomerPortal').then(m => ({ default: m.CustomerPortal })));
+const ShiftBriefing = lazy(() => import('./components/ShiftBriefing').then(m => ({ default: m.ShiftBriefing })));
+const LogHistory = lazy(() => import('./components/LogHistory').then(m => ({ default: m.LogHistory })));
+const StaffTracker = lazy(() => import('./components/StaffTracker').then(m => ({ default: m.StaffTracker })));
+const AIChatModal = lazy(() => import('./components/AIChatModal').then(m => ({ default: m.AIChatModal })));
 import { User, UserRole, FlightJob, Alert, EquipmentStatus as EqStatusEnum } from './types';
 import { Wifi, WifiOff, PanelLeft, X, Loader2, Search, Bell, User as UserIcon, AlertCircle, Sun, Moon, Eclipse, CheckCircle, Share2, Smartphone, Trash2, Download, Laptop, Globe, RefreshCw, Users, ArrowRight, Sparkles, BellRing, MapPin } from 'lucide-react';
 import { updatePWAManifestAndTheme, requestNotificationPermission, sendNativeNotification, subscribeToWebPush, unsubscribeFromWebPush, getPushSubscription } from './utils/pwa';
@@ -75,7 +77,10 @@ const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('sidebar-collapsed') === 'true';
+      const saved = localStorage.getItem('sidebar-collapsed');
+      if (saved !== null) return saved === 'true';
+      // Default to compact rail on iPad and tablet screens (<1200px)
+      return typeof window !== 'undefined' && window.innerWidth < 1200;
     } catch {
       return false;
     }
@@ -1070,7 +1075,7 @@ const AppContextContent: React.FC<any> = ({
     }) || null;
   }, [alerts, currentUser]);
 
-  const renderContent = (viewToRender = activeView) => {
+  const renderInnerContent = (viewToRender = activeView) => {
     // Dynamic Role-Based Access Control: ensure user has view permissions
     const permKey = viewToRender === 'admin' ? 'system-admin' : (viewToRender === 'reports' ? 'depot-reports' : viewToRender);
     if (currentUser?.role && currentUser.role !== UserRole.ADMIN && viewToRender !== 'dashboard' && !canView(permKey)) {
@@ -1183,6 +1188,22 @@ const AppContextContent: React.FC<any> = ({
           </div>
         );
     }
+  };
+
+  const renderContent = (viewToRender = activeView) => {
+    return (
+      <Suspense fallback={
+        <div className="flex flex-col items-center justify-center min-h-[50vh] p-8 text-center animate-in fade-in duration-200">
+          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-4">
+            <Loader2 className="w-6 h-6 text-primary animate-spin" />
+          </div>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-on-surface">Loading Module...</p>
+          <p className="text-[10px] font-mono text-on-surface-dim opacity-50 mt-1">MACL Fuel Management System</p>
+        </div>
+      }>
+        {renderInnerContent(viewToRender)}
+      </Suspense>
+    );
   };
 
   return (
@@ -2046,12 +2067,16 @@ const AppContextContent: React.FC<any> = ({
         </button>
 
         {/* FMS Generative AI Assistant Chatbot Modal */}
-        <AIChatModal
-          isOpen={isAIChatOpen}
-          onClose={() => setIsAIChatOpen(false)}
-          onNavigate={(view) => setActiveView(view as any)}
-          initialQuery={aiInitialQuery}
-        />
+        {isAIChatOpen && (
+          <Suspense fallback={null}>
+            <AIChatModal
+              isOpen={isAIChatOpen}
+              onClose={() => setIsAIChatOpen(false)}
+              onNavigate={(view) => setActiveView(view as any)}
+              initialQuery={aiInitialQuery}
+            />
+          </Suspense>
+        )}
 
         {/* Priority Full-Screen Beeping Alert Overlay */}
         {fullScreenAlert && (

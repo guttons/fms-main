@@ -379,7 +379,7 @@ export const DelayRecordsLog = React.forwardRef<DelayRecordsLogHandle, DelayReco
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `MACL_AOCC_Delay_Log_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = `MACL_AOCC_Delay_Log_${serverTimeService.getServerDate()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }, [filteredData]);

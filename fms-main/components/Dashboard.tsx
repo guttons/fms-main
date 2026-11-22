@@ -112,6 +112,28 @@ interface DashboardProps {
   onSelectEquipment?: (eqId: string) => void;
 }
 
+const ServerClockPill: React.FC = React.memo(() => {
+  const [time, setTime] = useState<Date>(() => serverTimeService.getServerTime());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      setTime(serverTimeService.getServerTime());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="bg-primary/10 text-primary px-4 py-2 rounded-xl font-black border border-primary/20 flex items-center text-[10px] uppercase tracking-widest gap-2" title="Synchronized with MACL FMS Master Server Time">
+      <Calendar className="w-3.5 h-3.5" />
+      <span>{time.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span>
+      <span className="opacity-40">|</span>
+      <Clock className="w-3.5 h-3.5" />
+      <span>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span>
+    </div>
+  );
+});
+
 export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onStartJob, onSelectEquipment }) => {
   const { tanks = [], equipment = [], briefingInfo, flightJobs = [], rawFlightJobs = [], externalFlights = [], domesticFlights = [], alerts = [], createAlert, acknowledgeAlert, staff = [], updateEquipmentStatus, domesticAssignments, selectedBriefingShift, serviceTankId, selectedBriefingDate, flightLogs = [], delayLogs = [] } = useOperationalData();
   const { notify } = useNotification();
@@ -126,14 +148,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   const [viewMode, setViewMode] = useState<'ITP' | 'DEPOT'>(isDepotRole ? 'DEPOT' : 'ITP');
   const [pendingRequests, setPendingRequests] = useState<Set<string>>(new Set());
   const [isAssetsCollapsed, setIsAssetsCollapsed] = useState(false);
-  const [currentServerTime, setCurrentServerTime] = useState<Date>(() => serverTimeService.getServerTime());
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentServerTime(serverTimeService.getServerTime());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const userAlerts = (alerts || []).filter(a => {
     if (!user) return false;
@@ -217,7 +231,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   useEffect(() => {
     const fetchAssignments = async () => {
       try {
-        const todayDate = new Date().toISOString().split('T')[0];
+        const todayDate = serverTimeService.getServerDate();
         
         // Fetch ALL assignments for Manager/Admin oversight
         const domesticData = await supabaseService.getDomesticAssignments(todayDate);
@@ -700,13 +714,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                    <h2 className="title-lg text-on-surface">Operations Hub</h2>
                    <p className="text-on-surface-dim font-bold italic tracking-tight">Welcome back, <span className="text-primary">{user.name}</span></p>
                </div>
-               <div className="bg-primary/10 text-primary px-4 py-2 rounded-xl font-black border border-primary/20 flex items-center text-[10px] uppercase tracking-widest gap-2" title="Synchronized with MACL FMS Master Server Time">
-                   <Calendar className="w-3.5 h-3.5" />
-                   <span>{currentServerTime.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span>
-                   <span className="opacity-40">|</span>
-                   <Clock className="w-3.5 h-3.5" />
-                   <span>{currentServerTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span>
-               </div>
+               <ServerClockPill />
            </div>
         </div>
 

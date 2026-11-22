@@ -5,7 +5,6 @@ import { TANKS, MOCK_USERS, EQUIPMENT } from '../constants';
 import { INITIAL_STAFF_LIST } from '../constants/staffList';
 import { fmsDb } from './db';
 import { syncEngine } from './syncEngine';
-import masterDbData from './masterDbData.json';
 import { INITIAL_MOCK_SCHEDULES, scheduleImportService } from './scheduleImportService';
 import { activityLogService, LogModule, LogAction } from './activityLogService';
 import { api, isBigQueryApiAvailable } from './apiClient';
@@ -3303,6 +3302,7 @@ export const supabaseService = {
     } catch (e) {}
 
     // Auto-seed from bundled master dataset for initial cross-device load
+    const masterDbData = (await import('./masterDbData.json')).default;
     await this.bulkSeedMasterDB(masterDbData as any[]);
     const freshlySeeded = await fmsDb.getAll<AirlineMaster>('airlines');
     return this.dedupeAirlines(freshlySeeded);

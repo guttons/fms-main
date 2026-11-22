@@ -86,7 +86,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       }`}
       style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
       >
-        <div className="flex items-center justify-around h-16 relative">
+        <div className="flex items-center justify-around h-[68px] relative">
           {/* Sliding Indicator */}
           {activeIndex !== -1 && (
             <div 
@@ -106,12 +106,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               <button
                 key={item.id}
                 onClick={() => handleNavClick(item.id)}
-                className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 transition-all duration-300 relative active:scale-95 ${
+                className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 min-h-[48px] transition-all duration-300 relative active:scale-95 ${
                   isActive ? 'text-primary' : 'text-on-surface-dim'
                 }`}
               >
-                <div className={`relative p-2 rounded-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive ? 'bg-primary/10 shadow-glow scale-110' : 'opacity-60 scale-100 hover:bg-primary/5'}`}>
-                  <Icon className={`w-5 h-5 transition-transform duration-500 ${isActive ? 'scale-110' : 'scale-100'}`} />
+                <div className={`relative p-1.5 rounded-xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${isActive ? 'bg-primary/10 shadow-glow scale-105' : 'opacity-60 scale-100 hover:bg-primary/5'}`}>
+                  <Icon className={`w-5 h-5 transition-transform duration-500 ${isActive ? 'scale-105' : 'scale-100'}`} />
                   {/* Badge Dot */}
                   {item.badge !== undefined && item.badge > 0 && (
                     <span className={`absolute -top-0.5 -right-0.5 w-4 h-4 ${item.badgeColor || 'bg-red-500'} rounded-full flex items-center justify-center text-white text-[9px] font-bold shadow-lg ring-2 ring-surface animate-pulse`}>
@@ -119,24 +119,34 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     </span>
                   )}
                 </div>
+                <span className={`text-[8.5px] font-black uppercase tracking-wider truncate max-w-[60px] mt-0.5 leading-none transition-colors ${
+                  isActive ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-70'
+                }`}>
+                  {item.label}
+                </span>
               </button>
             );
           })}
           
-          {/* Overflow Menu Button (replaces old sidebar "More" button) */}
+          {/* Overflow Menu Button */}
           {hasOverflow && (
             <button
               onClick={handleOverflowOpen}
-              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 group active:scale-95 transition-all duration-300 rounded-full ${
+              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 min-h-[48px] group active:scale-95 transition-all duration-300 rounded-full ${
                 isOverflowActive || isSheetOpen ? 'text-primary' : 'text-on-surface-dim'
               }`}
               aria-label="More options"
             >
-              <div className={`p-2 rounded-2xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                isOverflowActive || isSheetOpen ? 'bg-primary/10 shadow-glow scale-110' : 'opacity-60 group-hover:bg-primary/5'
+              <div className={`p-1.5 rounded-xl transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                isOverflowActive || isSheetOpen ? 'bg-primary/10 shadow-glow scale-105' : 'opacity-60 group-hover:bg-primary/5'
               }`}>
                 <SlidersHorizontal className={`w-5 h-5 transition-transform duration-500 ${isSheetOpen ? 'rotate-90 text-primary' : ''}`} />
               </div>
+              <span className={`text-[8.5px] font-black uppercase tracking-wider truncate max-w-[60px] mt-0.5 leading-none transition-colors ${
+                isOverflowActive || isSheetOpen ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-70'
+              }`}>
+                More
+              </span>
             </button>
           )}
         </div>

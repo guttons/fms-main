@@ -103,7 +103,7 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.beginPath();
-    ctx.arc(coords.x, coords.y, 1.5, 0, Math.PI * 2);
+    ctx.arc(coords.x, coords.y, 2.0, 0, Math.PI * 2);
     ctx.fillStyle = '#06b6d4'; // Cyan-500
     ctx.fill();
   };
@@ -118,7 +118,7 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
     const coords = getCanvasCoords(e);
 
     ctx.strokeStyle = '#06b6d4'; // Cyan signature stroke
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 

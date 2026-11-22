@@ -9,6 +9,7 @@ import { InternationalSchedule, ScheduleCrossCheckResult, CrossCheckStatus } fro
 import { useOperationalData } from '../context/OperationalDataContext';
 import { scheduleImportService } from '../services/scheduleImportService';
 import type { NotificationType } from '../context/NotificationContext';
+import { serverTimeService } from '../services/serverTimeService';
 
 interface InternationalScheduleTabProps {
   push: (msg: string, type?: NotificationType) => void;
@@ -59,12 +60,8 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1, 2, 3, 4, 5, 6, 7]);
   const [aircraftType, setAircraftType] = useState('B777-300ER');
   const [estimatedUpliftLiters, setEstimatedUpliftLiters] = useState(45000);
-  const [effectiveFrom, setEffectiveFrom] = useState(() => new Date().toISOString().split('T')[0]);
-  const [effectiveTo, setEffectiveTo] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 90);
-    return d.toISOString().split('T')[0];
-  });
+  const [effectiveFrom, setEffectiveFrom] = useState(() => serverTimeService.getServerDate());
+  const [effectiveTo, setEffectiveTo] = useState(() => serverTimeService.getRelativeDate(90));
 
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'INT' | 'DOM'>('ALL');
   const [crossCheckCategoryFilter, setCrossCheckCategoryFilter] = useState<'ALL' | 'INT' | 'DOM'>('ALL');
@@ -162,11 +159,11 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     }
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const buffer = event.target?.result as ArrayBuffer;
       if (buffer) {
         try {
-          const { schedules, errors, stats } = scheduleImportService.parseScheduleExcel(buffer, file.name, uploader);
+          const { schedules, errors, stats } = await scheduleImportService.parseScheduleExcel(buffer, file.name, uploader);
           setParsedSchedules(schedules);
           const domCount = schedules.filter(s => s.isDomestic).length;
           const intlCount = schedules.length - domCount;
@@ -224,9 +221,8 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     setDaysOfWeek([1, 2, 3, 4, 5, 6, 7]);
     setAircraftType('B777-300ER');
     setEstimatedUpliftLiters(45000);
-    setEffectiveFrom(new Date().toISOString().split('T')[0]);
-    const d = new Date(); d.setDate(d.getDate() + 90);
-    setEffectiveTo(d.toISOString().split('T')[0]);
+    setEffectiveFrom(serverTimeService.getServerDate());
+    setEffectiveTo(serverTimeService.getRelativeDate(90));
     setModalOpen(true);
   };
 
@@ -253,7 +249,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     if (!airlineName.trim()) return push('Airline name is required', 'warning');
 
     const item: InternationalSchedule = {
-      id: editingSchedule ? editingSchedule.id : `intl-sch-${Date.now()}`,
+      id: editingSchedule ? editingSchedule.id : `intl-sch-${serverTimeService.getServerEpochMs()}`,
       flightNumber: flightNumber.toUpperCase(),
       airlineCode: airlineCode.toUpperCase() || flightNumber.slice(0, 2).toUpperCase(),
       airlineName,
@@ -267,7 +263,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
       effectiveFrom,
       effectiveTo,
       isActive: editingSchedule ? editingSchedule.isActive : true,
-      uploadedAt: editingSchedule ? editingSchedule.uploadedAt : new Date().toISOString(),
+      uploadedAt: editingSchedule ? editingSchedule.uploadedAt : serverTimeService.getServerIso(),
       uploadedBy: currentUser?.name || 'System Admin',
       sourceFilename: editingSchedule ? editingSchedule.sourceFilename : 'Manual Entry'
     };
