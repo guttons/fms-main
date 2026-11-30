@@ -1353,36 +1353,49 @@ const ScreenDashboard: React.FC<{
                                      </button>
                                  )}
 
-                                {/* play action button if assigned to me, manager/admin, or completed */}
+                                {/* play action button if assigned to me, manager/admin, or completed — disabled when marked NO_FUEL */}
                                 {(canLogFlight || job.status === 'COMPLETED') && (
-                                    <button 
-                                        onClick={() => {
-                                            if (job.status === 'COMPLETED') {
-                                                const matchingLog = (flightLogs || []).find(l => l && l.flightNumber === job.flightNumber && l.status === 'COMPLETED');
-                                                if (matchingLog) {
-                                                    openPrintInvoice(matchingLog, user);
-                                                } else {
-                                                    notify(`Log for ${job.flightNumber} is finalized.`, "info");
+                                    dispatchStatus === 'NO_FUEL' && job.status !== 'COMPLETED' && displayStatus !== 'IN_PROGRESS' ? (
+                                        <button
+                                            type="button"
+                                            disabled
+                                            className="w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center border shadow-sm cursor-not-allowed bg-amber-500/10 text-amber-400 border-amber-500/30 opacity-75"
+                                            title="Marked as No Fuel Required by Manager — fueling disabled"
+                                        >
+                                            <Ban className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
+                                        </button>
+                                    ) : (
+                                        <button 
+                                            onClick={() => {
+                                                if (job.status === 'COMPLETED') {
+                                                    const matchingLog = (flightLogs || []).find(l => l && l.flightNumber === job.flightNumber && l.status === 'COMPLETED');
+                                                    if (matchingLog) {
+                                                        openPrintInvoice(matchingLog, user);
+                                                    } else {
+                                                        notify(`Log for ${job.flightNumber} is finalized.`, "info");
+                                                    }
+                                                } else if (dispatchStatus === 'NO_FUEL' && displayStatus !== 'IN_PROGRESS') {
+                                                    notify(`Flight ${job.flightNumber} is marked as No Fuel Required by the Manager.`, 'warning');
+                                                } else if (canLogFlight) {
+                                                    onStartJob(job);
                                                 }
-                                            } else if (canLogFlight) {
-                                                onStartJob(job);
-                                            }
-                                        }}
-                                        className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-all border shadow-sm cursor-pointer active:scale-95 ${
-                                            job.status === 'COMPLETED'
-                                                ? 'bg-success/10 text-success border-success/20 hover:bg-success hover:text-white'
-                                                : displayStatus === 'IN_PROGRESS'
-                                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/20'
-                                                : 'bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 border-sky-500/25'
-                                        }`}
-                                        title={job.status === 'COMPLETED' ? 'View / Print Invoice (PDF)' : displayStatus === 'IN_PROGRESS' ? 'Resume Fueling' : 'Start Job'}
-                                    >
-                                        {job.status === 'COMPLETED' ? (
-                                            <FileText className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
-                                        ) : (
-                                            <Play className="w-4 h-4 sm:w-5 sm:h-5 ml-0.5 fill-current" />
-                                        )}
-                                    </button>
+                                            }}
+                                            className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-all border shadow-sm cursor-pointer active:scale-95 ${
+                                                job.status === 'COMPLETED'
+                                                    ? 'bg-success/10 text-success border-success/20 hover:bg-success hover:text-white'
+                                                    : displayStatus === 'IN_PROGRESS'
+                                                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/20'
+                                                    : 'bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 border-sky-500/25'
+                                            }`}
+                                            title={job.status === 'COMPLETED' ? 'View / Print Invoice (PDF)' : displayStatus === 'IN_PROGRESS' ? 'Resume Fueling' : 'Start Job'}
+                                        >
+                                            {job.status === 'COMPLETED' ? (
+                                                <FileText className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
+                                            ) : (
+                                                <Play className="w-4 h-4 sm:w-5 sm:h-5 ml-0.5 fill-current" />
+                                            )}
+                                        </button>
+                                    )
                                   )}
                             </div>
                           </div>

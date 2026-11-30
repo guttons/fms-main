@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v10';
+const CACHE_NAME = 'fms-v11';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const STATIC_ASSETS = [
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/notification-badge.png',
   '/apple-touch-icon.png',
   '/icon-light.svg',
   '/icon-dark.svg',
@@ -93,7 +94,7 @@ self.addEventListener('push', (event) => {
   const notificationOptions = {
     body: payload.body || 'New operational update — tap to open',
     icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    badge: '/notification-badge.png',
     tag: payload.tag || `fms-alert-${alertId || `${alertType}-${flightNumber || Date.now()}`}`,
     renotify: true,
     requireInteraction: requiresFullscreen || payload.urgency === 'high' || severity === 'critical',

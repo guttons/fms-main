@@ -7,10 +7,11 @@ import {
 } from 'recharts';
 import { MOCK_USERS } from '../constants';
 import { FuelType, Tank, User, UserRole, FlightJob, Equipment, EquipmentStatus as EqStatus, EquipmentType, isDomesticFlight } from '../types';
-import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar } from 'lucide-react';
+import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar, Ban, CheckCheck, Fuel } from 'lucide-react';
 import { supabaseService } from '../services/supabaseService';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
+import { useFuelDispatch } from '../hooks/useFuelDispatch';
 import { equipmentBadgeClass, equipmentDotClass, equipmentBadgeSoftClass } from '../utils/equipmentColors';
 import { TankStatusGrid } from './TankStatusGrid';
 import { StockIcon } from './StockIcon';
@@ -190,6 +191,7 @@ const RotatingAirfieldCards: React.FC<{ serviceTankName: string }> = React.memo(
 export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onStartJob, onSelectEquipment }) => {
   const { tanks = [], equipment = [], briefingInfo, flightJobs = [], rawFlightJobs = [], externalFlights = [], domesticFlights = [], alerts = [], createAlert, acknowledgeAlert, staff = [], updateEquipmentStatus, domesticAssignments, selectedBriefingShift, serviceTankId, selectedBriefingDate, flightLogs = [], delayLogs = [] } = useOperationalData();
   const { notify } = useNotification();
+  const { getDispatchState } = useFuelDispatch(user);
   // Logic to determine initial view and if switching is allowed
 
   // Logic to determine initial view and if switching is allowed
@@ -909,7 +911,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                 </div>
                 {myTasks.map((job) => {
                     const delayed = isDelayed(job.sta, job.eta);
-                    const displayStatus = (delayed && job.status === 'PENDING') ? 'DELAYED' : job.status;
+                    const {
+                      dispatchStatus,
+                      isDispatchAcknowledged,
+                      dispatchRequestedTime,
+                      dispatchAcknowledgedTime
+                    } = getDispatchState(job);
+                    const isNoFuel = dispatchStatus === 'NO_FUEL' && job.status !== 'COMPLETED' && job.status !== 'IN_PROGRESS';
+                    const displayStatus = isNoFuel ? 'NO_FUEL' : ((delayed && job.status === 'PENDING') ? 'DELAYED' : job.status);
                     const usersList = staff && staff.length > 0 ? staff : MOCK_USERS;
                     const assignee = usersList.find(u => u.id === job.assignedTo || u.name?.toLowerCase() === job.assignedTo?.toLowerCase());
                     const officer = job.assignedOfficer ? usersList.find(u => u.id === job.assignedOfficer || u.name?.toLowerCase() === job.assignedOfficer?.toLowerCase()) : null;
@@ -917,7 +926,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                     const officerName = officer?.name || job.assignedOfficer || null;
                     
                     return (
-                        <div key={job.id} className="card-premium border-l-4 border-l-primary overflow-hidden active:scale-[0.99] transition-transform">
+                        <div key={job.id} className={`card-premium border-l-4 ${isNoFuel ? (isDispatchAcknowledged ? 'border-l-emerald-500/70' : 'border-l-amber-500/70') : 'border-l-primary'} overflow-hidden active:scale-[0.99] transition-transform`}>
                             <div className="p-5 sm:p-6">
                                 <div className="flex justify-between items-center mb-4 gap-4">
                                     <div className="min-w-0">
@@ -926,6 +935,29 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                                 <span>{job.stand || 'TBA'}</span>
                                             </div>
                                             <span className="text-2xl sm:text-3xl font-[900] text-on-surface tracking-tighter leading-none">{job.flightNumber}</span>
+                                            {dispatchStatus === 'NO_FUEL' && (
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                                    isDispatchAcknowledged
+                                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                                                        : 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+                                                }`}>
+                                                    {isDispatchAcknowledged ? <CheckCheck className="w-3 h-3" /> : <Ban className="w-3 h-3" />}
+                                                    <span>NO FUEL</span>
+                                                    {(isDispatchAcknowledged ? dispatchAcknowledgedTime : dispatchRequestedTime) && (
+                                                        <span className="font-mono opacity-85">{isDispatchAcknowledged ? `✓ ${dispatchAcknowledgedTime}` : dispatchRequestedTime}</span>
+                                                    )}
+                                                </span>
+                                            )}
+                                            {dispatchStatus === 'REQUEST_FUELING' && (
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
+                                                    isDispatchAcknowledged
+                                                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                                                        : 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+                                                }`}>
+                                                    {isDispatchAcknowledged ? <CheckCheck className="w-3 h-3" /> : <Fuel className="w-3 h-3" />}
+                                                    <span>FUEL REQ</span>
+                                                </span>
+                                            )}
                                             {job.aircraftReg && job.aircraftReg !== '8Q-TBA' && !job.aircraftReg.startsWith('8Q-DOM') && (
                                                 <span className="bg-surface-dim text-on-surface-dim px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black border border-outline uppercase tracking-wider">
                                                     {job.aircraftReg}
@@ -961,7 +993,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                              <Users className="w-4 h-4 sm:w-5 sm:h-5" />
                                          </div>
 
-                                         {job.status !== 'COMPLETED' ? (
+                                         {isNoFuel ? (
+                                              <button
+                                                type="button"
+                                                disabled
+                                                className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center rounded-lg sm:rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 opacity-75 cursor-not-allowed"
+                                                title="Marked as No Fuel Required by Manager — fueling disabled"
+                                              >
+                                                <Ban className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
+                                              </button>
+                                         ) : job.status !== 'COMPLETED' ? (
                                               <button
                                                 onClick={() => {
                                                   if (job.status === 'IN_PROGRESS') {
@@ -1043,6 +1084,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                               )}
                                               <span className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border ${
                                                  displayStatus === 'COMPLETED' ? 'bg-success/10 text-success border-success/20' : 
+                                                 displayStatus === 'NO_FUEL' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' :
                                                  displayStatus === 'DELAYED' ? 'bg-error/10 text-error border-error/20 animate-pulse' :
                                                  displayStatus === 'IN_PROGRESS' ? 'bg-warning/10 text-warning border-warning/20 animate-pulse' : 'bg-surface-dim text-on-surface-dim border-outline'
                                               }`}>
@@ -1241,7 +1283,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                     </div>
                                 </div>
                                 <div className="bg-surface-dim p-6 flex flex-col justify-center border-t md:border-t-0 md:border-l border-outline w-full md:w-48">
-                                      {flight.status !== 'COMPLETED' ? (
+                                      {getDispatchState(flight).dispatchStatus === 'NO_FUEL' && flight.status !== 'COMPLETED' && flight.status !== 'IN_PROGRESS' ? (
+                                         <button disabled className="w-full bg-amber-500/10 text-amber-400 border border-amber-500/30 font-black py-3 lg:py-4 rounded-2xl text-[10px] cursor-not-allowed uppercase tracking-[0.2em] flex items-center justify-center gap-1.5">
+                                             <Ban className="w-3.5 h-3.5" />
+                                             NO FUEL
+                                         </button>
+                                      ) : flight.status !== 'COMPLETED' ? (
                                          <button 
                                            onClick={() => {
                                              if (flight.vehicleId) {

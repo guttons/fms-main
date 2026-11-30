@@ -2279,7 +2279,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       const matchingIds = (alerts || [])
         .filter(a => {
           if (a.id === id) return true;
-          if (targetAlert?.alertType && ['LANDED', 'ETA_15MIN', 'ETA_5MIN', 'REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED'].includes(targetAlert.alertType)) {
+          if (targetAlert?.alertType && ['LANDED', 'ETA_15MIN', 'ETA_5MIN', 'REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED', 'CREW_ASSIGNED', 'CREW_UNASSIGNED'].includes(targetAlert.alertType)) {
             const aDate = a.flightDate || (a.timestamp && a.timestamp.length > 10 ? a.timestamp.split('T')[0] : null);
             if (aDate && targetDate && aDate !== targetDate) return false;
             const aFlt = (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
@@ -2289,7 +2289,14 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         })
         .map(a => a.id);
 
-      await supabaseService.acknowledgeAllAlerts(matchingIds, ackMeta);
+      // Guarantee the target alert ID is always acknowledged in Supabase even if alerts state hasn't hydrated yet (cold start)
+      if (id && !id.startsWith('push-') && !matchingIds.includes(id)) {
+        matchingIds.push(id);
+      }
+
+      if (matchingIds.length > 0) {
+        await supabaseService.acknowledgeAllAlerts(matchingIds, ackMeta);
+      }
       setAlerts(prev => prev.map(a => {
         if (!matchingIds.includes(a.id)) return a;
         return { 

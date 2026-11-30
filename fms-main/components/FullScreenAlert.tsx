@@ -1,18 +1,16 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Alert } from '../types';
-import { Bell, BellRing, Fuel, Ban, Clock, AlertTriangle, ChevronRight, Check, PlaneLanding, Users, ArrowUpRight } from 'lucide-react';
+import { BellRing, Fuel, Ban, Clock, AlertTriangle, ChevronRight, Check, PlaneLanding, Users } from 'lucide-react';
 import { Logo } from './Logo';
 import { alertSoundEngine } from '../utils/alertSounds';
 import { serverTimeService } from '../services/serverTimeService';
-import { getModuleLabel, resolveAlertRoute } from '../utils/notificationRouting';
 
 interface FullScreenAlertProps {
   alert: Alert;
   onAcknowledge: (alertId: string) => void;
-  onAcknowledgeAndNavigate?: (alertId: string, targetView: string, flightNumber?: string, vehicleId?: string) => void;
 }
 
-export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAcknowledge, onAcknowledgeAndNavigate }) => {
+export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAcknowledge }) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -257,24 +255,6 @@ export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAckno
     Icon = PlaneLanding;
   }
 
-  const resolvedRoute = resolveAlertRoute(alert);
-  const targetModuleLabel = getModuleLabel(resolvedRoute.targetView);
-
-  const handleAcknowledgeAndOpen = useCallback(() => {
-    if (isAcknowledgingRef.current) return;
-    isAcknowledgingRef.current = true;
-    setIsAcknowledged(true);
-    setIsDragging(false);
-    if (navigator.vibrate) {
-      try { navigator.vibrate(100); } catch {}
-    }
-    if (onAcknowledgeAndNavigate) {
-      onAcknowledgeAndNavigate(alert.id, resolvedRoute.targetView, resolvedRoute.flightNumber, resolvedRoute.vehicleId);
-    } else {
-      onAcknowledge(alert.id);
-    }
-  }, [alert.id, onAcknowledge, onAcknowledgeAndNavigate, resolvedRoute]);
-
   return (
     <div 
       onClick={() => alertSoundEngine.unlock()}
@@ -406,27 +386,6 @@ export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAckno
               <ChevronRight className="w-6 h-6" />
             )}
           </div>
-        </div>
-
-        {/* Direct Action: Acknowledge & Jump to Required Module */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 z-10 w-full">
-          {onAcknowledgeAndNavigate && resolvedRoute.targetView && (
-            <button
-              type="button"
-              onClick={handleAcknowledgeAndOpen}
-              className="min-h-[44px] px-4 py-2 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-widest shadow-premium flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
-            >
-              <span>Acknowledge & Open {targetModuleLabel}</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleAcknowledge}
-            className="min-h-[44px] text-[11px] font-black tracking-wider uppercase text-on-surface-dim hover:text-on-surface py-2 px-4 rounded-xl hover:bg-surface-dim active:scale-95 transition-all opacity-75 hover:opacity-100 cursor-pointer"
-          >
-            Tap to Acknowledge
-          </button>
         </div>
 
       </div>

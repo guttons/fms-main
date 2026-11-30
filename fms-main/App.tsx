@@ -1319,12 +1319,10 @@ const AppContextContent: React.FC<any> = ({
   const renderContent = (viewToRender = activeView) => {
     return (
       <Suspense fallback={
-        <div className="flex flex-col items-center justify-center min-h-[50vh] p-8 text-center animate-in fade-in duration-200">
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center mb-4">
-            <Loader2 className="w-6 h-6 text-primary animate-spin" />
+        <div className="flex items-center justify-center min-h-[60vh] p-8 animate-in fade-in duration-200" role="status" aria-label="Loading">
+          <div className="logo-animate">
+            <Logo className="w-16 h-16 text-primary drop-shadow-[0_0_24px_rgba(1,155,201,0.35)]" />
           </div>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-on-surface">Loading Module...</p>
-          <p className="text-[10px] font-mono text-on-surface-dim opacity-50 mt-1">MACL Fuel Management System</p>
         </div>
       }>
         {renderInnerContent(viewToRender)}
@@ -2055,33 +2053,81 @@ const AppContextContent: React.FC<any> = ({
           </main>
 
           {/* Bottom Navigation */}
-          <BottomNav 
-            user={currentUser!} 
-            activeView={activeView} 
-            setActiveView={setActiveView}
-            unreadAlerts={unacknowledgedCount}
-            activeJobs={(flightJobs || []).filter((j: FlightJob) => j.status === 'IN_PROGRESS').length}
-            pendingTasks={(flightJobs || []).filter((j: FlightJob) => j.status === 'PENDING').length}
-            onMenuClick={() => {
-              haptic('NAV_TAP');
-              setIsMobileMenuOpen(true);
-            }}
-            isVisible={showHeader && !isKeyboardVisible}
-            onSettingsClick={() => {
-              haptic('NAV_TAP');
-              if (currentUser?.role === UserRole.ADMIN) {
-                setActiveView('admin');
-              } else {
-                setIsSettingsOpen(true);
+          {(() => {
+            const isFieldStaff = currentUser && [
+              UserRole.ITP_OPERATOR,
+              UserRole.ITP_OFFICER,
+              UserRole.ITP_HD_OPERATOR,
+              UserRole.ITP_SUPERVISOR,
+            ].includes(currentUser.role);
+
+            // Identify flights currently marked NO_FUEL (latest dispatch alert is NO_FUEL)
+            const latestDispatchByFlight = new Map<string, { type: string; ts: number }>();
+            (alerts || []).forEach((a: Alert) => {
+              if (!a || !['REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED'].includes(a.alertType || '')) return;
+              const flt = (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+              if (!flt) return;
+              const ts = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+              const prev = latestDispatchByFlight.get(flt);
+              if (!prev || ts >= prev.ts) {
+                latestDispatchByFlight.set(flt, { type: a.alertType || '', ts });
               }
-            }}
-            onLogout={wrappedLogout}
-            theme={theme}
-            onThemeToggle={() => {
-              haptic('NAV_TAP');
-              setTheme(prev => prev === 'light' ? 'dark' : prev === 'dark' ? 'black' : 'light');
-            }}
-          />
+            });
+
+            const matchesUser = (j: FlightJob) => {
+              if (!isFieldStaff || !currentUser) return true;
+              const uid = (currentUser.id || '').toLowerCase();
+              const uname = (currentUser.name || '').toLowerCase();
+              const assignedTo = (j.assignedTo || '').toLowerCase();
+              const assignedOfficer = (j.assignedOfficer || '').toLowerCase();
+              return (
+                (uid && (assignedTo === uid || assignedOfficer === uid)) ||
+                (uname && (assignedTo === uname || assignedOfficer === uname))
+              );
+            };
+
+            const isNoFuelFlight = (j: FlightJob) => {
+              const flt = (j.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+              return latestDispatchByFlight.get(flt)?.type === 'NO_FUEL';
+            };
+
+            const activeJobCount = (flightJobs || []).filter(
+              (j: FlightJob) => j.status === 'IN_PROGRESS' && matchesUser(j)
+            ).length;
+            const pendingTaskCount = (flightJobs || []).filter(
+              (j: FlightJob) => j.status === 'PENDING' && matchesUser(j) && !isNoFuelFlight(j)
+            ).length;
+
+            return (
+              <BottomNav 
+                user={currentUser!} 
+                activeView={activeView} 
+                setActiveView={setActiveView}
+                unreadAlerts={unacknowledgedCount}
+                activeJobs={activeJobCount}
+                pendingTasks={pendingTaskCount}
+                onMenuClick={() => {
+                  haptic('NAV_TAP');
+                  setIsMobileMenuOpen(true);
+                }}
+                isVisible={showHeader && !isKeyboardVisible}
+                onSettingsClick={() => {
+                  haptic('NAV_TAP');
+                  if (currentUser?.role === UserRole.ADMIN) {
+                    setActiveView('admin');
+                  } else {
+                    setIsSettingsOpen(true);
+                  }
+                }}
+                onLogout={wrappedLogout}
+                theme={theme}
+                onThemeToggle={() => {
+                  haptic('NAV_TAP');
+                  setTheme(prev => prev === 'light' ? 'dark' : prev === 'dark' ? 'black' : 'light');
+                }}
+              />
+            );
+          })()}
         </div>
         
         {/* Mobile Overlay */}
@@ -2245,17 +2291,22 @@ const AppContextContent: React.FC<any> = ({
             key={fullScreenAlert.id}
             alert={fullScreenAlert} 
             onAcknowledge={(alertId) => {
+              const ackTarget = fullScreenAlert;
               setForcedFullScreenAlert(null);
-              if (!alertId.startsWith('push-')) {
+              if (alertId && !alertId.startsWith('push-')) {
                 void acknowledgeAlert(alertId, currentUser?.name);
+              } else if (ackTarget?.flightNumber) {
+                const cleanFlt = ackTarget.flightNumber.replace(/\s+/g, '').toUpperCase();
+                const matched = (alerts || []).find(
+                  (a: Alert) =>
+                    !a.acknowledged &&
+                    (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase() === cleanFlt &&
+                    (!ackTarget.alertType || a.alertType === ackTarget.alertType)
+                );
+                if (matched) {
+                  void acknowledgeAlert(matched.id, currentUser?.name);
+                }
               }
-            }}
-            onAcknowledgeAndNavigate={(alertId, targetView, flightNumber, vehicleId) => {
-              setForcedFullScreenAlert(null);
-              if (!alertId.startsWith('push-')) {
-                void acknowledgeAlert(alertId, currentUser?.name);
-              }
-              navigateToAlertTarget(targetView, flightNumber, vehicleId);
             }}
           />
         )}

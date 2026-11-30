@@ -1308,43 +1308,41 @@ export const supabaseService = {
   },
 
   async acknowledgeAlert(id: string, ackData?: { acknowledgedAt?: string; acknowledgedBy?: string }): Promise<void> {
-    try {
-      await api.alerts.acknowledge(id, ackData);
-    } catch (apiErr) {
-      console.warn('[API] api.alerts.acknowledge failed, falling back to direct:', apiErr);
-      const updatePayload: any = { 
-        acknowledged: true,
-        acknowledged_at: ackData?.acknowledgedAt || serverTimeService.getServerIso()
-      };
-      if (ackData?.acknowledgedBy) {
-        updatePayload.acknowledged_by = ackData.acknowledgedBy;
-      }
-      const { error } = await supabase.from('alerts').update(updatePayload).eq('id', id);
-      if (error) {
-        if (error.message?.includes('acknowledged_at') || error.message?.includes('acknowledged_by') || error.code === 'PGRST204') {
-          await supabase.from('alerts').update({ acknowledged: true }).eq('id', id);
-        }
+    if (!id) return;
+    const updatePayload: any = {
+      acknowledged: true,
+      acknowledged_at: ackData?.acknowledgedAt || serverTimeService.getServerIso()
+    };
+    if (ackData?.acknowledgedBy) {
+      updatePayload.acknowledged_by = ackData.acknowledgedBy;
+    }
+    const { error } = await supabase.from('alerts').update(updatePayload).eq('id', id);
+    if (error) {
+      if (error.message?.includes('acknowledged_at') || error.message?.includes('acknowledged_by') || error.code === 'PGRST204') {
+        await supabase.from('alerts').update({ acknowledged: true }).eq('id', id);
+      } else {
+        console.warn('[Supabase] acknowledgeAlert error:', error.message);
       }
     }
   },
 
   async acknowledgeAllAlerts(ids: string[], ackData?: { acknowledgedAt?: string; acknowledgedTime?: string; acknowledgedBy?: string }): Promise<void> {
-    try {
-      await api.alerts.acknowledgeBulk(ids, ackData);
-    } catch (apiErr) {
-      console.warn('[API] api.alerts.acknowledgeBulk failed, falling back to direct:', apiErr);
-      const updatePayload: any = { 
-        acknowledged: true,
-        acknowledged_at: ackData?.acknowledgedAt || serverTimeService.getServerIso()
-      };
-      if (ackData?.acknowledgedBy) {
-        updatePayload.acknowledged_by = ackData.acknowledgedBy;
-      }
-      const { error } = await supabase.from('alerts').update(updatePayload).in('id', ids);
-      if (error) {
-        if (error.message?.includes('acknowledged_at') || error.message?.includes('acknowledged_by') || error.code === 'PGRST204') {
-          await supabase.from('alerts').update({ acknowledged: true }).in('id', ids);
-        }
+    const cleanIds = (ids || []).filter(Boolean);
+    if (cleanIds.length === 0) return;
+
+    const updatePayload: any = {
+      acknowledged: true,
+      acknowledged_at: ackData?.acknowledgedAt || serverTimeService.getServerIso()
+    };
+    if (ackData?.acknowledgedBy) {
+      updatePayload.acknowledged_by = ackData.acknowledgedBy;
+    }
+    const { error } = await supabase.from('alerts').update(updatePayload).in('id', cleanIds);
+    if (error) {
+      if (error.message?.includes('acknowledged_at') || error.message?.includes('acknowledged_by') || error.code === 'PGRST204') {
+        await supabase.from('alerts').update({ acknowledged: true }).in('id', cleanIds);
+      } else {
+        console.warn('[Supabase] acknowledgeAllAlerts error:', error.message);
       }
     }
   },

@@ -110,7 +110,7 @@ export const sendNativeNotification = async (
       await reg.showNotification(title, {
         body,
         icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        badge: '/notification-badge.png',
         tag: options.tag || (options.alertId ? `fms-alert-${options.alertId}` : 'fms-alert'),
         renotify: true,
         requireInteraction: Boolean(options.requireInteraction ?? options.requiresFullscreen),
