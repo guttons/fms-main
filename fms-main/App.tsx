@@ -11,6 +11,7 @@ import { MOCK_USERS } from './constants';
 import { LocationPromptModal } from './components/LocationPromptModal';
 import { FullScreenAlert } from './components/FullScreenAlert';
 import { supabaseService } from './services/supabaseService';
+import { staffAuthService } from './services/staffAuthService';
 import { setStaffAuthToken } from './services/apiClient';
 import { supabase } from './supabase';
 
@@ -53,6 +54,11 @@ import { useRolePermissions } from './hooks/useRolePermissions';
 const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
     try {
+      const token = staffAuthService.getSessionToken();
+      if (!token) {
+        localStorage.removeItem('fms_logged_in_user');
+        return null;
+      }
       const saved = localStorage.getItem('fms_logged_in_user');
       return saved ? JSON.parse(saved) : null;
     } catch {
@@ -138,40 +144,62 @@ const App: React.FC = () => {
     }
   }, [currentUser, activeView, canView]);
 
-  // RBAC Session Validation: Verify stored session AND authoritative role against staff registry
+  // Server-revocable 12-hour session verification on page load & tab resume (fms_get_me)
   useEffect(() => {
-    if (!currentUser) return;
-    supabaseService.getStaff().then(staffList => {
-      if (!staffList || staffList.length === 0) return;
-      const match = staffList.find(s => 
-        s.id === currentUser.id || 
-        (s.employeeId && s.employeeId.toLowerCase() === currentUser.id.toLowerCase())
-      );
-      if (!match) {
-        console.warn('[RBAC Security] Active session not found in authorized staff directory:', currentUser.id);
-        setStaffAuthToken(null);
-        localStorage.removeItem('fms_logged_in_user');
-        localStorage.removeItem('fms_active_view');
-        setCurrentUser(null);
-        setUnauthorizedSessionRc(currentUser.name || currentUser.id || 'Unknown RC');
-      } else if (match.status === 'inactive') {
-        console.warn('[RBAC Security] Logged in staff account is deactivated:', match.employeeId);
-        setStaffAuthToken(null);
-        localStorage.removeItem('fms_logged_in_user');
-        localStorage.removeItem('fms_active_view');
-        setCurrentUser(null);
-        setUnauthorizedSessionRc(match.employeeId || currentUser.name);
-      } else if (match.role && currentUser.role !== match.role) {
-        // Prevent localStorage role forgery: synchronize to authoritative DB role immediately
-        console.warn('[RBAC Security] Role mismatch detected; synchronizing to authoritative DB role:', match.role);
-        const syncedUser: User = { ...currentUser, role: match.role, name: match.name || currentUser.name };
-        localStorage.setItem('fms_logged_in_user', JSON.stringify(syncedUser));
-        setCurrentUser(syncedUser);
+    const verifySession = async () => {
+      const token = staffAuthService.getSessionToken();
+      if (!token) {
+        if (currentUser) {
+          localStorage.removeItem('fms_logged_in_user');
+          localStorage.removeItem('fms_active_view');
+          setCurrentUser(null);
+        }
+        return;
       }
-    }).catch(err => {
-      console.warn('[RBAC Security] Could not verify staff status:', err);
-    });
-  }, [currentUser]);
+
+      const res = await staffAuthService.getMe();
+      if (res.authenticated && res.staff) {
+        const freshUser: User = {
+          id: res.staff.id,
+          name: res.staff.name,
+          role: res.staff.role,
+          avatar: res.staff.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(res.staff.name)}`,
+          designation: res.staff.designation || undefined,
+        };
+        setCurrentUser(prev => {
+          if (
+            prev &&
+            prev.id === freshUser.id &&
+            prev.role === freshUser.role &&
+            prev.name === freshUser.name &&
+            prev.designation === freshUser.designation
+          ) {
+            return prev;
+          }
+          try { localStorage.setItem('fms_logged_in_user', JSON.stringify(freshUser)); } catch {}
+          return freshUser;
+        });
+      } else if (res.reason !== 'network_error') {
+        setStaffAuthToken(null);
+        localStorage.removeItem('fms_logged_in_user');
+        localStorage.removeItem('fms_active_view');
+        setCurrentUser(null);
+        if (res.reason === 'inactive') {
+          setUnauthorizedSessionRc(res.employeeId || currentUser?.name || 'Inactive Staff');
+        }
+      }
+    };
+
+    verifySession();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        verifySession();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [currentUser?.id]);
 
   // Sync activeView to localStorage
   useEffect(() => {
@@ -298,6 +326,7 @@ const App: React.FC = () => {
   }, []);
 
   const handleLogout = () => {
+    staffAuthService.logout().catch(() => {});
     setStaffAuthToken(null);
     supabase.auth.signOut().catch(() => {});
     localStorage.removeItem('fms_logged_in_user');
