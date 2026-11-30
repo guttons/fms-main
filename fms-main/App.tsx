@@ -441,7 +441,7 @@ const AppContextContent: React.FC<any> = ({
   showAlertsPanel, setShowAlertsPanel, isSettingsOpen, setIsSettingsOpen, handleLogout,
   isSidebarCollapsed, toggleSidebarCollapse
 }) => {
-  const { alerts, acknowledgeAlert, acknowledgeAllAlerts, clearAllAlerts, equipment, flightJobs, refreshData, domesticFlights, domesticAssignments, updateEquipmentStatus, updateFlightJob, briefingInfo } = useOperationalData();
+  const { alerts, acknowledgeAlert, acknowledgeAllAlerts, clearAllAlerts, equipment, flightJobs, refreshData, domesticFlights, domesticAssignments, updateEquipmentStatus, updateFlightJob, briefingInfo, selectedBriefingDate, selectedBriefingShift, flightLogs } = useOperationalData();
   const { notify, notifyWithAction, dismiss, clear } = useNotification();
   const { permissions: rolePerms, canView, canEdit } = useRolePermissions(currentUser?.role);
 
@@ -2065,10 +2065,36 @@ const AppContextContent: React.FC<any> = ({
               UserRole.ITP_SUPERVISOR,
             ].includes(currentUser.role);
 
-            // Identify flights currently marked NO_FUEL (latest dispatch alert is NO_FUEL)
+            const activeDate = selectedBriefingDate || serverTimeService.getServerDate();
+
+            const isTimeInActiveShift = (timeStr?: string): boolean => {
+              if (!selectedBriefingShift || !timeStr || !/^\d{1,2}:\d{2}/.test(timeStr.trim())) return true;
+              const [h, m] = timeStr.trim().split(':').map(Number);
+              if (isNaN(h) || isNaN(m)) return true;
+              const mins = h * 60 + m;
+              if (selectedBriefingShift === 'Morning') return mins >= 7 * 60 + 30 && mins <= 16 * 60;
+              if (selectedBriefingShift === 'Evening') return mins >= 15 * 60 && mins <= 23 * 60 + 30;
+              if (selectedBriefingShift === 'Night') return mins >= 22 * 60 + 30 || mins <= 8 * 60 + 30;
+              return true;
+            };
+
+            // Identify flights already completed in flightLogs on activeDate
+            const completedTodaySet = new Set<string>();
+            (flightLogs || []).forEach((log: any) => {
+              if (!log || log.status !== 'COMPLETED' || !log.flightNumber) return;
+              const logDate = log.operationalDate
+                ? String(log.operationalDate).split('T')[0]
+                : (log.timestampFinalEnd ? String(log.timestampFinalEnd).split('T')[0] : (log.timestampStart ? String(log.timestampStart).split('T')[0] : ''));
+              if (logDate && logDate !== activeDate) return;
+              completedTodaySet.add(String(log.flightNumber).replace(/\s+/g, '').toUpperCase());
+            });
+
+            // Identify flights currently marked NO_FUEL on activeDate
             const latestDispatchByFlight = new Map<string, { type: string; ts: number }>();
             (alerts || []).forEach((a: Alert) => {
               if (!a || !['REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED'].includes(a.alertType || '')) return;
+              const aDate = a.flightDate || (a.timestamp && a.timestamp.length > 10 ? a.timestamp.split('T')[0] : '');
+              if (aDate && aDate !== activeDate) return;
               const flt = (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
               if (!flt) return;
               const ts = a.timestamp ? new Date(a.timestamp).getTime() : 0;
@@ -2090,17 +2116,34 @@ const AppContextContent: React.FC<any> = ({
               );
             };
 
-            const isNoFuelFlight = (j: FlightJob) => {
-              const flt = (j.flightNumber || '').replace(/\s+/g, '').toUpperCase();
-              return latestDispatchByFlight.get(flt)?.type === 'NO_FUEL';
-            };
+            const seenPendingFlights = new Set<string>();
+            const seenActiveFlights = new Set<string>();
 
-            const activeJobCount = (flightJobs || []).filter(
-              (j: FlightJob) => j.status === 'IN_PROGRESS' && matchesUser(j)
-            ).length;
-            const pendingTaskCount = (flightJobs || []).filter(
-              (j: FlightJob) => j.status === 'PENDING' && matchesUser(j) && !isNoFuelFlight(j)
-            ).length;
+            (flightJobs || []).forEach((j: FlightJob) => {
+              if (!j || !j.flightNumber) return;
+              const statusUpper = String(j.status || '').toUpperCase();
+              if (statusUpper === 'CANCELLED' || statusUpper === 'COMPLETED') return;
+              const jDate = j.date ? String(j.date).split('T')[0] : '';
+              if (jDate && jDate !== activeDate) return;
+              if (!matchesUser(j)) return;
+
+              const flt = String(j.flightNumber).replace(/\s+/g, '').toUpperCase();
+              if (completedTodaySet.has(flt)) return;
+
+              if (statusUpper === 'IN_PROGRESS') {
+                seenActiveFlights.add(flt);
+                return;
+              }
+
+              if (statusUpper === 'PENDING') {
+                if (!isTimeInActiveShift(j.std || j.eta || j.sta)) return;
+                if (latestDispatchByFlight.get(flt)?.type === 'NO_FUEL') return;
+                seenPendingFlights.add(flt);
+              }
+            });
+
+            const activeJobCount = seenActiveFlights.size;
+            const pendingTaskCount = seenPendingFlights.size;
 
             return (
               <BottomNav 

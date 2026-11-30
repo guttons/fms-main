@@ -736,7 +736,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
         {/* Animated Kinetic Gradient Radio Slider with White Ring (Matches Image 1) */}
         {tabSlider.ready && (
           <div 
-            className="absolute top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 rounded-xl kinetic-gradient shadow-premium ring-2 ring-white/90 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+            className="absolute top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
             style={{
               left: `${tabSlider.left}px`,
               width: `${tabSlider.width}px`,
@@ -904,7 +904,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
               {/* Animated Kinetic Gradient Radio Slider */}
               {categorySlider.ready && (
                 <div 
-                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient shadow-premium ring-2 ring-white/90 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
                   style={{
                     left: `${categorySlider.left}px`,
                     width: `${categorySlider.width}px`,
@@ -1000,7 +1000,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
               {/* Animated Kinetic Gradient Radio Slider with White Ring */}
               {dateSlider.ready && (
                 <div 
-                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient shadow-premium ring-2 ring-white/90 transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
                   style={{
                     left: `${dateSlider.left}px`,
                     width: `${dateSlider.width}px`,

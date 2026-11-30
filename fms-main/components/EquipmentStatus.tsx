@@ -583,19 +583,19 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
 
   return (
     <div className="p-4 lg:p-10 space-y-6 lg:space-y-10">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 lg:gap-10 border-b border-outline pb-6 lg:pb-10">
-        <div className="flex flex-col">
-          <h2 className="headline-lg tracking-tighter mb-1 lg:mb-2 uppercase flex items-center">
+      <div className="flex flex-row items-center justify-between gap-3 lg:gap-10 border-b border-outline pb-5 lg:pb-10">
+        <div className="flex flex-col min-w-0">
+          <h2 className="headline-lg tracking-tighter mb-1 lg:mb-2 uppercase flex items-center flex-wrap">
             EQUIPMENT <span className="text-primary italic font-medium ml-2 lg:ml-3">COMMAND</span>
           </h2>
-          <div className="flex items-center space-x-3">
-             <span className="text-[9px] lg:text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.2em] lg:tracking-[0.3em] font-mono">Live Sync: ACTIVE</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[9px] lg:text-[10px] font-black text-primary uppercase tracking-[0.2em] lg:tracking-[0.3em]">{filteredEquipment.length} Tactical units online</span>
+          <div className="flex items-center space-x-2 sm:space-x-3">
+             <span className="text-[9px] lg:text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.18em] lg:tracking-[0.3em] font-mono whitespace-nowrap">Live Sync: ACTIVE</span>
+             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20 shrink-0"></div>
+             <span className="text-[9px] lg:text-[10px] font-black text-primary uppercase tracking-[0.18em] lg:tracking-[0.3em] truncate">{filteredEquipment.length} Tactical units online</span>
           </div>
         </div>
         
-        <div className="flex flex-row items-center justify-between sm:justify-end gap-3 lg:gap-4 w-full sm:w-auto">
+        <div className="flex flex-row items-center justify-end gap-3 lg:gap-4 shrink-0">
           {user && ![UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role) && (
             <button
               onClick={exportToPDF}
