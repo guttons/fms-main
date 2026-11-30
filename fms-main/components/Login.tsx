@@ -11,6 +11,7 @@ import {
   EyeOff,
   KeyRound,
 } from 'lucide-react';
+import { supabase } from '../supabase';
 import { User, StaffMember } from '../types';
 import { staffAuthService, MIN_PASSWORD_LENGTH } from '../services/staffAuthService';
 import { Logo } from './Logo';
@@ -232,6 +233,26 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
     }
   };
 
+  const handleMicrosoftLogin = async () => {
+    haptic('TAP');
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const { error: authErr } = await supabase.auth.signInWithOAuth({
+        provider: 'azure',
+        options: {
+          scopes: 'openid email profile',
+        },
+      });
+      if (authErr) throw authErr;
+    } catch (err: any) {
+      console.error('Microsoft Login failed:', err);
+      haptic('ERROR');
+      setError(err.message || 'Failed to sign in with Microsoft.');
+      setIsSubmitting(false);
+    }
+  };
+
   if (step === 'unauthorized') {
     return (
       <UnauthorizedPage
@@ -305,7 +326,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                           setIdentifierInput(e.target.value);
                           setError(null);
                         }}
-                        placeholder="e.g. A-6600 or name@macl.aero"
+                        placeholder="Enter RC Number or Email"
                         className="w-full pl-11 pr-4 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all placeholder:text-on-surface-dim/40 placeholder:font-medium"
                       />
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-dim opacity-40 pointer-events-none">
@@ -324,9 +345,32 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                   </button>
                 </form>
 
-                <div className="w-full flex items-center justify-center py-2.5 px-3 border border-outline/50 rounded-2xl bg-surface-dim text-[10px] font-bold text-on-surface-dim text-center">
-                  <ShieldCheck className="h-4 w-4 text-primary mr-2 flex-shrink-0" />
-                  <span>MACL: Active Staff Authentication Required</span>
+                <div className="relative py-2">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-outline/40"></div>
+                  </div>
+                  <div className="relative flex justify-center">
+                    <span className="px-4 text-[9px] font-black text-on-surface-dim opacity-30 uppercase tracking-[0.4em] bg-surface">
+                      Alternative Access
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={handleMicrosoftLogin}
+                    disabled={isSubmitting}
+                    className="w-full flex justify-center items-center py-3.5 px-4 border border-outline text-[10px] font-black rounded-2xl text-on-surface-dim hover:bg-surface-dim hover:text-on-surface transition-all duration-300 uppercase tracking-widest"
+                  >
+                    <Lock className="h-4 w-4 text-primary mr-3" />
+                    Sign in with Microsoft OAuth
+                  </button>
+
+                  <div className="w-full flex items-center justify-center py-2.5 px-3 border border-outline/50 rounded-2xl bg-surface-dim text-[10px] font-bold text-on-surface-dim text-center">
+                    <ShieldCheck className="h-4 w-4 text-primary mr-2 flex-shrink-0" />
+                    <span>MACL: Active Staff Authentication Required</span>
+                  </div>
                 </div>
               </div>
             ) : step === 'password' && matchedStaff ? (
