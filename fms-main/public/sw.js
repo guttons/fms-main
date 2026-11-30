@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v14';
+const CACHE_NAME = 'fms-v15';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -21,8 +21,30 @@ const STATIC_ASSETS = [
 
 function stripLeadingEmojis(text) {
   return String(text || '')
-    .replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\s]+/gu, '')
+    .replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\u25C6\u25C7\u25B2\u2298\u2715\u25F7\u25BE\s]+/gu, '')
     .trim();
+}
+
+function getTitleGlyph(alertType) {
+  switch (String(alertType || '').toUpperCase()) {
+    case 'CREW_ASSIGNED':
+      return '◆';
+    case 'CREW_UNASSIGNED':
+      return '◇';
+    case 'REQUEST_FUELING':
+      return '▲';
+    case 'NO_FUEL':
+      return '⊘';
+    case 'ALERT_CANCELLED':
+      return '✕';
+    case 'ETA_5MIN':
+    case 'ETA_15MIN':
+      return '◷';
+    case 'LANDED':
+      return '▾';
+    default:
+      return '';
+  }
 }
 
 function resolveNotificationIcon(alertType) {
@@ -92,8 +114,10 @@ self.addEventListener('push', (event) => {
   }
 
   const rawTitle = payload.title || 'MACL FMS Alert';
-  const title = stripLeadingEmojis(rawTitle) || 'MACL FMS Alert';
   const alertType = payload.alertType || payload.data?.alertType || 'GENERAL';
+  const cleanTitle = stripLeadingEmojis(rawTitle) || 'MACL FMS Alert';
+  const glyph = getTitleGlyph(alertType);
+  const title = glyph ? `${glyph} ${cleanTitle}` : cleanTitle;
   const severity = payload.severity || payload.data?.severity || 'medium';
   const requiresFullscreen = Boolean(
     payload.requiresFullscreen ||

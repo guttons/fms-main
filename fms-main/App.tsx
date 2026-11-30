@@ -414,21 +414,6 @@ const LoginWrapper: React.FC<{ onLogin: (user: User) => void }> = ({ onLogin }) 
     onLogin(user);
     // Fire welcome toast
     notify(`Welcome back, ${user.name}!`, 'success');
-
-    // Check for any persisted unread alerts
-    try {
-      const saved = localStorage.getItem('fms_alerts');
-      const alerts = saved ? JSON.parse(saved) : [];
-      const unread = (alerts as any[]).filter((a: any) => !a.acknowledged).length;
-      if (unread > 0) {
-        setTimeout(() => {
-          notify(
-            `You have ${unread} unread notification${unread === 1 ? '' : 's'}. Open the bell icon to review.`,
-            'warning'
-          );
-        }, 900);
-      }
-    } catch (_) {}
   };
 
   return <Login onLogin={handleLogin} />;
@@ -554,9 +539,22 @@ const AppContextContent: React.FC<any> = ({
   useEffect(() => {
     if (!currentUser || !alerts) return;
 
-    // Filter unacknowledged alerts matching this user's role
+    const currentIdLower = (currentUser.id || '').toLowerCase();
+    const userNameLower = (currentUser.name || '').toLowerCase();
+
+    // Filter unacknowledged alerts strictly matching this user (never sender, never another staff member's personal alert)
     const activeAlerts = alerts.filter(a => {
       if (!a || a.acknowledged) return false;
+
+      // Never toast the manager/admin/staff member who sent this alert
+      if (a.senderId && currentIdLower && a.senderId.toLowerCase() === currentIdLower) return false;
+      if (!a.senderId && a.senderName && userNameLower && a.senderName.toLowerCase() === userNameLower) return false;
+
+      // Personal staff-targeted alerts belong ONLY to the assigned staff member
+      if (a.assignedStaffId) {
+        const assignedLower = a.assignedStaffId.toLowerCase();
+        return assignedLower === currentIdLower || assignedLower === userNameLower;
+      }
 
       // Executive doesn't receive replenishing notifications
       if (currentUser.role === UserRole.EXECUTIVE && (a.message || '').toLowerCase().includes('replenish')) {
@@ -574,7 +572,7 @@ const AppContextContent: React.FC<any> = ({
         } else {
           const hasOperator = msgLower.includes('(operator:');
           const hasOfficer = msgLower.includes('(officer:');
-          const hasName = msgLower.includes(currentUser.name.toLowerCase());
+          const hasName = msgLower.includes(userNameLower);
           if ((hasOperator || hasOfficer) && !hasName) return false;
         }
       }
@@ -591,22 +589,6 @@ const AppContextContent: React.FC<any> = ({
     if (isFirstLoadRef.current) {
       isFirstLoadRef.current = false;
       prevAlertsRef.current = alerts;
-      
-      // On login/first load, fire individual toasts for active unread alerts
-      if (activeAlerts.length > 0) {
-        setTimeout(() => {
-          activeAlerts.forEach(alert => {
-            let type: NotificationType = 'info';
-            if (alert.severity === 'critical' || alert.alertType === 'REQUEST_FUELING' || alert.alertType === 'ALERT_CANCELLED') {
-              type = 'critical';
-            } else if (alert.severity === 'warning' || alert.alertType === 'NO_FUEL' || alert.severity === 'medium') {
-              type = 'warning';
-            }
-            
-            notify(alert.message, type);
-          });
-        }, 1500);
-      }
       return;
     }
 
@@ -617,7 +599,7 @@ const AppContextContent: React.FC<any> = ({
     if (newlyAdded.length > 0) {
       newlyAdded.forEach(alert => {
         // Prevent double toast: do not fire toast for the user who dispatched this alert
-        if (alert.senderId && alert.senderId === currentUser.id) return;
+        if (alert.senderId && alert.senderId.toLowerCase() === currentIdLower) return;
 
         let type: NotificationType = 'info';
         if (alert.severity === 'critical' || alert.alertType === 'REQUEST_FUELING' || alert.alertType === 'ALERT_CANCELLED') {
@@ -1083,33 +1065,22 @@ const AppContextContent: React.FC<any> = ({
     [userAlerts]
   );
 
-  const navigateToAlertTarget = React.useCallback((targetView?: string, flightNumber?: string, vehicleId?: string) => {
+  const navigateToAlertTarget = React.useCallback((targetView?: string, _flightNumber?: string, vehicleId?: string) => {
     if (vehicleId && targetView === 'bridging') {
       try { localStorage.setItem('fms_initiate_loading_vehicle', vehicleId); } catch {}
       window.dispatchEvent(new CustomEvent('fms-initiate-loading', { detail: { vehicleId } }));
       setActiveView('bridging');
       return;
     }
-    if (flightNumber) {
-      const cleanFlt = flightNumber.replace(/\s+/g, '').toUpperCase();
-      const matchedJob = (flightJobs || []).find(
-        (j: FlightJob) => (j.flightNumber || '').replace(/\s+/g, '').toUpperCase() === cleanFlt
-      );
-      if (matchedJob) {
-        setPendingJob(matchedJob);
-        if (matchedJob.vehicleId) setPendingVehicleId(matchedJob.vehicleId);
-      }
-    }
-    if (vehicleId && targetView === 'intoplane') {
-      setPendingVehicleId(vehicleId);
-    }
+    // IMPORTANT: Never call setPendingJob() on notification navigation — that auto-starts the flight job (IN_PROGRESS)!
+    // Simply navigate to the target module so staff can review the flight and start fueling manually when ready.
     if (targetView) {
       const permKey = targetView === 'admin' ? 'system-admin' : (targetView === 'reports' ? 'depot-reports' : targetView);
       if (currentUser?.role === UserRole.ADMIN || targetView === 'dashboard' || canView(permKey)) {
         setActiveView(targetView);
       }
     }
-  }, [flightJobs, currentUser?.role, canView, setPendingJob, setPendingVehicleId, setActiveView]);
+  }, [currentUser?.role, canView, setActiveView]);
 
   const handleNotificationIntent = React.useCallback((intent: ParsedNotificationIntent) => {
     setShowAlertsPanel(false);
@@ -1196,31 +1167,46 @@ const AppContextContent: React.FC<any> = ({
     notify(res.message, res.success ? 'success' : 'warning');
   };
 
-  // Priority Full Screen Alert: either explicitly opened from a tapped push notification OR assigned unacknowledged urgent alert
+  // Priority Full Screen Alert: ONLY the single latest unacknowledged real Supabase alert for this user (never stacked old alerts)
+  const unacknowledgedFullscreenAlerts = useMemo(() => {
+    if (!currentUser || !userAlerts || userAlerts.length === 0) return [];
+    const alertTypesToTrigger = new Set([
+      'REQUEST_FUELING',
+      'NO_FUEL',
+      'ALERT_CANCELLED',
+      'CREW_ASSIGNED',
+      'CREW_UNASSIGNED',
+      'ETA_5MIN',
+      'ETA_15MIN',
+      'LANDED',
+    ]);
+
+    return userAlerts
+      .filter(a => {
+        if (!a || a.acknowledged) return false;
+        const type = a.alertType || '';
+        if (!alertTypesToTrigger.has(type)) return false;
+
+        // Must be assigned to this user (either directly by ID/name, or explicitly mentioned in message for broadcast tactical alerts)
+        const uidLower = (currentUser.id || '').toLowerCase();
+        const unameLower = (currentUser.name || '').toLowerCase();
+        const isAssignedToUser =
+          (a.assignedStaffId && (a.assignedStaffId.toLowerCase() === uidLower || a.assignedStaffId.toLowerCase() === unameLower)) ||
+          (!a.assignedStaffId && a.message && unameLower && a.message.toLowerCase().includes(unameLower));
+
+        return Boolean(isAssignedToUser);
+      })
+      .sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+  }, [userAlerts, currentUser]);
+
   const fullScreenAlert = useMemo(() => {
     if (forcedFullScreenAlert) {
-      const liveMatch = (alerts || []).find((a: Alert) => a.id === forcedFullScreenAlert.id);
+      const liveMatch = (userAlerts || []).find((a: Alert) => a.id === forcedFullScreenAlert.id);
       if (liveMatch?.acknowledged) return null;
-      return liveMatch || forcedFullScreenAlert;
+      return liveMatch || null;
     }
-    if (!currentUser || !alerts || alerts.length === 0) return null;
-    const alertTypesToTrigger = ['REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED', 'CREW_ASSIGNED', 'CREW_UNASSIGNED', 'ETA_5MIN', 'ETA_15MIN', 'LANDED'];
-
-    return alerts.find(a => {
-      if (!a || a.acknowledged) return false;
-      const type = a.alertType || '';
-      if (!alertTypesToTrigger.includes(type)) return false;
-
-      // Only show to assigned staff
-      const isAssignedToUser = (
-        a.assignedStaffId === currentUser.id ||
-        (a.assignedStaffId && a.assignedStaffId.toLowerCase() === currentUser.name.toLowerCase()) ||
-        (a.message && a.message.toLowerCase().includes(currentUser.name.toLowerCase()))
-      );
-
-      return isAssignedToUser;
-    }) || null;
-  }, [alerts, currentUser, forcedFullScreenAlert]);
+    return unacknowledgedFullscreenAlerts[0] || null;
+  }, [userAlerts, forcedFullScreenAlert, unacknowledgedFullscreenAlerts]);
 
   const renderInnerContent = (viewToRender = activeView) => {
     // Dynamic Role-Based Access Control: ensure user has view permissions
@@ -2366,21 +2352,18 @@ const AppContextContent: React.FC<any> = ({
             key={fullScreenAlert.id}
             alert={fullScreenAlert} 
             onAcknowledge={(alertId) => {
-              const ackTarget = fullScreenAlert;
               setForcedFullScreenAlert(null);
-              if (alertId && !alertId.startsWith('push-')) {
+              setPendingFullscreenIntent(null);
+              if (alertId) {
                 void acknowledgeAlert(alertId, currentUser?.name);
-              } else if (ackTarget?.flightNumber) {
-                const cleanFlt = ackTarget.flightNumber.replace(/\s+/g, '').toUpperCase();
-                const matched = (alerts || []).find(
-                  (a: Alert) =>
-                    !a.acknowledged &&
-                    (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase() === cleanFlt &&
-                    (!ackTarget.alertType || a.alertType === ackTarget.alertType)
-                );
-                if (matched) {
-                  void acknowledgeAlert(matched.id, currentUser?.name);
-                }
+              }
+              // Auto-acknowledge any older unacknowledged fullscreen alerts for this user
+              // so previous stale alerts never stack up one-by-one after acknowledging the latest one
+              const olderIds = unacknowledgedFullscreenAlerts
+                .filter(a => a.id !== alertId)
+                .map(a => a.id);
+              if (olderIds.length > 0) {
+                void acknowledgeAllAlerts(olderIds);
               }
             }}
           />

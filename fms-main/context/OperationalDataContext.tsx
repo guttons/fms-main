@@ -1,7 +1,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig } from '../types';
-import { EQUIPMENT, TANKS, MOCK_ALERTS } from '../constants';
+import { EQUIPMENT, TANKS } from '../constants';
 import { supabaseService } from '../services/supabaseService';
 import { scheduleImportService } from '../services/scheduleImportService';
 import { supabase } from '../supabase';
@@ -844,7 +844,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return deduplicateAlerts(parsed).uniqueAlerts;
+          const realOnly = parsed.filter((a: any) => a && a.id && !['a1', 'a2', 'a3'].includes(String(a.id)) && !String(a.id).startsWith('push-'));
+          return deduplicateAlerts(realOnly).uniqueAlerts;
         }
       }
       return [];
@@ -1273,9 +1274,9 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
   // Dedicated Real-time Listeners Effect
   useEffect(() => {
     if (!appUser) {
-      // Revert to mock data if signed out
+      // Clear alerts when signed out (never inject placeholder/mock alerts)
       setEquipment(EQUIPMENT);
-      setAlerts(MOCK_ALERTS);
+      setAlerts([]);
       initialAlertsLoadedRef.current = false;
       loadedAlertIdsRef.current.clear();
       return;
@@ -2119,19 +2120,47 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       }
     }
 
-    // GENERAL DUPLICATE GUARD: Check current state + pending Ref
-    const isDuplicate = (alerts || []).some(a => {
-      if (a.acknowledged) return false;
-      // Date check: previous days' alerts must never block current day alerts
-      const aDate = a.flightDate || (a.timestamp && a.timestamp.length > 10 ? a.timestamp.split('T')[0] : null);
-      if (aDate && targetAlertDate && aDate !== targetAlertDate) return false;
+    // CREW ASSIGNMENT / UNASSIGNMENT / CANCELLATION: Never block legitimate unassign -> re-assign cycles!
+    // Instead, supersede (acknowledge) any older unacknowledged CREW_ASSIGNED / CREW_UNASSIGNED alert for the same flight & staff.
+    const isCrewStateChange = Boolean(
+      alertData.alertType && ['CREW_ASSIGNED', 'CREW_UNASSIGNED', 'ALERT_CANCELLED'].includes(alertData.alertType)
+    );
 
-      return a.message === alertData.message && a.targetRole === alertData.targetRole;
-    }) || pendingAlertHashes.current.has(alertHash);
+    if (isCrewStateChange) {
+      if (pendingAlertHashes.current.has(alertHash)) {
+        return false;
+      }
+      const cleanFlt = (alertData.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+      if (cleanFlt && alertData.assignedStaffId) {
+        const supersededIds = (alerts || [])
+          .filter(a => {
+            if (!a || a.acknowledged) return false;
+            if (!['CREW_ASSIGNED', 'CREW_UNASSIGNED'].includes(a.alertType || '')) return false;
+            const aFlt = (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+            return aFlt === cleanFlt && a.assignedStaffId === alertData.assignedStaffId;
+          })
+          .map(a => a.id);
 
-    if (isDuplicate) {
-      console.warn('Duplicate alert blocked in context:', alertData.message);
-      return false;
+        if (supersededIds.length > 0) {
+          supabaseService.acknowledgeAllAlerts(supersededIds).catch(() => {});
+          setAlerts(prev => prev.map(a => supersededIds.includes(a.id) ? { ...a, acknowledged: true } : a));
+        }
+      }
+    } else {
+      // GENERAL DUPLICATE GUARD: Check current state + pending Ref
+      const isDuplicate = (alerts || []).some(a => {
+        if (a.acknowledged) return false;
+        // Date check: previous days' alerts must never block current day alerts
+        const aDate = a.flightDate || (a.timestamp && a.timestamp.length > 10 ? a.timestamp.split('T')[0] : null);
+        if (aDate && targetAlertDate && aDate !== targetAlertDate) return false;
+
+        return a.message === alertData.message && a.targetRole === alertData.targetRole;
+      }) || pendingAlertHashes.current.has(alertHash);
+
+      if (isDuplicate) {
+        console.warn('Duplicate alert blocked in context:', alertData.message);
+        return false;
+      }
     }
 
     pendingAlertHashes.current.add(alertHash);

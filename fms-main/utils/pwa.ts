@@ -116,7 +116,19 @@ export const sendNativeNotification = async (
     return;
   }
 
-  const cleanTitle = title.replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\s]+/gu, '').trim() || title;
+  const stripped = title.replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\u25C6\u25C7\u25B2\u2298\u2715\u25F7\u25BE\s]+/gu, '').trim() || title;
+  const glyphMap: Record<string, string> = {
+    CREW_ASSIGNED: '◆',
+    CREW_UNASSIGNED: '◇',
+    REQUEST_FUELING: '▲',
+    NO_FUEL: '⊘',
+    ALERT_CANCELLED: '✕',
+    ETA_5MIN: '◷',
+    ETA_15MIN: '◷',
+    LANDED: '▾',
+  };
+  const glyph = glyphMap[String(options.alertType || '').toUpperCase()] || '';
+  const cleanTitle = glyph ? `${glyph} ${stripped}` : stripped;
   const resolvedIcon = resolveAlertIcon(options.alertType);
 
   const notifData = {

@@ -1384,15 +1384,8 @@ export const supabaseService = {
     const route = resolveAlertRoute(safeAlert);
     let createdAlertId: string | undefined;
 
-    try {
-      const apiRes: any = await api.alerts.create({
-        ...safeAlert,
-        deep_link: route.url,
-        requires_fullscreen: route.requiresFullscreen,
-      } as any);
-      createdAlertId = apiRes?.alert?.id || apiRes?.id;
-    } catch (apiErr) {
-      console.warn('[API] api.alerts.create failed, falling back to direct:', apiErr);
+    // Insert directly into Supabase public.alerts (authoritative source of truth, zero BigQuery API delay)
+    {
       const baseRow = {
         severity: safeAlert.severity,
         message: safeAlert.message,
@@ -1425,7 +1418,6 @@ export const supabaseService = {
           createdAlertId = inserted.id;
         } else if (error) {
           if (error.code === 'PGRST204' || error.message?.includes('schema cache') || error.message?.includes('deep_link') || error.message?.includes('alert_type') || error.message?.includes('flight_date')) {
-            // Retry without v3 columns if migration hasn't been applied yet
             const { data: fallbackRow } = await supabase.from('alerts').insert([{
               ...baseRow,
               alert_type: alert.alertType || null,
