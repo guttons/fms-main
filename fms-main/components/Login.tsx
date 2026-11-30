@@ -53,7 +53,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
   };
 
   /**
-   * Handle primary password credential authentication (server-side first, graceful fallback if backend offline)
+   * Handle primary password credential authentication directly via Supabase
    */
   const handleCredentialSignIn = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -67,44 +67,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
     setError(null);
 
     try {
-      // 1. Primary: Authoritative server-side login (never fetches staff directory pre-auth)
-      const serverRes = await staffAuthService.loginWithIdentifier(credentialInput.trim(), passwordInput);
-
-      if (serverRes.error !== '__API_UNREACHABLE__') {
-        if (serverRes.needsPasswordSetup && serverRes.staff) {
-          setMatchedStaff(serverRes.staff);
-          setStep('password-setup');
-          setIsLoggingIn(false);
-          return;
-        }
-
-        if (serverRes.success && serverRes.staff) {
-          if (serverRes.mustChange) {
-            setMatchedStaff(serverRes.staff);
-            setStep('force-password-change');
-            setIsLoggingIn(false);
-            return;
-          }
-          completeLogin(serverRes.staff);
-          return;
-        }
-
-        if (serverRes.reason === 'not_found' || serverRes.reason === 'inactive') {
-          haptic('ERROR');
-          setUnauthorizedRc(credentialInput.trim());
-          setUnauthorizedReason(serverRes.reason === 'inactive' ? 'inactive' : 'not_found');
-          setStep('unauthorized');
-          setIsLoggingIn(false);
-          return;
-        }
-
-        triggerShake();
-        setError(serverRes.error || 'Invalid credentials.');
-        setIsLoggingIn(false);
-        return;
-      }
-
-      // 2. Offline fallback when Cloud Run API is unreachable
       const match = await supabaseService.findStaffByEmailOrRc(credentialInput);
       if (!match) {
         haptic('ERROR');
@@ -193,14 +155,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
     setError(null);
 
     try {
-      const verification = step === 'force-password-change'
-        ? { currentPassword: passwordInput }
-        : {
-            employeeId: matchedStaff.employeeId,
-            email: matchedStaff.email,
-          };
-
-      const res = await staffAuthService.setPassword(matchedStaff.id, newPassword, false, verification);
+      const res = await staffAuthService.setPassword(matchedStaff.id, newPassword, false);
       if (!res.success) {
         setError(res.error || 'Failed to set password.');
         setIsLoggingIn(false);
@@ -400,6 +355,16 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                 </div>
 
                 <form onSubmit={handleSetPasswordSubmit} className="w-full space-y-4">
+                  <input
+                    type="text"
+                    name="username"
+                    autoComplete="username"
+                    value={matchedStaff?.employeeId || matchedStaff?.email || ''}
+                    readOnly
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className="sr-only"
+                  />
                   <div>
                     <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-wider mb-2">
                       New Password
@@ -458,7 +423,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                     <button
                       type="submit"
                       disabled={isLoggingIn}
-                      className="flex-1 bg-primary text-white rounded-xl text-[11px] font-black uppercase tracking-wider hover:bg-primary/90 disabled:opacity-50 py-3"
+                      className="flex-1 kinetic-gradient text-white rounded-xl text-[11px] font-black uppercase tracking-wider hover:scale-[1.01] active:scale-95 shadow-premium transition-all disabled:opacity-50 py-3"
                     >
                       Save & Sign In
                     </button>

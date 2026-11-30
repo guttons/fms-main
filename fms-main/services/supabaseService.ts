@@ -2057,24 +2057,7 @@ export const supabaseService = {
     // Step 1: Base map from code definitions (INITIAL_STAFF_LIST)
     INITIAL_STAFF_LIST.forEach(s => mergedMap.set(s.id, s));
 
-    // Step 2: Fetch remote database records via API with fallback to Supabase
-    try {
-      if (isBigQueryApiAvailable()) {
-        const apiStaff = await api.staff.getAll();
-        if (apiStaff && apiStaff.length > 0) {
-          apiStaff.forEach(s => {
-            const existing = mergedMap.get(s.id);
-            if (existing) {
-              mergedMap.set(s.id, { ...existing, ...s });
-            } else {
-              mergedMap.set(s.id, s);
-            }
-          });
-        }
-      }
-    } catch {
-      // BigQuery API offline, fallback directly to Supabase
-    }
+    // Step 2: Fetch remote staff records directly from Supabase (no BigQuery API dependency)
       try {
         const { data, error } = await supabase.from('staff').select('*').order('name');
         if (!error && data && data.length > 0) {
@@ -2132,10 +2115,6 @@ export const supabaseService = {
 
   async findStaffByEmailOrRc(identifier: string): Promise<StaffMember | null> {
     if (!identifier) return null;
-    try {
-      const staff = await api.staff.find(identifier);
-      if (staff) return staff;
-    } catch (e) {}
 
     const staffList = await this.getStaff();
     const clean = identifier.trim().toLowerCase();

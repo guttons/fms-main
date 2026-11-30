@@ -271,7 +271,7 @@ const StaffTab: React.FC<{
     if (!resetTarget) return;
     setIsResetting(true);
     try {
-      const res = await staffAuthService.resetStaffPassword(resetTarget.id);
+      const res = await staffAuthService.resetStaffPassword(resetTarget.id, currentUser?.id);
       if (res.success) {
         setResetSuccess(true);
         setPasswordStatusMap(prev => {
