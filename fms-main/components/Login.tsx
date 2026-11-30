@@ -29,7 +29,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
   // New / Forced Password Setup
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [verifySecondary, setVerifySecondary] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const [matchedStaff, setMatchedStaff] = useState<StaffMember | null>(null);
@@ -197,8 +196,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
       const verification = step === 'force-password-change'
         ? { currentPassword: passwordInput }
         : {
-            email: matchedStaff.email && verifySecondary.includes('@') ? verifySecondary.trim() : undefined,
-            employeeId: verifySecondary && !verifySecondary.includes('@') ? verifySecondary.trim() : matchedStaff.employeeId,
+            employeeId: matchedStaff.employeeId,
+            email: matchedStaff.email,
           };
 
       const res = await staffAuthService.setPassword(matchedStaff.id, newPassword, false, verification);
@@ -256,22 +255,22 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
       <div className="fixed bottom-0 left-0 w-[600px] h-[600px] bg-primary/5 rounded-full blur-[120px] -ml-64 -mb-64 pointer-events-none"></div>
 
       <div className="min-h-full w-full flex flex-col items-center justify-center p-4 py-8 sm:py-12 relative z-10">
-        <div className={`my-auto max-w-md w-full bg-surface p-6 sm:p-10 lg:p-12 border border-outline shadow-premium rounded-2xl sm:rounded-3xl relative z-10 fade-in ${shake ? 'animate-shake' : ''}`}>
+        <div className={`my-auto max-w-md w-full bg-surface p-8 sm:p-12 lg:p-14 border border-outline shadow-premium rounded-[36px] sm:rounded-[48px] relative z-10 fade-in ${shake ? 'animate-shake' : ''}`}>
           <div className="text-center">
-            <div className="mx-auto mb-6 flex justify-center">
-              <Logo className="h-18 sm:h-22 w-auto object-contain text-primary" />
+            <div className="mx-auto mb-8 flex justify-center">
+              <Logo className="h-20 sm:h-24 w-auto object-contain text-primary" />
             </div>
             <h2 className="headline-xl text-on-surface tracking-tighter mb-1 uppercase">
               FUEL SERVICES
             </h2>
-            <p className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.28em] sm:tracking-[0.4em] mt-2">
+            <p className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.5em] mt-3">
               FUEL MANAGEMENT SYSTEM
             </p>
           </div>
 
-          <div className="mt-8 space-y-6">
+          <div className="mt-10 space-y-6">
             {error && (
-              <div className="bg-error/10 text-error p-4 rounded-xl text-xs border border-error/20 flex items-start space-x-3 fade-in font-bold">
+              <div className="bg-error/10 text-error p-4 rounded-2xl text-[11px] border border-error/20 flex items-start space-x-3 fade-in font-bold">
                 <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
@@ -295,8 +294,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         spellCheck={false}
                         value={credentialInput}
                         onChange={(e) => { setCredentialInput(e.target.value); setError(null); }}
-                        placeholder="Email or RC Number (e.g. A-6600)"
-                        className="w-full min-h-[48px] pl-11 pr-4 py-3 bg-surface-dim border border-outline rounded-xl text-sm font-bold text-on-surface focus:outline-none focus:border-primary transition-all placeholder:text-on-surface-dim/40 placeholder:font-medium"
+                        placeholder="Email or RC Number"
+                        className="w-full pl-11 pr-4 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all placeholder:text-on-surface-dim/40 placeholder:font-medium"
                       />
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-dim opacity-40 pointer-events-none">
                         {credentialInput.startsWith('A-') || (credentialInput.length > 0 && !isNaN(Number(credentialInput))) ? (
@@ -317,7 +316,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                       <button
                         type="button"
                         onClick={() => { setStep('forgot-password'); setError(null); }}
-                        className="min-h-[36px] px-2 -mr-2 text-[11px] font-bold text-primary hover:underline uppercase tracking-wider flex items-center"
+                        className="text-[10px] font-bold text-primary hover:underline uppercase tracking-wider"
                       >
                         Forgot?
                       </button>
@@ -330,7 +329,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         value={passwordInput}
                         onChange={(e) => { setPasswordInput(e.target.value); setError(null); }}
                         placeholder="Enter your password"
-                        className="w-full min-h-[48px] pl-11 pr-12 py-3 bg-surface-dim border border-outline rounded-xl text-sm font-bold text-on-surface focus:outline-none focus:border-primary transition-all placeholder:text-on-surface-dim/40 placeholder:font-medium"
+                        className="w-full pl-11 pr-11 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all placeholder:text-on-surface-dim/40 placeholder:font-medium"
                       />
                       <div className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-dim opacity-40 pointer-events-none">
                         <Lock className="w-4 h-4" />
@@ -339,7 +338,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-dim opacity-60 hover:opacity-100 transition-opacity rounded-lg"
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-dim opacity-40 hover:opacity-100 transition-opacity"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -349,19 +348,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                   <button
                     type="submit"
                     disabled={isLoggingIn}
-                    className="kinetic-gradient relative w-full min-h-[48px] flex items-center justify-center py-3.5 px-4 text-white text-xs font-black rounded-xl active:scale-95 transition-all duration-300 disabled:opacity-50 uppercase tracking-[0.18em] shadow-premium"
+                    className="kinetic-gradient relative w-full flex items-center justify-center py-4 px-4 text-white text-[11px] font-black rounded-2xl hover:scale-[1.01] active:scale-95 transition-all duration-300 disabled:opacity-50 uppercase tracking-[0.2em] shadow-premium"
                   >
                     {isLoggingIn ? 'Authenticating...' : 'Sign In with Staff Account'}
                     <ArrowRight className="w-4 h-4 ml-2" />
                   </button>
                 </form>
 
-                <div className="relative py-1">
+                <div className="relative py-2">
                   <div className="absolute inset-0 flex items-center">
                     <div className="w-full border-t border-outline/40"></div>
                   </div>
                   <div className="relative flex justify-center">
-                    <span className="px-4 text-[9px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] bg-surface">
+                    <span className="px-4 text-[9px] font-black text-on-surface-dim opacity-30 uppercase tracking-[0.4em] bg-surface">
                       Alternative Access
                     </span>
                   </div>
@@ -372,20 +371,20 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                     type="button"
                     onClick={handleMicrosoftLogin}
                     disabled={isLoggingIn}
-                    className="w-full min-h-[48px] flex justify-center items-center py-3 px-4 border border-outline text-[11px] font-black rounded-xl text-on-surface-dim hover:bg-surface-dim hover:text-on-surface transition-all duration-300 uppercase tracking-widest"
+                    className="w-full flex justify-center items-center py-3.5 px-4 border border-outline text-[10px] font-black rounded-2xl text-on-surface-dim hover:bg-surface-dim hover:text-on-surface transition-all duration-300 uppercase tracking-widest"
                   >
                     <Lock className="h-4 w-4 text-primary mr-3" />
                     Sign in with Microsoft OAuth
                   </button>
 
-                  <div className="w-full flex items-center justify-center py-2.5 px-3 border border-outline/50 rounded-xl bg-surface-dim text-[10px] font-bold text-on-surface-dim text-center">
+                  <div className="w-full flex items-center justify-center py-2.5 px-3 border border-outline/50 rounded-2xl bg-surface-dim text-[10px] font-bold text-on-surface-dim text-center">
                     <ShieldCheck className="h-4 w-4 text-primary mr-2 flex-shrink-0" />
-                    <span>MACL: Verified Staff Authentication Required</span>
+                    <span>MACL: Active Staff Authentication Required</span>
                   </div>
                 </div>
               </div>
             ) : (step === 'password-setup' || step === 'force-password-change') ? (
-              <div className="space-y-5 fade-in flex flex-col items-center">
+              <div className="space-y-6 fade-in flex flex-col items-center">
                 <div className="text-center w-full">
                   <div className="w-12 h-12 mx-auto bg-primary/10 rounded-full flex items-center justify-center text-primary mb-3">
                     <KeyRound className="w-6 h-6" />
@@ -395,29 +394,12 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                   </h3>
                   <p className="text-[10px] text-on-surface-dim uppercase tracking-wider mt-1">
                     {step === 'force-password-change'
-                      ? `Replace your temporary password (${matchedStaff?.employeeId})`
-                      : `Create a strong password (min ${MIN_PASSWORD_LENGTH} chars) for ${matchedStaff?.employeeId}`}
+                      ? `Set a new password for your account (${matchedStaff?.employeeId})`
+                      : `Create a password for your account (${matchedStaff?.employeeId})`}
                   </p>
                 </div>
 
                 <form onSubmit={handleSetPasswordSubmit} className="w-full space-y-4">
-                  {step === 'password-setup' && matchedStaff?.email && (
-                    <div>
-                      <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-wider mb-2">
-                        Confirm Corporate Email
-                      </label>
-                      <input
-                        type="email"
-                        autoComplete="email"
-                        value={verifySecondary}
-                        onChange={(e) => { setVerifySecondary(e.target.value); setError(null); }}
-                        placeholder="Confirm your MACL email address"
-                        className="w-full min-h-[48px] px-4 py-3 bg-surface-dim border border-outline rounded-xl text-sm font-bold text-on-surface focus:outline-none focus:border-primary transition-all"
-                        required
-                      />
-                    </div>
-                  )}
-
                   <div>
                     <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-wider mb-2">
                       New Password
@@ -429,7 +411,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         value={newPassword}
                         onChange={(e) => { setNewPassword(e.target.value); setError(null); }}
                         placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
-                        className="w-full min-h-[48px] pl-11 pr-12 py-3 bg-surface-dim border border-outline rounded-xl text-sm font-bold text-on-surface focus:outline-none focus:border-primary transition-all"
+                        className="w-full pl-11 pr-11 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all"
                         required
                         minLength={MIN_PASSWORD_LENGTH}
                         autoFocus
@@ -439,7 +421,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
                         aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-dim opacity-60 hover:opacity-100 rounded-lg"
+                        className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-dim opacity-40 hover:opacity-100"
                       >
                         {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -456,8 +438,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                         autoComplete="new-password"
                         value={confirmPassword}
                         onChange={(e) => { setConfirmPassword(e.target.value); setError(null); }}
-                        placeholder="Re-enter new password"
-                        className="w-full min-h-[48px] pl-11 pr-4 py-3 bg-surface-dim border border-outline rounded-xl text-sm font-bold text-on-surface focus:outline-none focus:border-primary transition-all"
+                        placeholder="Re-enter password"
+                        className="w-full pl-11 pr-4 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface focus:outline-none focus:border-primary transition-all"
                         required
                         minLength={MIN_PASSWORD_LENGTH}
                       />
@@ -465,18 +447,18 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                     </div>
                   </div>
 
-                  <div className="flex gap-3 pt-2">
+                  <div className="flex space-x-3 pt-2">
                     <button
                       type="button"
                       onClick={() => { setStep('identifier'); setError(null); setNewPassword(''); setConfirmPassword(''); }}
-                      className="flex-1 min-h-[48px] py-3 border border-outline rounded-xl text-xs font-black uppercase tracking-wider hover:bg-surface-dim"
+                      className="flex-1 py-3 border border-outline rounded-xl text-[11px] font-black uppercase tracking-wider hover:bg-surface-dim"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
                       disabled={isLoggingIn}
-                      className="flex-1 min-h-[48px] kinetic-gradient text-white rounded-xl text-xs font-black uppercase tracking-wider disabled:opacity-50"
+                      className="flex-1 bg-primary text-white rounded-xl text-[11px] font-black uppercase tracking-wider hover:bg-primary/90 disabled:opacity-50 py-3"
                     >
                       Save & Sign In
                     </button>
@@ -495,24 +477,24 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
                   </p>
                 </div>
 
-                <div className="p-4 bg-surface-dim border border-outline rounded-xl text-xs text-on-surface-dim space-y-2">
+                <div className="p-4 bg-surface-dim border border-outline rounded-2xl text-xs text-on-surface-dim space-y-2">
                   <p className="font-bold text-on-surface">Contact Shift Supervisor or System Admin</p>
-                  <p className="text-[11px] leading-relaxed">
-                    Your shift supervisor or system administrator can issue a secure one-time password reset in the <strong>Staff Management</strong> console.
+                  <p className="text-[11px]">
+                    Your system administrator can instantly reset your password in the <strong>Staff Management</strong> console. Once reset, you will create a new password on your next sign-in.
                   </p>
                 </div>
 
-                <div className="flex gap-3">
+                <div className="flex space-x-3">
                   <button
                     type="button"
                     onClick={() => { setStep('identifier'); setError(null); }}
-                    className="flex-1 min-h-[48px] py-3 border border-outline rounded-xl text-xs font-black uppercase tracking-wider hover:bg-surface-dim"
+                    className="flex-1 py-3 border border-outline rounded-xl text-[11px] font-black uppercase tracking-wider hover:bg-surface-dim"
                   >
                     Back to Sign In
                   </button>
                   <a
                     href="mailto:fuel.ops@macl.aero?subject=MACL%20FMS%20Password%20Reset%20Request"
-                    className="flex-1 min-h-[48px] flex items-center justify-center kinetic-gradient text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-premium transition-all py-3"
+                    className="flex-1 flex items-center justify-center kinetic-gradient text-white rounded-xl text-[11px] font-black uppercase tracking-wider hover:scale-[1.01] active:scale-95 shadow-premium transition-all py-3"
                   >
                     Contact Admin Desk
                   </a>
@@ -521,8 +503,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
             )}
           </div>
 
-          <div className="mt-10 text-center">
-            <p className="text-[9px] font-black text-on-surface-dim opacity-30 uppercase tracking-[0.35em]">
+          <div className="mt-12 text-center">
+            <p className="text-[9px] font-black text-on-surface-dim opacity-20 uppercase tracking-[0.6em]">
               MACL FUEL SERVICES
             </p>
           </div>

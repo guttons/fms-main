@@ -17,18 +17,19 @@ const PBKDF2_ITERATIONS = 100000;
 const PBKDF2_PREFIX = `pbkdf2_${PBKDF2_ITERATIONS}$`;
 export const MIN_PASSWORD_LENGTH = 8;
 
+export interface StaffPasswordStatus {
+  hasPassword: boolean;
+  mustChange: boolean;
+  lastChanged?: string;
+}
+
 class StaffAuthService {
+  private authApiUnsupported = false;
+
   private generateSalt(): string {
     const array = new Uint8Array(16);
     crypto.getRandomValues(array);
     return Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
-  }
-
-  private generateRandomTempPassword(length = 12): string {
-    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
-    const bytes = new Uint8Array(length);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => charset[b % charset.length]).join('');
   }
 
   private async legacyHashPassword(password: string, salt: string): Promise<string> {
@@ -79,6 +80,10 @@ class StaffAuthService {
     token?: string;
     staff?: StaffMember;
   }> {
+    if (this.authApiUnsupported) {
+      return { success: false, error: '__API_UNREACHABLE__' };
+    }
+
     try {
       const url = `${getApiBaseUrl()}/auth/verify-password`;
       const controller = new AbortController();
@@ -90,6 +95,15 @@ class StaffAuthService {
         signal: controller.signal,
       });
       clearTimeout(timer);
+
+      if (res.status === 404) {
+        this.authApiUnsupported = true;
+        return { success: false, error: '__API_UNREACHABLE__' };
+      }
+
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        return { success: false, error: '__API_UNREACHABLE__' };
+      }
 
       const data = await res.json().catch(() => ({}));
 
@@ -265,6 +279,59 @@ class StaffAuthService {
   }
 
   /**
+   * Returns a map of staff_id -> password configuration status for System Admin visibility.
+   */
+  async getPasswordStatusMap(): Promise<Record<string, StaffPasswordStatus>> {
+    const statusMap: Record<string, StaffPasswordStatus> = {};
+
+    if (!this.authApiUnsupported) {
+      try {
+        const res = await apiFetch<{
+          success?: boolean;
+          records?: Array<{ staff_id: string; must_change_password?: boolean; last_password_change?: string }>;
+        }>('/auth/password-status', { method: 'GET' });
+        if (res?.success && Array.isArray(res.records)) {
+          for (const row of res.records) {
+            if (!row?.staff_id) continue;
+            statusMap[row.staff_id] = {
+              hasPassword: true,
+              mustChange: !!row.must_change_password,
+              lastChanged: row.last_password_change || undefined,
+            };
+          }
+          return statusMap;
+        }
+      } catch (apiErr: any) {
+        const msg = String(apiErr?.message || '');
+        if (msg.includes('404') || msg.toLowerCase().includes('not found')) {
+          this.authApiUnsupported = true;
+        }
+      }
+    }
+
+    try {
+      const { data, error } = await supabase
+        .from('staff_passwords')
+        .select('staff_id, must_change_password, last_password_change');
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          if (!row?.staff_id) continue;
+          statusMap[row.staff_id] = {
+            hasPassword: true,
+            mustChange: !!row.must_change_password,
+            lastChanged: row.last_password_change || undefined,
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('[StaffAuthService] getPasswordStatusMap failed:', err);
+    }
+
+    return statusMap;
+  }
+
+  /**
    * Sets or updates an individual staff member's password via backend API (enforcing >= 8 characters)
    */
   async setPassword(
@@ -277,35 +344,39 @@ class StaffAuthService {
       return { success: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long` };
     }
 
-    // 1. Primary: Authoritative server-side password update
-    try {
-      const res = await apiFetch<{ success: boolean; token?: string; error?: string }>('/auth/set-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          staffId,
-          newPassword,
-          currentPassword: verification?.currentPassword,
-          employeeId: verification?.employeeId,
-          email: verification?.email,
-        })
-      });
-      if (res?.success) {
-        if (res.token) setStaffAuthToken(res.token);
-        try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
-        return { success: true, token: res.token };
-      }
-      if (res?.error) {
-        return { success: false, error: res.error };
-      }
-    } catch (apiErr: any) {
-      // Only fall back to Supabase if the API server itself is unreachable (not on 403/400 rejections)
-      const msg = String(apiErr?.message || '');
-      if (msg && !msg.includes('Failed to fetch') && !msg.includes('offline') && !msg.includes('AbortError')) {
-        return { success: false, error: msg };
+    // 1. Primary: Authoritative server-side password update (when deployed on backend API)
+    if (!this.authApiUnsupported) {
+      try {
+        const res = await apiFetch<{ success: boolean; token?: string; error?: string }>('/auth/set-password', {
+          method: 'POST',
+          body: JSON.stringify({
+            staffId,
+            newPassword,
+            currentPassword: verification?.currentPassword,
+            employeeId: verification?.employeeId,
+            email: verification?.email,
+          })
+        });
+        if (res?.success) {
+          if (res.token) setStaffAuthToken(res.token);
+          try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
+          return { success: true, token: res.token };
+        }
+        if (res?.error) {
+          return { success: false, error: res.error };
+        }
+      } catch (apiErr: any) {
+        const msg = String(apiErr?.message || '');
+        const isNotFound = msg.includes('404') || msg.toLowerCase().includes('not found');
+        if (isNotFound) {
+          this.authApiUnsupported = true;
+        } else if (msg && !msg.includes('Failed to fetch') && !msg.includes('offline') && !msg.includes('AbortError')) {
+          return { success: false, error: msg };
+        }
       }
     }
 
-    // 2. Offline-safe Supabase fallback (never writes password hashes to localStorage)
+    // 2. Supabase fallback (never writes password hashes to localStorage)
     try {
       const salt = this.generateSalt();
       const passwordHash = await this.hashPassword(newPassword, salt);
@@ -336,27 +407,55 @@ class StaffAuthService {
   }
 
   /**
-   * Admin/Supervisor password reset — generates a strong random temporary password unless explicitly supplied (>=8 chars).
+   * Admin password reset — clears/removes the staff member's existing password
+   * so they are prompted to create a fresh password on their next sign-in.
+   * No temporary password is assigned.
    */
-  async resetStaffPassword(staffId: string, tempPassword?: string): Promise<{ success: boolean; error?: string; temporaryPassword?: string }> {
-    const resolvedTemp = (tempPassword && tempPassword.trim().length >= MIN_PASSWORD_LENGTH)
-      ? tempPassword.trim()
-      : this.generateRandomTempPassword(12);
-
-    try {
-      const res = await apiFetch<{ success: boolean; temporaryPassword?: string; error?: string }>('/auth/admin-reset-password', {
-        method: 'POST',
-        body: JSON.stringify({ staffId, tempPassword: resolvedTemp })
-      });
-      if (res?.success) {
-        return { success: true, temporaryPassword: res.temporaryPassword || resolvedTemp };
-      }
-    } catch (_) {
-      // Fallback to setPassword with mustChange=true if API offline
+  async resetStaffPassword(staffId: string): Promise<{ success: boolean; error?: string }> {
+    if (!staffId) {
+      return { success: false, error: 'Staff ID is required.' };
     }
 
-    const fallback = await this.setPassword(staffId, resolvedTemp, true);
-    return { ...fallback, temporaryPassword: fallback.success ? resolvedTemp : undefined };
+    if (!this.authApiUnsupported) {
+      try {
+        const res = await apiFetch<{ success: boolean; error?: string }>('/auth/admin-reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ staffId })
+        });
+        if (res?.success) {
+          try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
+          return { success: true };
+        }
+        if (res?.error) {
+          return { success: false, error: res.error };
+        }
+      } catch (apiErr: any) {
+        const msg = String(apiErr?.message || '');
+        const isNotFound = msg.includes('404') || msg.toLowerCase().includes('not found');
+        if (isNotFound) {
+          this.authApiUnsupported = true;
+        } else if (msg && !msg.includes('Failed to fetch') && !msg.includes('offline') && !msg.includes('AbortError')) {
+          return { success: false, error: msg };
+        }
+      }
+    }
+
+    // Clear password record directly in Supabase so staff sets a new password on next sign-in
+    try {
+      const { error } = await supabase
+        .from('staff_passwords')
+        .delete()
+        .eq('staff_id', staffId);
+
+      if (error) {
+        return { success: false, error: error.message || 'Failed to reset staff password.' };
+      }
+      try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
+      return { success: true };
+    } catch (err: any) {
+      console.error('[StaffAuthService] Reset password error:', err);
+      return { success: false, error: err?.message || 'Failed to reset password.' };
+    }
   }
 }
 

@@ -358,35 +358,41 @@ router.post('/set-password', authRateLimiter, async (req: Request, res: Response
   }
 });
 
-// ─── POST /auth/admin-reset-password — Privileged password reset ─────────────
+// ─── GET /auth/password-status — Admin visibility of which staff have passwords ─
+router.get('/password-status', authRateLimiter, requireAuth, requireRole(...ADMIN_RESET_ROLES), async (_req: Request, res: Response) => {
+  try {
+    const { data, error } = await supabase
+      .from('staff_passwords')
+      .select('staff_id, must_change_password, last_password_change');
+
+    if (error) {
+      console.error('[Auth] password-status error:', error.message);
+      return res.status(500).json({ error: 'Failed to load password status.' });
+    }
+
+    return res.json({
+      success: true,
+      records: data || [],
+    });
+  } catch (err: any) {
+    console.error('[Auth] password-status error:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /auth/admin-reset-password — Privileged password clear/reset ───────
 router.post('/admin-reset-password', authRateLimiter, requireAuth, requireRole(...ADMIN_RESET_ROLES), async (req: Request, res: Response) => {
   try {
-    const { staffId, tempPassword } = req.body || {};
+    const { staffId } = req.body || {};
     if (!staffId) {
       return res.status(400).json({ error: 'staffId is required.' });
     }
 
-    // Generate cryptographically random 12-char temporary password unless admin supplied a >=8 char one
-    const resolvedTemp = (typeof tempPassword === 'string' && tempPassword.trim().length >= MIN_PASSWORD_LENGTH)
-      ? tempPassword.trim()
-      : crypto.randomBytes(9).toString('base64url');
-
-    const salt = generateSalt();
-    const passwordHash = await hashPasswordPbkdf2(resolvedTemp, salt);
-    const nowIso = new Date().toISOString();
-
+    // Clear the staff member's password record so they create a fresh password on next sign-in
     const { error } = await supabase
       .from('staff_passwords')
-      .upsert({
-        staff_id: staffId,
-        password_hash: passwordHash,
-        salt,
-        must_change_password: true,
-        failed_attempts: 0,
-        locked_until: null,
-        last_password_change: nowIso,
-        updated_at: nowIso,
-      }, { onConflict: 'staff_id' });
+      .delete()
+      .eq('staff_id', staffId);
 
     if (error) {
       console.error('[Auth] admin-reset-password error:', error.message);
@@ -395,8 +401,7 @@ router.post('/admin-reset-password', authRateLimiter, requireAuth, requireRole(.
 
     return res.json({
       success: true,
-      temporaryPassword: resolvedTemp,
-      mustChange: true,
+      cleared: true,
     });
   } catch (err: any) {
     console.error('[Auth] admin-reset-password error:', err);

@@ -13,7 +13,7 @@ import { Logo } from './Logo';
 import { useNotification, NotificationType } from '../context/NotificationContext';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { supabaseService } from '../services/supabaseService';
-import { staffAuthService } from '../services/staffAuthService';
+import { staffAuthService, type StaffPasswordStatus } from '../services/staffAuthService';
 import { serverTimeService } from '../services/serverTimeService';
 import { activityLogService, LogModule, LogAction } from '../services/activityLogService';
 import { FlightMasterTab } from './FlightMasterTab';
@@ -207,6 +207,9 @@ const StaffTab: React.FC<{
     try {
       await supabaseService.syncStaffWithCode();
       await refreshData();
+      if (currentUser?.role === UserRole.ADMIN) {
+        await loadPasswordStatuses();
+      }
       activityLogService.logAction(currentUser, {
         module: LogModule.STAFF,
         action: LogAction.SYNC,
@@ -233,50 +236,62 @@ const StaffTab: React.FC<{
   };
   const [form, setForm] = useState<Omit<StaffMember, 'id'>>(emptyForm);
 
-  // Password Reset Modal state for System Admin (generates strong random temporary password)
-  const generateTempPwd = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
-    const bytes = new Uint8Array(12);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => chars[b % chars.length]).join('');
-  };
+  // Password status tracking (shows admins which staff have configured a password)
+  const [passwordStatusMap, setPasswordStatusMap] = useState<Record<string, StaffPasswordStatus>>({});
+
+  const loadPasswordStatuses = useCallback(async () => {
+    const map = await staffAuthService.getPasswordStatusMap();
+    setPasswordStatusMap(map);
+  }, []);
+
+  useEffect(() => {
+    if (currentUser?.role === UserRole.ADMIN) {
+      loadPasswordStatuses();
+    }
+  }, [currentUser?.role, loadPasswordStatuses]);
+
+  // Password Reset Modal state for System Admin (clears password; staff creates a new one on next sign-in)
   const [resetTarget, setResetTarget] = useState<StaffMember | null>(null);
   const [showResetModal, setShowResetModal] = useState(false);
-  const [tempPassword, setTempPassword] = useState(() => generateTempPwd());
   const [isResetting, setIsResetting] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
 
   const handleOpenReset = (s: StaffMember) => {
+    const pwdStatus = passwordStatusMap[s.id];
+    if (!pwdStatus?.hasPassword) {
+      push(`${s.name} (${s.employeeId}) has no password set yet — they will create one on their next sign-in.`, 'info');
+      return;
+    }
     setResetTarget(s);
-    setTempPassword(generateTempPwd());
     setResetSuccess(false);
     setShowResetModal(true);
   };
 
   const handleConfirmReset = async () => {
-    if (!resetTarget || tempPassword.trim().length < 8) {
-      push('Temporary password must be at least 8 characters long.', 'error');
-      return;
-    }
+    if (!resetTarget) return;
     setIsResetting(true);
     try {
-      const res = await staffAuthService.resetStaffPassword(resetTarget.id, tempPassword.trim());
+      const res = await staffAuthService.resetStaffPassword(resetTarget.id);
       if (res.success) {
-        if (res.temporaryPassword) setTempPassword(res.temporaryPassword);
         setResetSuccess(true);
+        setPasswordStatusMap(prev => {
+          const next = { ...prev };
+          delete next[resetTarget.id];
+          return next;
+        });
         activityLogService.logAction(currentUser, {
           module: LogModule.STAFF,
           action: LogAction.UPDATE,
           entity_type: 'staff_member',
           entity_id: resetTarget.id,
           entity_label: `${resetTarget.name} (${resetTarget.employeeId})`,
-          description: `System Admin reset temporary password for ${resetTarget.name} (${resetTarget.employeeId})`
+          description: `System Admin reset password for ${resetTarget.name} (${resetTarget.employeeId}) — staff will set a new password on next sign-in`
         });
-        push(`Password for ${resetTarget.name} (${resetTarget.employeeId}) has been reset successfully!`, 'success');
+        push(`Password for ${resetTarget.name} (${resetTarget.employeeId}) has been reset. They will create a new password on next sign-in.`, 'success');
         setTimeout(() => {
           setResetSuccess(false);
           setShowResetModal(false);
-        }, 1500);
+        }, 1200);
       } else {
         push(res.error || 'Failed to reset password', 'error');
       }
@@ -539,15 +554,38 @@ const StaffTab: React.FC<{
                   </td>
                   <td className="px-6 py-5 whitespace-nowrap">
                     <div className="flex items-center gap-2">
-                      {currentUser?.role === UserRole.ADMIN && (
-                        <button 
-                          onClick={() => handleOpenReset(s)} 
-                          title="Reset Password (Admin Only)" 
-                          className="p-2 rounded-xl hover:bg-warning/10 border border-transparent hover:border-warning/20 transition-all active:scale-90 text-warning"
-                        >
-                          <KeyRound className="w-4 h-4" />
-                        </button>
-                      )}
+                      {currentUser?.role === UserRole.ADMIN && (() => {
+                        const pwdStatus = passwordStatusMap[s.id];
+                        const hasPwd = !!pwdStatus?.hasPassword;
+                        const isPendingChange = hasPwd && !!pwdStatus?.mustChange;
+                        const keyTitle = !hasPwd
+                          ? 'No Password Set — Staff will create one on next sign-in'
+                          : isPendingChange
+                            ? 'Reset Pending — Click to Clear Password'
+                            : 'Password Set — Click to Reset Password';
+                        const keyClasses = !hasPwd
+                          ? 'p-2 rounded-xl border border-transparent text-on-surface-dim/30 hover:text-on-surface-dim/55 hover:bg-surface-container-low transition-all'
+                          : isPendingChange
+                            ? 'relative p-2 rounded-xl bg-warning/10 border border-warning/25 text-warning hover:bg-warning/20 transition-all active:scale-90'
+                            : 'relative p-2 rounded-xl bg-success/10 border border-success/25 text-success hover:bg-warning/15 hover:text-warning hover:border-warning/30 transition-all active:scale-90';
+                        return (
+                          <button
+                            onClick={() => handleOpenReset(s)}
+                            title={keyTitle}
+                            aria-label={keyTitle}
+                            className={keyClasses}
+                          >
+                            <KeyRound className="w-4 h-4" />
+                            {hasPwd && (
+                              <span
+                                className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-surface ${
+                                  isPendingChange ? 'bg-warning' : 'bg-success'
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })()}
                       <button onClick={() => handleToggleStatus(s)} title={s.status === 'active' ? 'Deactivate Account' : 'Activate Account'} className="p-2 rounded-xl hover:bg-surface-container-low border border-transparent hover:border-outline transition-all active:scale-90">
                         {s.status === 'active' ? <UserX className="w-4 h-4 text-warning" /> : <UserCheck className="w-4 h-4 text-success" />}
                       </button>
@@ -566,10 +604,24 @@ const StaffTab: React.FC<{
         </div>
       )}
 
-      {/* Staff Count */}
-      <p className="text-[10px] font-black text-on-surface-dim opacity-30 uppercase tracking-widest mt-4">
-        Showing {filtered.length} of {staff.length} MACL personnel records
-      </p>
+      {/* Staff Count & Password Status Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+        <p className="text-[10px] font-black text-on-surface-dim opacity-30 uppercase tracking-widest">
+          Showing {filtered.length} of {staff.length} MACL personnel records
+        </p>
+        {currentUser?.role === UserRole.ADMIN && (
+          <div className="flex items-center gap-4 text-[10px] font-bold text-on-surface-dim/60">
+            <span className="inline-flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-success" />
+              <span>Password Set ({Object.values(passwordStatusMap).filter(p => p.hasPassword && !p.mustChange).length})</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-on-surface-dim/35" />
+              <span>Not Set ({Math.max(0, staff.length - Object.keys(passwordStatusMap).length)})</span>
+            </span>
+          </div>
+        )}
+      </div>
 
       {/* Add/Edit Modal: System Admin controls Full Profile, Designation, Role & Status */}
       {showModal && (
@@ -657,48 +709,35 @@ const StaffTab: React.FC<{
               <KeyRound className="w-5 h-5 text-warning shrink-0 mt-0.5" />
               <div className="text-xs">
                 <p className="font-black text-on-surface uppercase tracking-wide">System Admin Password Reset</p>
-                <p className="text-on-surface-dim mt-0.5">
-                  Set a temporary password for <strong className="text-on-surface">{resetTarget.name}</strong> ({resetTarget.employeeId}). The staff member will be required to change it on their next sign-in.
+                <p className="text-on-surface-dim mt-1 leading-relaxed">
+                  This will clear the current password for <strong className="text-on-surface">{resetTarget.name}</strong> ({resetTarget.employeeId}). No temporary password will be assigned — they will be prompted to create a new password on their next sign-in.
                 </p>
               </div>
             </div>
 
             {resetSuccess ? (
               <div className="p-3 bg-success/10 border border-success/20 rounded-xl text-success text-xs font-bold flex items-center gap-2">
-                <Check className="w-4 h-4" /> Password reset successfully!
+                <Check className="w-4 h-4" /> Password cleared! Staff will set a new password on next sign-in.
               </div>
             ) : (
-              <>
-                <Field label="Temporary Password (min 8 chars)" required>
-                  <input
-                    type="text"
-                    className={inputCls}
-                    value={tempPassword}
-                    onChange={e => setTempPassword(e.target.value)}
-                    placeholder="Auto-generated strong password"
-                    minLength={8}
-                  />
-                </Field>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowResetModal(false)}
-                    className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleConfirmReset}
-                    disabled={isResetting || !tempPassword.trim()}
-                    className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium"
-                  >
-                    {isResetting ? <Logo className="w-4 h-4 animate-pulse" /> : <Check className="w-4 h-4" />}
-                    {isResetting ? 'Resetting...' : 'Confirm Reset'}
-                  </button>
-                </div>
-              </>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowResetModal(false)}
+                  className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReset}
+                  disabled={isResetting}
+                  className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium"
+                >
+                  {isResetting ? <Logo className="w-4 h-4 animate-pulse" /> : <Check className="w-4 h-4" />}
+                  {isResetting ? 'Resetting...' : 'Confirm Reset'}
+                </button>
+              </div>
             )}
           </div>
         </Modal>
