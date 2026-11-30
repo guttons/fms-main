@@ -219,7 +219,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
   };
 
   const getStatusDropdownPillClass = (status: EqStatus) => {
-    const base = "relative flex items-center px-2.5 py-1 rounded-full text-[9px] font-black border uppercase tracking-widest transition-all duration-300 hover:scale-[1.02] status-dropdown-pill";
+    const base = "relative flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-wider shrink-0 transition-all duration-300 hover:scale-[1.02] status-dropdown-pill";
     switch (status) {
       case EqStatus.AVAILABLE:
         return `${base} status-dropdown-pill-available`;
@@ -773,10 +773,10 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
                       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 lg:gap-8">
                         {statusGroups.inService.map(eq => (
                           <div key={eq.id} className="card-premium bg-surface-dim border border-outline flex flex-col group transition-all duration-500 hover:scale-[1.02] hover:border-primary/30 hover:shadow-glow shadow-premium">
-                          <div className="p-5 md:p-6 flex-1">
-                            <div className="flex justify-between items-start mb-6">
-                              <div>
-                                <h3 className="text-xl font-[900] text-on-surface group-hover:text-primary transition-colors tracking-tighter italic">{eq.name}</h3>
+                          <div className="p-4 sm:p-5 md:p-6 flex-1">
+                            <div className="flex justify-between items-center gap-3 mb-4 sm:mb-6">
+                              <div className="min-w-0">
+                                <h3 className="text-lg sm:text-xl font-[900] text-on-surface group-hover:text-primary transition-colors tracking-tighter italic truncate">{eq.name}</h3>
                                 <p className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">{eq.type}</p>
                               </div>
                               {canEdit ? (
@@ -785,7 +785,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
                                   <select
                                     value={eq.status}
                                     onChange={(e) => handleStatusChange(eq.id, e.target.value as EqStatus)}
-                                    className="bg-transparent border-none text-[9px] font-black uppercase tracking-widest outline-none cursor-pointer appearance-none pl-1 pr-1 text-center w-full text-current select-custom-reset"
+                                    className="bg-transparent border-none text-[10px] font-black uppercase tracking-wider outline-none cursor-pointer appearance-none pl-0.5 pr-1 text-center text-current select-custom-reset"
                                     style={{ WebkitAppearance: 'none', MozAppearance: 'none', textAlignLast: 'center' }}
                                   >
                                     {Object.values(EqStatus).map(status => (

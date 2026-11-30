@@ -434,21 +434,21 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
 
             <form onSubmit={handleSubmit} noValidate className="space-y-6 lg:space-y-10">
                 {/* Source & Destination */}
-                <div className="card-premium p-6 lg:p-8">
-                    <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.3em] mb-8 flex items-center">
+                <div className="card-premium p-4 sm:p-6 lg:p-8">
+                    <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.3em] mb-5 sm:mb-8 flex items-center">
                         <ArrowRight className="w-4 h-4 mr-3 text-primary opacity-60" />
                         Transfer Mapping
                     </h3>
                     
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8">
                     <div>
-                        <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Source Asset</label>
+                        <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2.5 sm:mb-3 tracking-widest opacity-40">Source Asset</label>
                         <select 
                             name="sourceTankId"
                             required
                             value={formData.sourceTankId}
                             onChange={handleInputChange}
-                            className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all appearance-none"
+                            className="w-full px-4 py-3 sm:px-6 sm:py-4 bg-surface-dim border border-outline rounded-xl sm:rounded-2xl text-xs font-black uppercase tracking-wider sm:tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all appearance-none"
                         >
                             <option value="">SELECT TANK...</option>
                             {jetA1Tanks.map(t => (
@@ -525,9 +525,9 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                         setFormData(prev => ({ ...prev, volume: val }));
                                     }
                                 }}
-                                className="w-full px-6 lg:px-10 py-4 lg:py-6 bg-surface-lowest border border-outline/50 rounded-[24px] lg:rounded-[32px] text-3xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary transition-all font-mono"
+                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-lowest border border-outline/50 rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary transition-all font-mono"
                             />
-                            <span className="absolute right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-30">LTRS</span>
+                            <span className="absolute right-4 sm:right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-35">LTRS</span>
                         </div>
                     </div>
                 </div>

@@ -109,161 +109,198 @@
 
     <style id="splash-styles">
       :root {
-        --splash-bg: #0b121f;
+        --splash-bg: #070d18;
+        --splash-bg-radial: rgba(1, 155, 201, 0.16);
         --splash-text: #ffffff;
+        --splash-sub: rgba(148, 163, 184, 0.72);
         --splash-primary: #019BC9;
       }
       [data-theme='light'] {
         --splash-bg: #f7f9fb;
-        --splash-text: #191c1e;
+        --splash-bg-radial: rgba(0, 32, 70, 0.08);
+        --splash-text: #0f172a;
+        --splash-sub: rgba(51, 65, 85, 0.7);
         --splash-primary: #002046;
       }
       [data-theme='dark'] {
-        --splash-bg: #0b121f;
+        --splash-bg: #070d18;
+        --splash-bg-radial: rgba(1, 155, 201, 0.16);
         --splash-text: #f8fafc;
+        --splash-sub: rgba(148, 163, 184, 0.72);
         --splash-primary: #019BC9;
       }
       [data-theme='black'] {
-        --splash-bg: #0E0E0E;
+        --splash-bg: #050505;
+        --splash-bg-radial: rgba(1, 155, 201, 0.14);
         --splash-text: #ffffff;
+        --splash-sub: rgba(161, 161, 170, 0.75);
         --splash-primary: #019BC9;
       }
-      
+
       html, body {
-        background-color: var(--splash-bg, #0b121f);
+        background-color: var(--splash-bg, #070d18);
         color: var(--splash-text, #ffffff);
       }
 
+      #pwa-splash {
+        background:
+          radial-gradient(circle at 50% 42%, var(--splash-bg-radial) 0%, transparent 56%),
+          var(--splash-bg, #070d18);
+      }
+
+      .splash-logo-stage {
+        animation: splashPopIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      @keyframes splashPopIn {
+        0% { opacity: 0; transform: scale(0.82) translateY(8px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
+      }
+
       .splash-hex-draw {
-        stroke-dasharray: 400;
-        stroke-dashoffset: 400;
-        animation: drawHex 2.4s cubic-bezier(0.4, 0, 0.2, 1) forwards infinite;
+        stroke-dasharray: 260;
+        stroke-dashoffset: 260;
+        animation: drawHexOnce 1.25s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
       }
-      
-      @keyframes drawHex {
-        0% { stroke-dashoffset: 400; }
-        50% { stroke-dashoffset: 0; }
-        100% { stroke-dashoffset: -400; }
+
+      @keyframes drawHexOnce {
+        0% { stroke-dashoffset: 260; opacity: 0.3; }
+        100% { stroke-dashoffset: 0; opacity: 1; }
       }
-      
+
       .splash-drop-pulse {
         transform-origin: 60px 60px;
-        animation: breathe 1.8s ease-in-out infinite;
+        animation:
+          dropReveal 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 0.35s both,
+          breathe 2.2s ease-in-out 1s infinite;
       }
-      
+
+      @keyframes dropReveal {
+        0% { opacity: 0; transform: scale(0.4) translateY(8px); }
+        100% { opacity: 1; transform: scale(1) translateY(0); }
+      }
+
       @keyframes breathe {
-        0%, 100% { transform: scale(0.92); opacity: 0.85; filter: drop-shadow(0 0 4px rgba(1, 155, 201, 0.4)); }
-        50% { transform: scale(1.06); opacity: 1; filter: drop-shadow(0 0 14px rgba(1, 155, 201, 0.9)); }
+        0%, 100% { transform: scale(0.95); filter: drop-shadow(0 0 6px rgba(1, 155, 201, 0.45)); }
+        50% { transform: scale(1.06); filter: drop-shadow(0 0 18px rgba(1, 155, 201, 0.9)); }
       }
-      
+
       .splash-glow-pulse {
         transform-origin: 60px 60px;
-        animation: glowPulse 2s ease-in-out infinite;
+        animation: glowPulse 2.4s ease-in-out infinite;
       }
-      
+
       @keyframes glowPulse {
-        0%, 100% { transform: scale(0.7); opacity: 0.25; }
-        50% { transform: scale(1.25); opacity: 0.7; }
+        0%, 100% { transform: scale(0.8); opacity: 0.25; }
+        50% { transform: scale(1.22); opacity: 0.65; }
       }
-      
+
       .splash-wave {
         transform-origin: 60px 60px;
-        animation: sonarWave 2.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        animation: sonarWave 2.2s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite;
+        opacity: 0;
       }
-      .wave-2 { animation-delay: 1.2s; }
+      .wave-2 { animation-delay: 1.15s; }
 
       @keyframes sonarWave {
-        0% { transform: scale(0.5); opacity: 0.8; stroke-width: 3px; }
-        100% { transform: scale(1.5); opacity: 0; stroke-width: 0.5px; }
+        0% { transform: scale(0.62); opacity: 0.65; stroke-width: 2px; }
+        100% { transform: scale(1.6); opacity: 0; stroke-width: 0.4px; }
+      }
+
+      .splash-node {
+        opacity: 0;
+        animation: nodeIgnite 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      }
+      .node-1 { animation-delay: 0.18s; transform-origin: 60px 22px; }
+      .node-2 { animation-delay: 0.30s; transform-origin: 94px 41px; }
+      .node-3 { animation-delay: 0.42s; transform-origin: 94px 79px; }
+      .node-4 { animation-delay: 0.54s; transform-origin: 60px 98px; }
+      .node-5 { animation-delay: 0.66s; transform-origin: 26px 79px; }
+      .node-6 { animation-delay: 0.78s; transform-origin: 26px 41px; }
+
+      @keyframes nodeIgnite {
+        0% { opacity: 0; transform: scale(0.2); }
+        70% { opacity: 1; transform: scale(1.35); }
+        100% { opacity: 1; transform: scale(1); }
+      }
+
+      .splash-title-in {
+        opacity: 0;
+        animation: splashRise 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.45s forwards;
+      }
+
+      .splash-sub-in {
+        opacity: 0;
+        animation: splashRise 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.62s forwards;
+      }
+
+      @keyframes splashRise {
+        0% { opacity: 0; transform: translateY(10px); }
+        100% { opacity: 1; transform: translateY(0); }
       }
 
       .splash-bar {
-        animation: slideBar 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-        box-shadow: 0 0 10px #019BC9, 0 0 20px #019BC9;
+        animation: slideBar 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        box-shadow: 0 0 12px var(--splash-primary), 0 0 24px var(--splash-primary);
       }
-      
+
       @keyframes slideBar {
-        0% { left: -50%; }
-        100% { left: 100%; }
-      }
-      
-      .splash-node {
-        opacity: 0.4;
-        animation: nodePulse 1.5s ease-in-out infinite;
-      }
-      .node-1 { animation-delay: 0s; transform-origin: 60px 22px; }
-      .node-2 { animation-delay: 0.25s; transform-origin: 94px 41px; }
-      .node-3 { animation-delay: 0.5s; transform-origin: 94px 79px; }
-      .node-4 { animation-delay: 0.75s; transform-origin: 60px 98px; }
-      .node-5 { animation-delay: 1.0s; transform-origin: 26px 79px; }
-      .node-6 { animation-delay: 1.25s; transform-origin: 26px 41px; }
-      
-      @keyframes nodePulse {
-        0%, 100% { opacity: 0.3; transform: scale(0.9); fill: #019BC9; }
-        50% { opacity: 1; transform: scale(1.4); fill: #56c8eb; filter: drop-shadow(0 0 6px #019BC9); }
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
       }
 
-      .splash-text-anim {
-        animation: trackingIn 1.2s cubic-bezier(0.215, 0.61, 0.355, 1) both;
-      }
-
-      @keyframes trackingIn {
-        0% { opacity: 0; transform: translateY(6px); letter-spacing: 0.4em; }
-        100% { opacity: 1; transform: translateY(0); letter-spacing: 0.25em; }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-hex-draw, .splash-drop-pulse, .splash-wave, .splash-node, .splash-title-in, .splash-sub-in {
+          animation: none !important;
+          opacity: 1 !important;
+          stroke-dashoffset: 0 !important;
+        }
       }
     </style>
 </head>
-  <body class="font-sans antialiased overflow-hidden bg-[#0b121f]">
-    <div id="pwa-splash" style="position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background-color: var(--splash-bg, #0b121f); transition: opacity 0.6s ease, transform 0.6s ease, filter 0.6s ease, visibility 0.6s ease; will-change: opacity, transform;">
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 28px;">
-        <!-- Animated SVG Logo with Sonar Waves & Laser Hex Stroke -->
-        <div style="width: 110px; height: 110px; position: relative;">
+  <body class="font-sans antialiased overflow-hidden">
+    <div id="pwa-splash" style="position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1), transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), filter 0.55s ease, visibility 0.55s ease; will-change: opacity, transform;">
+      <div style="display: flex; flex-direction: column; align-items: center; gap: 24px;">
+        <!-- Animated Brand Emblem -->
+        <div class="splash-logo-stage" style="width: 108px; height: 108px; position: relative;">
           <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: 100%; overflow: visible;">
             <defs>
               <radialGradient id="splash-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#019BC9" stop-opacity="0.5" />
+                <stop offset="0%" stop-color="#019BC9" stop-opacity="0.45" />
                 <stop offset="100%" stop-color="#019BC9" stop-opacity="0" />
               </radialGradient>
             </defs>
-            
-            <!-- Sonar Expanding Rings -->
-            <circle cx="60" cy="60" r="40" stroke="#019BC9" class="splash-wave wave-1" />
-            <circle cx="60" cy="60" r="40" stroke="#019BC9" class="splash-wave wave-2" />
+            <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-1" />
+            <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-2" />
             <circle cx="60" cy="60" r="52" fill="url(#splash-glow)" class="splash-glow-pulse" />
-            
-            <!-- Hexagon frame with laser draw -->
-            <path 
-              d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z" 
-              stroke="#019BC9" 
-              stroke-width="5.5" 
-              stroke-linecap="round" 
+            <path
+              d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z"
+              stroke="var(--splash-primary, #019BC9)"
+              stroke-width="6"
+              stroke-linecap="round"
               stroke-linejoin="round"
               class="splash-hex-draw"
             />
-            
-            <!-- Droplet with liquid pulse -->
-            <path 
-              d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z" 
-              fill="#019BC9" 
+            <path
+              d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z"
+              fill="var(--splash-primary, #019BC9)"
               class="splash-drop-pulse"
             />
-            
-            <!-- Hexagon Nodes with Staggered Energy Glowing Pulse -->
-            <circle cx="60" cy="22" r="4.5" fill="#019BC9" class="splash-node node-1" />
-            <circle cx="94" cy="41" r="4.5" fill="#019BC9" class="splash-node node-2" />
-            <circle cx="94" cy="79" r="4.5" fill="#019BC9" class="splash-node node-3" />
-            <circle cx="60" cy="98" r="4.5" fill="#019BC9" class="splash-node node-4" />
-            <circle cx="26" cy="79" r="4.5" fill="#019BC9" class="splash-node node-5" />
-            <circle cx="26" cy="41" r="4.5" fill="#019BC9" class="splash-node node-6" />
+            <circle cx="60" cy="22" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-1" />
+            <circle cx="94" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-2" />
+            <circle cx="94" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-3" />
+            <circle cx="60" cy="98" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-4" />
+            <circle cx="26" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-5" />
+            <circle cx="26" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-6" />
           </svg>
         </div>
-        
-        <!-- Loading Text with Kinetic Entrance -->
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
-          <span style="font-size: 8px; font-weight: 900; letter-spacing: 0.35em; text-transform: uppercase; color: #019BC9; opacity: 0.85; font-family: 'Inter', system-ui, sans-serif;">MALDIVES AIRPORTS CO LTD</span>
-          <h2 class="splash-text-anim" style="font-size: 13px; font-weight: 900; letter-spacing: 0.25em; text-transform: uppercase; color: var(--splash-text, #ffffff); margin: 0; font-family: 'Inter', system-ui, sans-serif; text-shadow: 0 0 12px rgba(1,155,201,0.3);">AVIATION FUEL SERVICES</h2>
-          <div style="width: 80px; height: 3px; background-color: rgba(1, 155, 201, 0.15); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 6px;">
-            <div style="position: absolute; top: 0; bottom: 0; background-color: #019BC9; width: 40px; border-radius: 9999px;" class="splash-bar"></div>
+
+        <!-- Crisp Brand Wordmark -->
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;">
+          <h2 class="splash-title-in" style="font-size: 18px; font-weight: 900; letter-spacing: 0.22em; text-transform: uppercase; color: var(--splash-text, #ffffff); margin: 0; font-family: 'Inter', system-ui, sans-serif;">FUEL SERVICES</h2>
+          <span class="splash-sub-in" style="font-size: 9px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: var(--splash-sub, rgba(148,163,184,0.75)); font-family: 'Inter', system-ui, sans-serif;">MACL FUEL MANAGEMENT SYSTEM</span>
+          <div style="width: 96px; height: 2.5px; background-color: rgba(1, 155, 201, 0.16); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 12px;">
+            <div style="position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--splash-primary, #019BC9); width: 38px; border-radius: 9999px;" class="splash-bar"></div>
           </div>
         </div>
       </div>

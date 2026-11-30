@@ -638,7 +638,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
         <div className="xl:col-span-2">
             <form onSubmit={handleOpenReviewModal} className="space-y-6 lg:space-y-10">
                 {/* Delivery Ticket Entry Field */}
-                <div className="card-premium p-6 lg:p-8 border-outline overflow-hidden">
+                <div className="card-premium p-4 sm:p-6 lg:p-8 border-outline overflow-hidden">
                     <div className="flex items-center justify-between mb-4">
                         <div className="flex items-center gap-2">
                             <label className="text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">
@@ -684,7 +684,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                         </div>
                     ) : (
                         <div className="flex items-center gap-2 max-w-full overflow-hidden">
-                            <span className="text-2xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-30 shrink-0">
+                            <span className="text-xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-30 shrink-0">
                                 {isPaperMode ? 'MLE-P-' : 'MLE-'}
                             </span>
                             <input 
@@ -693,7 +693,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                 required={!isAutoJetA1}
                                 inputMode="numeric"
                                 pattern="[0-9]*"
-                                className={`flex-1 min-w-0 text-5xl font-mono font-black py-2 bg-transparent outline-none border-b-2 transition-all text-error placeholder:text-error/20 ${
+                                className={`flex-1 min-w-0 text-3xl sm:text-5xl font-mono font-black py-1.5 sm:py-2 bg-transparent outline-none border-b-2 transition-all text-error placeholder:text-error/20 ${
                                     duplicateError ? 'border-error' : 'border-outline focus:border-primary'
                                 }`}
                                 placeholder="000000"
@@ -838,9 +838,9 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                         });
                                     }
                                 }}
-                                className="w-full px-6 lg:px-10 py-4 lg:py-6 bg-surface-lowest border border-outline/50 rounded-[24px] lg:rounded-[32px] text-3xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none transition-all font-mono shadow-inner focus:border-primary"
+                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-lowest border border-outline/50 rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none transition-all font-mono shadow-inner focus:border-primary"
                             />
-                            <span className="absolute right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-30">LTRS</span>
+                            <span className="absolute right-4 sm:right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-35">LTRS</span>
                         </div>
                     </div>
                 </div>

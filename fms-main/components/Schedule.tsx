@@ -1225,7 +1225,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
           value={isAssigned ? value : ""}
           onChange={(e) => onChange(e.target.value)}
           disabled={isDisabled}
-          className={`block w-full text-[10px] font-bold rounded-xl focus:border-primary px-3 py-2 border uppercase tracking-wider appearance-none transition-colors ${
+          className={`block w-full text-[11px] font-bold rounded-xl focus:border-primary px-3 py-2.5 pr-8 border uppercase tracking-wide appearance-none transition-colors ${
             isDisabled
               ? 'bg-surface-dim/40 text-on-surface-dim/40 border-outline/30 cursor-not-allowed select-none opacity-40'
               : isAssigned
@@ -1343,7 +1343,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
             <select
               value={selectedBriefingShift || ""}
               onChange={(e) => setSelectedBriefingShift(e.target.value as BriefingShift)}
-              className="w-full sm:w-auto appearance-none px-6 py-3 pr-10 kinetic-gradient text-white rounded-2xl font-black text-[10px] uppercase tracking-[0.2em] shadow-premium cursor-pointer outline-none"
+              className="w-full sm:w-auto appearance-none px-4 sm:px-6 py-2.5 sm:py-3 pr-9 sm:pr-10 kinetic-gradient text-white rounded-xl sm:rounded-2xl font-black text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.2em] shadow-premium cursor-pointer outline-none"
               style={{ colorScheme: 'dark' }}
             >
               <option value="Morning" className="bg-surface-dim text-on-surface">Morning (07:30-16:00)</option>

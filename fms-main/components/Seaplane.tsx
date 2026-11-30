@@ -472,7 +472,7 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
                                     required={!isAutoJetA1}
                                     inputMode="numeric"
                                     pattern="[0-9]*"
-                                    className={`flex-1 min-w-0 text-5xl font-mono font-black py-2 bg-transparent outline-none border-b-2 transition-all text-error placeholder:text-error/20 ${
+                                    className={`flex-1 min-w-0 text-3xl sm:text-5xl font-mono font-black py-1.5 sm:py-2 bg-transparent outline-none border-b-2 transition-all text-error placeholder:text-error/20 ${
                                         duplicateError ? 'border-error' : 'border-outline focus:border-primary'
                                     }`}
                                     placeholder="000000"
@@ -504,8 +504,8 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
                     </div>
                 </div>
 
-                <div className="card-premium p-6 lg:p-10">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-10 mb-6 lg:mb-10">
+                <div className="card-premium p-4 sm:p-6 lg:p-10">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 lg:gap-10 mb-5 sm:mb-6 lg:mb-10">
                          {/* Operational Date Selection */}
                          <div>
                             <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-4 tracking-widest opacity-40">Operational Date</label>
@@ -582,18 +582,18 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
                 </div>
 
                 {/* Volume Input - Prominent */}
-                <div className="mb-6 lg:mb-10 p-6 lg:p-10 bg-surface-dim/30 rounded-[32px] lg:rounded-[40px] border border-outline shadow-inner relative overflow-hidden">
+                <div className="mb-6 lg:mb-10 p-4 sm:p-6 lg:p-10 bg-surface-dim/30 rounded-2xl sm:rounded-[32px] lg:rounded-[40px] border border-outline shadow-inner relative overflow-hidden">
                     <div className="absolute top-0 right-0 p-4 opacity-5">
                        <Sailboat className="w-16 lg:w-32 h-16 lg:h-32 text-on-surface" />
                     </div>
-                    <label className="block text-[10px] font-bold text-on-surface uppercase mb-6 tracking-[0.3em] font-mono opacity-60 text-center">TOTAL DAILY FLOW COLLECTION (LITERS)</label>
+                    <label className="block text-[10px] font-bold text-on-surface uppercase mb-4 sm:mb-6 tracking-[0.25em] sm:tracking-[0.3em] font-mono opacity-60 text-center">TOTAL DAILY FLOW COLLECTION (LITERS)</label>
                     <div className="relative w-full">
                         <input 
                             required 
                             type="text" 
                             name="volume"
                             inputMode="numeric"
-                            className="w-full text-4xl lg:text-6xl font-[900] p-6 lg:p-10 bg-surface-lowest border border-outline rounded-[32px] lg:rounded-[40px] focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-primary tracking-tighter text-center transition-all font-mono shadow-premium"
+                            className="w-full text-3xl sm:text-5xl lg:text-6xl font-[900] py-4 px-5 pr-14 sm:p-6 lg:p-10 sm:pr-20 bg-surface-lowest border border-outline rounded-2xl sm:rounded-[32px] lg:rounded-[40px] focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-primary tracking-tighter text-center transition-all font-mono shadow-premium"
                             placeholder="0" 
                             value={formData.volume && formData.volume !== '0' ? parseInt(formData.volume.toString().replace(/,/g, '')).toLocaleString() : ''}
                             onChange={(e) => {

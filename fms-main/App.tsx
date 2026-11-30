@@ -213,20 +213,23 @@ const App: React.FC = () => {
     updatePWAManifestAndTheme(theme);
   }, [theme]);
   
-  // Splash screen fadeout with scale & blur transition
+  // Splash screen fadeout with scale & blur transition (skips delay if launched directly from an urgent fullscreen push alert)
   useEffect(() => {
     const splash = document.getElementById('pwa-splash');
     if (splash) {
+      const params = new URLSearchParams(window.location.search);
+      const isUrgentPushLaunch = params.get('fullscreen') === '1';
+      const delayMs = isUrgentPushLaunch ? 120 : 1650;
       const timer = setTimeout(() => {
         splash.style.opacity = '0';
-        splash.style.transform = 'scale(1.05)';
+        splash.style.transform = 'scale(1.06)';
         splash.style.filter = 'blur(8px)';
         splash.style.visibility = 'hidden';
         const removeTimer = setTimeout(() => {
           splash.remove();
         }, 600);
         return () => clearTimeout(removeTimer);
-      }, 1500);
+      }, delayMs);
       return () => clearTimeout(timer);
     }
   }, []);

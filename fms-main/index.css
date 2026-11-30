@@ -1003,20 +1003,10 @@ input[type="checkbox"] {
 
 /* ─── Tablet & Mobile Usability Overhaul ─── */
 @media (max-width: 1024px) {
-  /* Prevent iOS Safari zoom on standard inputs WITHOUT crushing large hero apron inputs or compact table inputs */
-  :where(
-    input[type="text"],
-    input[type="number"],
-    input[type="email"],
-    input[type="password"],
-    input[type="search"],
-    input[type="tel"],
-    input[type="date"],
-    input[type="time"],
-    select,
-    textarea
-  ):not(.input-hero):not(.input-compact) {
-    font-size: 16px;
+  /* Zero-specificity fallback only when an element has NO explicit Tailwind text-* class.
+     Never override Tailwind text-xs / text-sm / text-2xl / text-4xl / text-5xl utilities! */
+  :where(input, select, textarea) {
+    text-overflow: ellipsis;
   }
 }
 
