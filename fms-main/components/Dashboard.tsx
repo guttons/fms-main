@@ -205,7 +205,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   const [isAssetsCollapsed, setIsAssetsCollapsed] = useState(false);
 
   const userAlerts = (alerts || []).filter(a => {
-    if (!user) return false;
+    if (!user || !a) return false;
+
+    const uidLower = (user.id || '').toLowerCase();
+    const unameLower = (user.name || '').toLowerCase();
+
+    // Never show an alert back to the manager/admin/staff member who sent it
+    if (a.senderId && uidLower && a.senderId.toLowerCase() === uidLower) return false;
+    if (!a.senderId && a.senderName && unameLower && a.senderName.toLowerCase() === unameLower) return false;
+
+    // Personal staff-targeted alerts are visible ONLY to the assigned staff member
+    if (a.assignedStaffId) {
+      const assignedLower = a.assignedStaffId.toLowerCase();
+      return assignedLower === uidLower || assignedLower === unameLower;
+    }
 
     // Executive doesn't receive replenishing notifications
     if (user.role === UserRole.EXECUTIVE && (a.message || '').toLowerCase().includes('replenish')) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v13';
+const CACHE_NAME = 'fms-v14';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -7,10 +7,45 @@ const STATIC_ASSETS = [
   '/icon-192.png',
   '/icon-512.png',
   '/notification-badge.png',
+  '/notif-icons/assigned.png',
+  '/notif-icons/unassigned.png',
+  '/notif-icons/fuel.png',
+  '/notif-icons/no-fuel.png',
+  '/notif-icons/cancelled.png',
+  '/notif-icons/eta.png',
+  '/notif-icons/landed.png',
   '/apple-touch-icon.png',
   '/icon-light.svg',
   '/icon-dark.svg',
 ];
+
+function stripLeadingEmojis(text) {
+  return String(text || '')
+    .replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\s]+/gu, '')
+    .trim();
+}
+
+function resolveNotificationIcon(alertType) {
+  switch (String(alertType || '').toUpperCase()) {
+    case 'CREW_ASSIGNED':
+      return '/notif-icons/assigned.png';
+    case 'CREW_UNASSIGNED':
+      return '/notif-icons/unassigned.png';
+    case 'REQUEST_FUELING':
+      return '/notif-icons/fuel.png';
+    case 'NO_FUEL':
+      return '/notif-icons/no-fuel.png';
+    case 'ALERT_CANCELLED':
+      return '/notif-icons/cancelled.png';
+    case 'ETA_5MIN':
+    case 'ETA_15MIN':
+      return '/notif-icons/eta.png';
+    case 'LANDED':
+      return '/notif-icons/landed.png';
+    default:
+      return '/icon-192.png';
+  }
+}
 
 // ─── Install ─────────────────────────────────────────────────────────────────
 // Cache each asset individually so one failure doesn't abort the whole install
@@ -56,7 +91,8 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = payload.title || 'MACL FMS Alert';
+  const rawTitle = payload.title || 'MACL FMS Alert';
+  const title = stripLeadingEmojis(rawTitle) || 'MACL FMS Alert';
   const alertType = payload.alertType || payload.data?.alertType || 'GENERAL';
   const severity = payload.severity || payload.data?.severity || 'medium';
   const requiresFullscreen = Boolean(
@@ -93,7 +129,7 @@ self.addEventListener('push', (event) => {
 
   const notificationOptions = {
     body: payload.body || 'New operational update — tap to open',
-    icon: '/icon-192.png',
+    icon: resolveNotificationIcon(alertType),
     badge: '/notification-badge.png',
     tag: payload.tag || `fms-alert-${alertId || `${alertType}-${flightNumber || Date.now()}`}`,
     renotify: true,

@@ -82,58 +82,58 @@ function buildPushRoute(alertRow: any) {
 
   if (alertType === 'REQUEST_FUELING') {
     targetView = 'intoplane';
-    title = flightNumber ? `⛽ REQUEST FUELING: ${flightNumber}` : '⛽ HIGH ALERT: Request Fueling';
+    title = flightNumber ? `REQUEST FUELING: ${flightNumber}` : 'HIGH ALERT: Request Fueling';
   } else if (alertType === 'NO_FUEL') {
     targetView = 'intoplane';
-    title = flightNumber ? `🚫 NO FUEL REQUIRED: ${flightNumber}` : '🚫 NOTICE: No Fuel Required';
+    title = flightNumber ? `NO FUEL REQUIRED: ${flightNumber}` : 'NOTICE: No Fuel Required';
   } else if (alertType === 'ALERT_CANCELLED') {
     targetView = 'intoplane';
-    title = flightNumber ? `✅ Alert Cancelled: ${flightNumber}` : '✅ Alert Cancelled';
+    title = flightNumber ? `ALERT CANCELLED: ${flightNumber}` : 'Alert Cancelled';
   } else if (alertType === 'CREW_ASSIGNED') {
     targetView = 'intoplane';
-    title = flightNumber ? `📋 FLIGHT ASSIGNED: ${flightNumber}` : '📋 Flight Assignment';
+    title = flightNumber ? `FLIGHT ASSIGNED: ${flightNumber}` : 'Flight Assignment';
   } else if (alertType === 'CREW_UNASSIGNED') {
     targetView = 'intoplane';
-    title = flightNumber ? `ℹ️ FLIGHT UNASSIGNED: ${flightNumber}` : 'ℹ️ Flight Unassigned';
+    title = flightNumber ? `FLIGHT UNASSIGNED: ${flightNumber}` : 'Flight Unassigned';
   } else if (alertType === 'ETA_5MIN') {
     targetView = 'intoplane';
-    title = flightNumber ? `🚨 ETA 5 MIN: ${flightNumber}` : '🚨 ETA CRITICAL: ~5 Minutes';
+    title = flightNumber ? `ETA 5 MIN: ${flightNumber}` : 'ETA CRITICAL: ~5 Minutes';
   } else if (alertType === 'ETA_15MIN') {
     targetView = 'intoplane';
-    title = flightNumber ? `⏰ ETA 15 MIN: ${flightNumber}` : '⏰ ETA WARNING: ~15 Minutes';
+    title = flightNumber ? `ETA 15 MIN: ${flightNumber}` : 'ETA WARNING: ~15 Minutes';
   } else if (alertType === 'LANDED') {
     targetView = 'intoplane';
-    title = flightNumber ? `✈️ FLIGHT LANDED: ${flightNumber}` : '✈️ Flight Landed';
+    title = flightNumber ? `FLIGHT LANDED: ${flightNumber}` : 'Flight Landed';
   } else if (alertType === 'FORECAST_PR_RAISED') {
     targetView = 'finance';
-    title = '📦 Procurement PR Raised';
+    title = 'Procurement PR Raised';
   } else if (alertType === 'FORECAST_ADVISORY') {
     targetView = 'forecasting';
-    title = '📊 Live Forecast Advisory';
+    title = 'Live Forecast Advisory';
   } else if (msgLower.includes('replenish') || msgLower.includes('bridging') || (vehicleId && vehicleId.startsWith('RF-'))) {
     targetView = 'bridging';
-    title = vehicleId ? `🚛 Replenishment Request: ${vehicleId}` : '🚛 Refueller Replenishment';
+    title = vehicleId ? `Replenishment Request: ${vehicleId}` : 'Refueller Replenishment';
   } else if (msgLower.includes('tank') || msgLower.includes('ullage')) {
     targetView = 'stock';
-    title = '🛢️ Tank Farm Alert';
+    title = 'Tank Farm Alert';
   } else if (msgLower.includes('tanker') || msgLower.includes('vessel')) {
     targetView = 'marine';
-    title = '🚢 Tanker Operations Alert';
+    title = 'Tanker Operations Alert';
   } else if (msgLower.includes('forecast')) {
     targetView = 'forecasting';
-    title = '📊 Stock Forecast Alert';
+    title = 'Stock Forecast Alert';
   } else if (msgLower.includes('finance') || msgLower.includes('invoice') || msgLower.includes('procurement')) {
     targetView = 'finance';
-    title = '💼 Finance & Billing Alert';
+    title = 'Finance & Billing Alert';
   } else if (msgLower.includes('schedule')) {
     targetView = 'schedule';
-    title = '🗓️ Flight Schedule Update';
+    title = 'Flight Schedule Update';
   } else if (msgLower.includes('equipment') || msgLower.includes('breakdown')) {
     targetView = 'equipment';
-    title = '🔧 Equipment Status Alert';
+    title = 'Equipment Status Alert';
   } else if (flightNumber) {
     targetView = 'intoplane';
-    title = `✈️ Flight Alert: ${flightNumber}`;
+    title = `Flight Alert: ${flightNumber}`;
   }
 
   const requiresFullscreen =

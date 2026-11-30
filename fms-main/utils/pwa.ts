@@ -85,6 +85,28 @@ export interface NativeNotificationOptions {
  * Uses PNG icons (/icon-192.png) for full Android/iOS OS compatibility and attaches
  * deep-link routing metadata so tapping opens the exact alert or module.
  */
+const resolveAlertIcon = (alertType?: string): string => {
+  switch (String(alertType || '').toUpperCase()) {
+    case 'CREW_ASSIGNED':
+      return '/notif-icons/assigned.png';
+    case 'CREW_UNASSIGNED':
+      return '/notif-icons/unassigned.png';
+    case 'REQUEST_FUELING':
+      return '/notif-icons/fuel.png';
+    case 'NO_FUEL':
+      return '/notif-icons/no-fuel.png';
+    case 'ALERT_CANCELLED':
+      return '/notif-icons/cancelled.png';
+    case 'ETA_5MIN':
+    case 'ETA_15MIN':
+      return '/notif-icons/eta.png';
+    case 'LANDED':
+      return '/notif-icons/landed.png';
+    default:
+      return '/icon-192.png';
+  }
+};
+
 export const sendNativeNotification = async (
   title: string,
   body: string,
@@ -93,6 +115,9 @@ export const sendNativeNotification = async (
   if (!('Notification' in window) || Notification.permission !== 'granted') {
     return;
   }
+
+  const cleanTitle = title.replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\u20E3\u2139\u2705\u26A0\u26FD\u2708\u23F0\s]+/gu, '').trim() || title;
+  const resolvedIcon = resolveAlertIcon(options.alertType);
 
   const notifData = {
     url: options.url || '/',
@@ -107,9 +132,9 @@ export const sendNativeNotification = async (
   try {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready;
-      await reg.showNotification(title, {
+      await reg.showNotification(cleanTitle, {
         body,
-        icon: '/icon-192.png',
+        icon: resolvedIcon,
         badge: '/notification-badge.png',
         tag: options.tag || (options.alertId ? `fms-alert-${options.alertId}` : 'fms-alert'),
         renotify: true,
@@ -119,9 +144,9 @@ export const sendNativeNotification = async (
       } as any);
       return;
     }
-    const n = new Notification(title, {
+    const n = new Notification(cleanTitle, {
       body,
-      icon: '/icon-192.png',
+      icon: resolvedIcon,
       tag: options.tag || 'fms-alert',
     });
     n.onclick = () => {
@@ -134,9 +159,9 @@ export const sendNativeNotification = async (
   } catch (error) {
     console.warn('[PWA] Service Worker notification failed, falling back to Constructor:', error);
     try {
-      new Notification(title, {
+      new Notification(cleanTitle, {
         body,
-        icon: '/icon-192.png',
+        icon: resolvedIcon,
       });
     } catch (fallbackError) {
       console.error('[PWA] Fallback native notification failed:', fallbackError);

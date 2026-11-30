@@ -457,6 +457,7 @@ const AppContextContent: React.FC<any> = ({
 
   const logoutPushCleanupRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
   const [forcedFullScreenAlert, setForcedFullScreenAlert] = useState<Alert | null>(null);
+  const [pendingFullscreenIntent, setPendingFullscreenIntent] = useState<ParsedNotificationIntent | null>(null);
 
   // Wrapped logout: release any IN_USE equipment, unlink device Web Push subscription, and revert IN_PROGRESS jobs
   const wrappedLogout = () => {
@@ -1019,6 +1020,22 @@ const AppContextContent: React.FC<any> = ({
     return (alerts || []).filter(a => {
       if (!a) return false;
 
+      // Never show an alert back to the manager/admin/staff member who sent it
+      const currentIdLower = (currentUser.id || '').toLowerCase();
+      if (a.senderId && currentIdLower && a.senderId.toLowerCase() === currentIdLower) {
+        return false;
+      }
+      if (!a.senderId && a.senderName && userNameLower && a.senderName.toLowerCase() === userNameLower) {
+        return false;
+      }
+
+      // Personal staff-targeted alerts (e.g. CREW_ASSIGNED, CREW_UNASSIGNED, REQUEST_FUELING, NO_FUEL, ALERT_CANCELLED)
+      // must ONLY appear to the assigned staff member — never to managers/admins assigning someone else
+      if (a.assignedStaffId) {
+        const assignedLower = a.assignedStaffId.toLowerCase();
+        return assignedLower === currentIdLower || assignedLower === userNameLower;
+      }
+
       if (currentUser.role === UserRole.EXECUTIVE && (a.message || '').toLowerCase().includes('replenish')) {
         return false;
       }
@@ -1100,39 +1117,50 @@ const AppContextContent: React.FC<any> = ({
     setIsMobileMenuOpen(false);
 
     if (intent.requiresFullscreen) {
-      const matchedAlert = (alerts || []).find(
-        (a: Alert) => (intent.alertId && a.id === intent.alertId) ||
-          (intent.flightNumber && !a.acknowledged && (a.flightNumber || '').replace(/\s+/g, '').toUpperCase() === intent.flightNumber.replace(/\s+/g, '').toUpperCase())
+      const matchedAlert = (userAlerts || []).find(
+        (a: Alert) =>
+          !a.acknowledged &&
+          ((intent.alertId && a.id === intent.alertId) ||
+            (intent.flightNumber &&
+              (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase() ===
+                intent.flightNumber.replace(/\s+/g, '').toUpperCase() &&
+              (!intent.alertType || a.alertType === intent.alertType)))
       );
 
       if (matchedAlert) {
+        setPendingFullscreenIntent(null);
         setForcedFullScreenAlert(matchedAlert);
       } else {
-        // Construct an immediate full-screen alert even before Supabase alerts finish hydrating on cold start
-        setForcedFullScreenAlert({
-          id: intent.alertId || `push-${serverTimeService.getServerEpochMs()}`,
-          severity: 'critical',
-          alertType: intent.alertType || 'REQUEST_FUELING',
-          flightNumber: intent.flightNumber,
-          message: intent.flightNumber
-            ? `Urgent operational alert for Flight ${intent.flightNumber}. Tap below to open ${getModuleLabel(intent.view || 'intoplane')}.`
-            : `Urgent operational alert received. Tap below to open ${getModuleLabel(intent.view || 'dashboard')}.`,
-          timestamp: serverTimeService.getServerIso(),
-          acknowledged: false,
-          metadata: {
-            flightNumber: intent.flightNumber,
-            vehicleId: intent.vehicleId,
-          },
-        });
+        // Wait for the real Supabase alert to hydrate instead of showing a fake duplicate placeholder popup
+        setPendingFullscreenIntent(intent);
+        void refreshData();
       }
-      // Also pre-position the underlying view so dismissing/acknowledging lands straight on the right module
+      // Pre-position the underlying view so sliding to acknowledge lands straight on the right module
       navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
       return;
     }
 
     // Non-fullscreen notification: open the required module directly
     navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
-  }, [alerts, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
+  }, [userAlerts, refreshData, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
+
+  // Resolve pending deep-link fullscreen alert once real Supabase alerts hydrate (zero duplicate placeholder popups)
+  useEffect(() => {
+    if (!pendingFullscreenIntent) return;
+    const matched = (userAlerts || []).find(
+      (a: Alert) =>
+        !a.acknowledged &&
+        ((pendingFullscreenIntent.alertId && a.id === pendingFullscreenIntent.alertId) ||
+          (pendingFullscreenIntent.flightNumber &&
+            (a.flightNumber || a.metadata?.flightNumber || '').replace(/\s+/g, '').toUpperCase() ===
+              pendingFullscreenIntent.flightNumber.replace(/\s+/g, '').toUpperCase() &&
+            (!pendingFullscreenIntent.alertType || a.alertType === pendingFullscreenIntent.alertType)))
+    );
+    if (matched) {
+      setForcedFullScreenAlert(matched);
+      setPendingFullscreenIntent(null);
+    }
+  }, [pendingFullscreenIntent, userAlerts]);
 
   // --- Unified Native Web Push & Deep-Link Notification Lifecycle ---
   const {
