@@ -1319,10 +1319,11 @@ const AppContextContent: React.FC<any> = ({
   const renderContent = (viewToRender = activeView) => {
     return (
       <Suspense fallback={
-        <div className="flex items-center justify-center min-h-[60vh] p-8 animate-in fade-in duration-200" role="status" aria-label="Loading">
-          <div className="logo-animate">
+        <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center animate-in fade-in duration-200" role="status" aria-label="Loading">
+          <div className="logo-animate mb-3">
             <Logo className="w-16 h-16 text-primary drop-shadow-[0_0_24px_rgba(1,155,201,0.35)]" />
           </div>
+          <p className="text-[10px] font-mono text-on-surface-dim opacity-50 tracking-wider">MACL Fuel Management System</p>
         </div>
       }>
         {renderInnerContent(viewToRender)}
