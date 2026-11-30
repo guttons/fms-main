@@ -1,16 +1,6 @@
 
 import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { Sidebar } from './components/Sidebar';
-import { Dashboard } from './components/Dashboard';
-import { IntoPlane } from './components/IntoPlane';
-import { Bridging } from './components/Bridging';
-import { TankerDischarge } from './components/TankerDischarge';
-import { Stock } from './components/Stock';
-import { Schedule } from './components/Schedule';
-import { Seaplane } from './components/Seaplane';
-import { EquipmentStatus } from './components/EquipmentStatus';
-import { MarineLoading } from './components/MarineLoading';
-import { LfsAfs } from './components/LfsAfs';
 import { Login } from './components/Login';
 import { Logo } from './components/Logo';
 import { BottomNav } from './components/BottomNav';
@@ -21,8 +11,20 @@ import { MOCK_USERS } from './constants';
 import { LocationPromptModal } from './components/LocationPromptModal';
 import { FullScreenAlert } from './components/FullScreenAlert';
 import { supabaseService } from './services/supabaseService';
+import { setStaffAuthToken } from './services/apiClient';
+import { supabase } from './supabase';
 
-// Lazy-loaded heavy modules for route-level code splitting
+// Lazy-loaded modules for full route-level code splitting (cuts initial bundle by >60%)
+const Dashboard = lazy(() => import('./components/Dashboard').then(m => ({ default: m.Dashboard })));
+const IntoPlane = lazy(() => import('./components/IntoPlane').then(m => ({ default: m.IntoPlane })));
+const Bridging = lazy(() => import('./components/Bridging').then(m => ({ default: m.Bridging })));
+const TankerDischarge = lazy(() => import('./components/TankerDischarge').then(m => ({ default: m.TankerDischarge })));
+const Stock = lazy(() => import('./components/Stock').then(m => ({ default: m.Stock })));
+const Schedule = lazy(() => import('./components/Schedule').then(m => ({ default: m.Schedule })));
+const Seaplane = lazy(() => import('./components/Seaplane').then(m => ({ default: m.Seaplane })));
+const EquipmentStatus = lazy(() => import('./components/EquipmentStatus').then(m => ({ default: m.EquipmentStatus })));
+const MarineLoading = lazy(() => import('./components/MarineLoading').then(m => ({ default: m.MarineLoading })));
+const LfsAfs = lazy(() => import('./components/LfsAfs').then(m => ({ default: m.LfsAfs })));
 const Forecasting = lazy(() => import('./components/Forecasting').then(m => ({ default: m.Forecasting })));
 const FinanceModule = lazy(() => import('./components/FinanceModule').then(m => ({ default: m.FinanceModule })));
 const ExecutiveModule = lazy(() => import('./components/ExecutiveModule').then(m => ({ default: m.ExecutiveModule })));
@@ -42,27 +44,36 @@ import { haptic, isHapticEnabled, setHapticEnabled, isReducedMotion, setReducedM
 import { syncEngine } from './services/syncEngine';
 import { serverTimeService } from './services/serverTimeService';
 import { useStaffActivityTracker } from './hooks/useStaffActivityTracker';
+import { useDeviceNotifications } from './hooks/useDeviceNotifications';
+import { ParsedNotificationIntent, resolveAlertRoute, getModuleLabel } from './utils/notificationRouting';
 import { PredictiveBackWrapper } from './components/PredictiveBackWrapper';
 import { UnauthorizedPage } from './components/UnauthorizedPage';
 import { useRolePermissions } from './hooks/useRolePermissions';
 
 const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('fms_logged_in_user');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      const saved = localStorage.getItem('fms_logged_in_user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      localStorage.removeItem('fms_logged_in_user');
+      return null;
+    }
   });
   const { permissions: rolePerms, canView, canEdit } = useRolePermissions(currentUser?.role);
   const [activeView, setActiveView] = useState(() => {
-    const savedUser = localStorage.getItem('fms_logged_in_user');
-    if (savedUser) {
-      const user = JSON.parse(savedUser) as User;
-      const savedView = localStorage.getItem('fms_active_view');
-      // Role-specific defaults take priority over stale saved views
-      if (user.role === UserRole.CUSTOMER) return savedView && savedView !== 'dashboard' ? savedView : 'customer-portal';
-      if (user.role === UserRole.FINANCE) return savedView && savedView !== 'dashboard' ? savedView : 'finance';
-      if (user.role === UserRole.COMMERCIAL) return savedView && savedView !== 'dashboard' ? savedView : 'commercial-reports';
-      if (savedView) return savedView;
-    }
+    try {
+      const savedUser = localStorage.getItem('fms_logged_in_user');
+      if (savedUser) {
+        const user = JSON.parse(savedUser) as User;
+        const savedView = localStorage.getItem('fms_active_view');
+        // Role-specific defaults take priority over stale saved views
+        if (user.role === UserRole.CUSTOMER) return savedView && savedView !== 'dashboard' ? savedView : 'customer-portal';
+        if (user.role === UserRole.FINANCE) return savedView && savedView !== 'dashboard' ? savedView : 'finance';
+        if (user.role === UserRole.COMMERCIAL) return savedView && savedView !== 'dashboard' ? savedView : 'commercial-reports';
+        if (savedView) return savedView;
+      }
+    } catch {}
     return 'dashboard';
   });
   const [showAlertsPanel, setShowAlertsPanel] = useState(false);
@@ -101,6 +112,18 @@ const App: React.FC = () => {
   const [pendingVehicleId, setPendingVehicleId] = useState<string | null>(null);
   const [unauthorizedSessionRc, setUnauthorizedSessionRc] = useState<string | null>(null);
 
+  // Auto-adapt sidebar rail on tablet orientation/viewport resize unless manually toggled
+  useEffect(() => {
+    const handleViewportResize = () => {
+      try {
+        if (localStorage.getItem('sidebar-collapsed') !== null) return;
+      } catch {}
+      setIsSidebarCollapsed(window.innerWidth < 1200);
+    };
+    window.addEventListener('resize', handleViewportResize);
+    return () => window.removeEventListener('resize', handleViewportResize);
+  }, []);
+
   // Authoritative Server Time Synchronization
   useEffect(() => {
     serverTimeService.init();
@@ -115,7 +138,7 @@ const App: React.FC = () => {
     }
   }, [currentUser, activeView, canView]);
 
-  // RBAC Session Validation: Verify stored session against authoritative staff registry
+  // RBAC Session Validation: Verify stored session AND authoritative role against staff registry
   useEffect(() => {
     if (!currentUser) return;
     supabaseService.getStaff().then(staffList => {
@@ -125,17 +148,25 @@ const App: React.FC = () => {
         (s.employeeId && s.employeeId.toLowerCase() === currentUser.id.toLowerCase())
       );
       if (!match) {
-        console.warn('[RBAC Security] Active session not found in authorized staff directory:', currentUser);
+        console.warn('[RBAC Security] Active session not found in authorized staff directory:', currentUser.id);
+        setStaffAuthToken(null);
         localStorage.removeItem('fms_logged_in_user');
         localStorage.removeItem('fms_active_view');
         setCurrentUser(null);
         setUnauthorizedSessionRc(currentUser.name || currentUser.id || 'Unknown RC');
       } else if (match.status === 'inactive') {
         console.warn('[RBAC Security] Logged in staff account is deactivated:', match.employeeId);
+        setStaffAuthToken(null);
         localStorage.removeItem('fms_logged_in_user');
         localStorage.removeItem('fms_active_view');
         setCurrentUser(null);
         setUnauthorizedSessionRc(match.employeeId || currentUser.name);
+      } else if (match.role && currentUser.role !== match.role) {
+        // Prevent localStorage role forgery: synchronize to authoritative DB role immediately
+        console.warn('[RBAC Security] Role mismatch detected; synchronizing to authoritative DB role:', match.role);
+        const syncedUser: User = { ...currentUser, role: match.role, name: match.name || currentUser.name };
+        localStorage.setItem('fms_logged_in_user', JSON.stringify(syncedUser));
+        setCurrentUser(syncedUser);
       }
     }).catch(err => {
       console.warn('[RBAC Security] Could not verify staff status:', err);
@@ -267,6 +298,8 @@ const App: React.FC = () => {
   }, []);
 
   const handleLogout = () => {
+    setStaffAuthToken(null);
+    supabase.auth.signOut().catch(() => {});
     localStorage.removeItem('fms_logged_in_user');
     localStorage.removeItem('fms_active_view');
     setCurrentUser(null);
@@ -390,8 +423,12 @@ const AppContextContent: React.FC<any> = ({
     isRequestingLocation
   } = useStaffActivityTracker({ user: currentUser, isAuthenticated: !!currentUser });
 
-  // Wrapped logout: release any IN_USE equipment and revert IN_PROGRESS jobs for this user before signing out
+  const logoutPushCleanupRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
+  const [forcedFullScreenAlert, setForcedFullScreenAlert] = useState<Alert | null>(null);
+
+  // Wrapped logout: release any IN_USE equipment, unlink device Web Push subscription, and revert IN_PROGRESS jobs
   const wrappedLogout = () => {
+    void logoutPushCleanupRef.current();
     // Revert any IN_PROGRESS flight jobs assigned to this user and release their associated equipment
     if (flightJobs && currentUser) {
       flightJobs.forEach((job: FlightJob) => {
@@ -440,68 +477,6 @@ const AppContextContent: React.FC<any> = ({
   // --- Haptic & Motion preferences (reactive state for settings UI) ---
   const [hapticEnabled, setHapticEnabledState] = useState(isHapticEnabled());
   const [reducedMotionEnabled, setReducedMotionState] = useState(isReducedMotion());
-
-  // --- Native Web Push Subscription State ---
-  const [isPushSubscribed, setIsPushSubscribed] = useState(false);
-  const [isPushLoading, setIsPushLoading] = useState(false);
-  const [showPushBanner, setShowPushBanner] = useState(false);
-
-  useEffect(() => {
-    getPushSubscription().then(sub => {
-      setIsPushSubscribed(!!sub);
-      if (!sub && typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window) {
-        const dismissed = sessionStorage.getItem('fms_push_banner_dismissed');
-        if (!dismissed && typeof Notification !== 'undefined' && Notification.permission !== 'denied' && currentUser) {
-          // Show prompt banner after brief delay
-          setTimeout(() => setShowPushBanner(true), 2000);
-        }
-      }
-    });
-  }, [currentUser]);
-
-  const handleTogglePushNotifications = async () => {
-    if (!currentUser) return;
-    setIsPushLoading(true);
-    try {
-      if (isPushSubscribed) {
-        const sub = await getPushSubscription();
-        if (sub) {
-          await supabaseService.deletePushSubscription(sub.endpoint);
-        }
-        await unsubscribeFromWebPush();
-        setIsPushSubscribed(false);
-        notify('Web Push notifications disabled for this device.', 'info');
-      } else {
-        const vapidPublicKey = await supabaseService.getVapidPublicKey();
-        const sub = await subscribeToWebPush(vapidPublicKey);
-        if (sub) {
-          await supabaseService.savePushSubscription(
-            currentUser.id,
-            currentUser.name,
-            currentUser.role,
-            sub,
-            navigator.userAgent
-          );
-          setIsPushSubscribed(true);
-          setShowPushBanner(false);
-          notify('Native push notifications enabled successfully!', 'success');
-          sendNativeNotification('FMS Notifications', 'Push alerts are now enabled on this device.');
-        } else {
-          notify('Could not enable push notifications. Check browser permissions.', 'warning');
-        }
-      }
-    } catch (err: any) {
-      console.error('Error toggling push notifications:', err);
-      notify('Failed to update push notification settings.', 'error');
-    } finally {
-      setIsPushLoading(false);
-    }
-  };
-
-  const handleEnablePushFromBanner = async () => {
-    setShowPushBanner(false);
-    await handleTogglePushNotifications();
-  };
 
   const alertsRef = React.useRef<HTMLDivElement>(null);
   const settingsRef = React.useRef<HTMLDivElement>(null);
@@ -770,6 +745,15 @@ const AppContextContent: React.FC<any> = ({
     if (!mainEl) return;
 
     const handleTouchStart = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      // Do not hijack touches inside modals, bottom sheets, signature canvases, inputs, or nested scrollers
+      if (
+        target?.closest('[role="dialog"], canvas, .modal-content, .overflow-x-auto, .bottom-sheet-panel') ||
+        document.body.classList.contains('modal-open')
+      ) {
+        pullingRef.current = false;
+        return;
+      }
       if (mainEl.scrollTop <= 5 && !pullStateRef.current.isRefreshing) {
         startYRef.current = e.touches[0].pageY;
         pullingRef.current = true;
@@ -973,89 +957,192 @@ const AppContextContent: React.FC<any> = ({
     };
   }, [searchQuery, equipment, flightJobs]);
 
-  // Filter alerts by role — must match the same logic as the toast notification system
-  const userAlerts = (alerts || []).filter(a => {
-    if (!a || !currentUser || !currentUser.role) return false;
+  // Filter alerts by role — memoized so localStorage is read at most once per change
+  const userAlerts = useMemo(() => {
+    if (!currentUser || !currentUser.role) return [];
+    const userNameLower = currentUser.name.toLowerCase();
 
-    // Executive doesn't receive replenishing notifications
-    if (currentUser.role === UserRole.EXECUTIVE && (a.message || '').toLowerCase().includes('replenish')) {
-      return false;
-    }
+    let localDomesticAssignments: any[] = [];
+    try {
+      const raw = localStorage.getItem('fms_domestic_assignments');
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) localDomesticAssignments = parsed;
+    } catch {}
 
-    // Targeted request/no-fuel alerts: only visible to assigned operator/officer, or supervisors
-    const msgLower = (a.message || '').toLowerCase();
-    const isRequestAlert = msgLower.includes('alert requested') || msgLower.includes('no fuel') || a.alertType === 'REQUEST_FUELING' || a.alertType === 'NO_FUEL' || a.alertType === 'LANDED';
-    if (isRequestAlert && ![UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.FUEL_MANAGEMENT].includes(currentUser.role)) {
-      const isDirectlyAssigned = Boolean(
-        a.assignedStaffId === currentUser.id ||
-        (a.assignedStaffId && a.assignedStaffId.toLowerCase() === currentUser.name.toLowerCase()) ||
-        msgLower.includes(currentUser.name.toLowerCase())
-      );
+    const matchesUserAssignment = (da: any) => (
+      da.op1 === currentUser.id || da.op2 === currentUser.id ||
+      da.operator1_id === currentUser.id || da.operator2_id === currentUser.id ||
+      (da.op1 && String(da.op1).toLowerCase() === userNameLower) ||
+      (da.op2 && String(da.op2).toLowerCase() === userNameLower) ||
+      (da.operator1_id && String(da.operator1_id).toLowerCase() === userNameLower) ||
+      (da.operator2_id && String(da.operator2_id).toLowerCase() === userNameLower)
+    );
 
-      const isDomestic = (domesticFlights || []).some(df => msgLower.includes((df.flightNumber || '').toLowerCase()));
-      const isAdhoc = (briefingInfo?.staffAssignments?.adhocFlights || []).some((af: any) => msgLower.includes((af.flightNumber || '').toLowerCase()));
+    const isUserInDomesticTeam = Boolean(
+      (domesticAssignments || []).some(matchesUserAssignment) ||
+      (briefingInfo?.staffAssignments?.domesticTeams || []).some(matchesUserAssignment) ||
+      localDomesticAssignments.some(matchesUserAssignment)
+    );
 
-      if (isDomestic || isAdhoc) {
-        // If alert was directly addressed to this user, always deliver
-        if (isDirectlyAssigned) return true;
+    return (alerts || []).filter(a => {
+      if (!a) return false;
 
-        // Check if user is in any domestic squadron team
-        const isUserInDomesticTeam = Boolean(
-          (domesticAssignments || []).some(da => 
-            da.op1 === currentUser.id || da.op2 === currentUser.id ||
-            da.operator1_id === currentUser.id || da.operator2_id === currentUser.id ||
-            (da.op1 && String(da.op1).toLowerCase() === currentUser.name.toLowerCase()) ||
-            (da.op2 && String(da.op2).toLowerCase() === currentUser.name.toLowerCase()) ||
-            (da.operator1_id && String(da.operator1_id).toLowerCase() === currentUser.name.toLowerCase()) ||
-            (da.operator2_id && String(da.operator2_id).toLowerCase() === currentUser.name.toLowerCase())
-          ) ||
-          (briefingInfo?.staffAssignments?.domesticTeams || []).some((bt: any) =>
-            bt.op1 === currentUser.id || bt.op2 === currentUser.id ||
-            (bt.op1 && String(bt.op1).toLowerCase() === currentUser.name.toLowerCase()) ||
-            (bt.op2 && String(bt.op2).toLowerCase() === currentUser.name.toLowerCase())
-          ) ||
-          (() => {
-            try {
-              const raw = localStorage.getItem('fms_domestic_assignments');
-              const parsed = raw ? JSON.parse(raw) : [];
-              return Array.isArray(parsed) && parsed.some((da: any) =>
-                da.op1 === currentUser.id || da.op2 === currentUser.id ||
-                da.operator1_id === currentUser.id || da.operator2_id === currentUser.id ||
-                (da.op1 && String(da.op1).toLowerCase() === currentUser.name.toLowerCase()) ||
-                (da.op2 && String(da.op2).toLowerCase() === currentUser.name.toLowerCase())
-              );
-            } catch {
-              return false;
-            }
-          })()
+      if (currentUser.role === UserRole.EXECUTIVE && (a.message || '').toLowerCase().includes('replenish')) {
+        return false;
+      }
+
+      const msgLower = (a.message || '').toLowerCase();
+      const isRequestAlert = msgLower.includes('alert requested') || msgLower.includes('no fuel') || a.alertType === 'REQUEST_FUELING' || a.alertType === 'NO_FUEL' || a.alertType === 'LANDED';
+      if (isRequestAlert && ![UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.FUEL_MANAGEMENT].includes(currentUser.role)) {
+        const isDirectlyAssigned = Boolean(
+          a.assignedStaffId === currentUser.id ||
+          (a.assignedStaffId && a.assignedStaffId.toLowerCase() === userNameLower) ||
+          msgLower.includes(userNameLower)
         );
 
-        if (!isUserInDomesticTeam) return false;
-      } else {
-        const hasOperator = msgLower.includes('(operator:');
-        const hasOfficer = msgLower.includes('(officer:');
-        const hasName = msgLower.includes(currentUser.name.toLowerCase());
-        const isAssigned = a.assignedStaffId === currentUser.id || (a.assignedStaffId && a.assignedStaffId.toLowerCase() === currentUser.name.toLowerCase());
-        if ((hasOperator || hasOfficer || a.assignedStaffId) && !hasName && !isAssigned) return false;
+        const isDomestic = (domesticFlights || []).some(df => msgLower.includes((df.flightNumber || '').toLowerCase()));
+        const isAdhoc = (briefingInfo?.staffAssignments?.adhocFlights || []).some((af: any) => msgLower.includes((af.flightNumber || '').toLowerCase()));
+
+        if (isDomestic || isAdhoc) {
+          if (isDirectlyAssigned) return true;
+          if (!isUserInDomesticTeam) return false;
+        } else {
+          const hasOperator = msgLower.includes('(operator:');
+          const hasOfficer = msgLower.includes('(officer:');
+          const hasName = msgLower.includes(userNameLower);
+          const isAssigned = a.assignedStaffId === currentUser.id || (a.assignedStaffId && a.assignedStaffId.toLowerCase() === userNameLower);
+          if ((hasOperator || hasOfficer || a.assignedStaffId) && !hasName && !isAssigned) return false;
+        }
+      }
+
+      if ([UserRole.ADMIN, UserRole.EXECUTIVE, UserRole.FUEL_MANAGEMENT].includes(currentUser.role)) return true;
+      if (a.targetRole === currentUser.role) return true;
+      if ([UserRole.DEPOT_MANAGER, UserRole.DEPOT_OPERATOR].includes(currentUser.role) &&
+          a.targetRole && [UserRole.DEPOT_MANAGER, UserRole.DEPOT_OPERATOR].includes(a.targetRole as UserRole)) return true;
+      if ([UserRole.ITP_MANAGER, UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(currentUser.role) &&
+          a.targetRole && [UserRole.ITP_MANAGER, UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(a.targetRole as UserRole)) return true;
+      return !a.targetRole;
+    });
+  }, [alerts, currentUser, domesticFlights, domesticAssignments, briefingInfo]);
+
+  const unacknowledgedCount = useMemo(
+    () => userAlerts.filter(a => a && !a.acknowledged).length,
+    [userAlerts]
+  );
+  const activeCriticalAlerts = useMemo(
+    () => userAlerts.filter(a => a && !a.acknowledged && a.severity === 'critical'),
+    [userAlerts]
+  );
+
+  const navigateToAlertTarget = React.useCallback((targetView?: string, flightNumber?: string, vehicleId?: string) => {
+    if (vehicleId && targetView === 'bridging') {
+      try { localStorage.setItem('fms_initiate_loading_vehicle', vehicleId); } catch {}
+      window.dispatchEvent(new CustomEvent('fms-initiate-loading', { detail: { vehicleId } }));
+      setActiveView('bridging');
+      return;
+    }
+    if (flightNumber) {
+      const cleanFlt = flightNumber.replace(/\s+/g, '').toUpperCase();
+      const matchedJob = (flightJobs || []).find(
+        (j: FlightJob) => (j.flightNumber || '').replace(/\s+/g, '').toUpperCase() === cleanFlt
+      );
+      if (matchedJob) {
+        setPendingJob(matchedJob);
+        if (matchedJob.vehicleId) setPendingVehicleId(matchedJob.vehicleId);
       }
     }
+    if (vehicleId && targetView === 'intoplane') {
+      setPendingVehicleId(vehicleId);
+    }
+    if (targetView) {
+      const permKey = targetView === 'admin' ? 'system-admin' : (targetView === 'reports' ? 'depot-reports' : targetView);
+      if (currentUser?.role === UserRole.ADMIN || targetView === 'dashboard' || canView(permKey)) {
+        setActiveView(targetView);
+      }
+    }
+  }, [flightJobs, currentUser?.role, canView, setPendingJob, setPendingVehicleId, setActiveView]);
 
-    if ([UserRole.ADMIN, UserRole.EXECUTIVE, UserRole.FUEL_MANAGEMENT].includes(currentUser.role)) return true;
-    if (a.targetRole === currentUser.role) return true;
-    // Depot role group: both DEPOT_MANAGER and DEPOT_OPERATOR see depot-targeted alerts
-    if ([UserRole.DEPOT_MANAGER, UserRole.DEPOT_OPERATOR].includes(currentUser.role) && 
-        a.targetRole && [UserRole.DEPOT_MANAGER, UserRole.DEPOT_OPERATOR].includes(a.targetRole as UserRole)) return true;
-     // ITP role group: ITP_MANAGER, ITP_OPERATOR, ITP_HD_OPERATOR, ITP_SUPERVISOR, and ITP_OFFICER see each other's alerts
-    if ([UserRole.ITP_MANAGER, UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(currentUser.role) && 
-        a.targetRole && [UserRole.ITP_MANAGER, UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(a.targetRole as UserRole)) return true;
-    return !a.targetRole;
+  const handleNotificationIntent = React.useCallback((intent: ParsedNotificationIntent) => {
+    setShowAlertsPanel(false);
+    setIsSettingsOpen(false);
+    setIsMobileMenuOpen(false);
+
+    if (intent.requiresFullscreen) {
+      const matchedAlert = (alerts || []).find(
+        (a: Alert) => (intent.alertId && a.id === intent.alertId) ||
+          (intent.flightNumber && !a.acknowledged && (a.flightNumber || '').replace(/\s+/g, '').toUpperCase() === intent.flightNumber.replace(/\s+/g, '').toUpperCase())
+      );
+
+      if (matchedAlert) {
+        setForcedFullScreenAlert(matchedAlert);
+      } else {
+        // Construct an immediate full-screen alert even before Supabase alerts finish hydrating on cold start
+        setForcedFullScreenAlert({
+          id: intent.alertId || `push-${serverTimeService.getServerEpochMs()}`,
+          severity: 'critical',
+          alertType: intent.alertType || 'REQUEST_FUELING',
+          flightNumber: intent.flightNumber,
+          message: intent.flightNumber
+            ? `Urgent operational alert for Flight ${intent.flightNumber}. Tap below to open ${getModuleLabel(intent.view || 'intoplane')}.`
+            : `Urgent operational alert received. Tap below to open ${getModuleLabel(intent.view || 'dashboard')}.`,
+          timestamp: serverTimeService.getServerIso(),
+          acknowledged: false,
+          metadata: {
+            flightNumber: intent.flightNumber,
+            vehicleId: intent.vehicleId,
+          },
+        });
+      }
+      // Also pre-position the underlying view so dismissing/acknowledging lands straight on the right module
+      navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
+      return;
+    }
+
+    // Non-fullscreen notification: open the required module directly
+    navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
+  }, [alerts, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
+
+  // --- Unified Native Web Push & Deep-Link Notification Lifecycle ---
+  const {
+    isPushSubscribed,
+    isPushLoading,
+    showPushBanner,
+    enablePushNotifications,
+    disablePushNotifications,
+    removePushSubscriptionOnLogout,
+    dismissPushBanner,
+  } = useDeviceNotifications({
+    user: currentUser,
+    alerts: userAlerts,
+    onNotificationIntent: handleNotificationIntent,
+    onRefreshAlerts: refreshData,
   });
 
-  const unacknowledgedCount = (userAlerts || []).filter(a => a && !a.acknowledged).length;
-  const activeCriticalAlerts = userAlerts.filter(a => a && !a.acknowledged && a.severity === 'critical');
+  logoutPushCleanupRef.current = removePushSubscriptionOnLogout;
 
-  // Priority Full Screen Alert for currently assigned staff
+  const handleTogglePushNotifications = async () => {
+    if (!currentUser) return;
+    if (isPushSubscribed) {
+      const res = await disablePushNotifications();
+      notify(res.message, res.success ? 'info' : 'error');
+    } else {
+      const res = await enablePushNotifications();
+      notify(res.message, res.success ? 'success' : 'warning');
+    }
+  };
+
+  const handleEnablePushFromBanner = async () => {
+    const res = await enablePushNotifications();
+    notify(res.message, res.success ? 'success' : 'warning');
+  };
+
+  // Priority Full Screen Alert: either explicitly opened from a tapped push notification OR assigned unacknowledged urgent alert
   const fullScreenAlert = useMemo(() => {
+    if (forcedFullScreenAlert) {
+      const liveMatch = (alerts || []).find((a: Alert) => a.id === forcedFullScreenAlert.id);
+      if (liveMatch?.acknowledged) return null;
+      return liveMatch || forcedFullScreenAlert;
+    }
     if (!currentUser || !alerts || alerts.length === 0) return null;
     const alertTypesToTrigger = ['REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED', 'CREW_ASSIGNED', 'CREW_UNASSIGNED', 'ETA_5MIN', 'ETA_15MIN', 'LANDED'];
 
@@ -1073,7 +1160,7 @@ const AppContextContent: React.FC<any> = ({
 
       return isAssignedToUser;
     }) || null;
-  }, [alerts, currentUser]);
+  }, [alerts, currentUser, forcedFullScreenAlert]);
 
   const renderInnerContent = (viewToRender = activeView) => {
     // Dynamic Role-Based Access Control: ensure user has view permissions
@@ -1128,7 +1215,17 @@ const AppContextContent: React.FC<any> = ({
           />
         );
       case 'forecasting':
-        return <Forecasting />;
+        return (
+          <Forecasting
+            user={currentUser}
+            setActiveView={setActiveView}
+            onStartJob={(job: FlightJob, vehicleId?: string) => {
+              setPendingJob({ ...job, vehicleId: vehicleId || job.vehicleId });
+              if (vehicleId) setPendingVehicleId(vehicleId);
+              setActiveView('intoplane');
+            }}
+          />
+        );
       case 'bridging':
         return <Bridging user={currentUser} setActiveView={setActiveView} />;
       case 'marine-loading':
@@ -1306,22 +1403,21 @@ const AppContextContent: React.FC<any> = ({
             </div>
 
             {/* Phase 1: Critical Alert Bar */}
-            <div className={`transition-all duration-700 ease-in-out overflow-hidden shadow-lg ${activeCriticalAlerts.length > 0 ? 'h-10 opacity-100' : 'h-0 opacity-0 pointer-events-none'}`}>
-              <div className="h-10 bg-error text-white flex items-center justify-between px-6 relative">
-                <div className="flex items-center space-x-3">
-                  <AlertCircle className="w-4 h-4" />
-                  <span className="text-[10px] font-extrabold uppercase tracking-[0.2em]">
-                    Critical Alert: <span className="opacity-80 font-medium ml-2">
+            <div className={`transition-all duration-700 ease-in-out overflow-hidden shadow-lg ${activeCriticalAlerts.length > 0 ? 'max-h-24 opacity-100' : 'max-h-0 opacity-0 pointer-events-none'}`}>
+              <div className="min-h-[40px] py-1.5 bg-error text-white flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 relative">
+                <div className="flex items-center space-x-2.5 min-w-0 flex-1">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.15em] truncate">
+                    Critical Alert: <span className="opacity-85 font-medium ml-1">
                       {activeCriticalAlerts[0]?.message}
                       {activeCriticalAlerts.length > 1 && ` • +${activeCriticalAlerts.length - 1} more`}
                     </span>
                   </span>
                 </div>
-                <div className="flex items-center space-x-6">
-                  <span className="text-[10px] font-bold opacity-60 uppercase tracking-widest hidden md:block">Primary Loop: Offline</span>
+                <div className="flex items-center space-x-4 shrink-0">
                   <button 
                     onClick={() => acknowledgeAllAlerts(activeCriticalAlerts.map(a => a.id))}
-                    className="text-[10px] font-black uppercase tracking-tighter kinetic-gradient px-4 py-1.5 rounded-lg transition-all active:scale-95 shadow-lg"
+                    className="min-h-[34px] text-[10px] font-black uppercase tracking-tighter kinetic-gradient px-3.5 py-1.5 rounded-lg transition-all active:scale-95 shadow-lg whitespace-nowrap"
                   >
                     Acknowledge All
                   </button>
@@ -1386,7 +1482,16 @@ const AppContextContent: React.FC<any> = ({
                           <div>
                             <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Active Jobs</div>
                             {searchResults.jobs.slice(0, 3).map(j => (
-                              <button key={j.id} className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group">
+                              <button
+                                key={j.id}
+                                onMouseDown={() => {
+                                  setPendingJob(j);
+                                  setActiveView('intoplane');
+                                  setSearchQuery('');
+                                  setIsSearchFocused(false);
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                              >
                                 <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center mr-3 font-bold text-xs">{j.flightNumber.substring(0, 2)}</div>
                                 <div>
                                   <div className="text-sm font-bold group-hover:text-primary transition-colors">{j.flightNumber}</div>
@@ -1400,7 +1505,16 @@ const AppContextContent: React.FC<any> = ({
                           <div>
                             <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Equipment</div>
                             {searchResults.equipment.slice(0, 3).map(e => (
-                              <button key={e.id} className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group">
+                              <button
+                                key={e.id}
+                                onMouseDown={() => {
+                                  setPendingVehicleId(e.id);
+                                  setActiveView('equipment');
+                                  setSearchQuery('');
+                                  setIsSearchFocused(false);
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                              >
                                 <div className="w-8 h-8 rounded-full bg-warning/10 text-warning flex items-center justify-center mr-3 font-bold text-xs">{e.id.substring(0, 2)}</div>
                                 <div>
                                   <div className="text-sm font-bold group-hover:text-warning transition-colors">{e.id}</div>
@@ -1414,7 +1528,15 @@ const AppContextContent: React.FC<any> = ({
                           <div>
                             <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Personnel</div>
                             {searchResults.personnel.slice(0, 3).map(p => (
-                              <button key={p.id} className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group">
+                              <button
+                                key={p.id}
+                                onMouseDown={() => {
+                                  setActiveView(canView('staff-tracker') ? 'staff-tracker' : 'briefing');
+                                  setSearchQuery('');
+                                  setIsSearchFocused(false);
+                                }}
+                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                              >
                                 <img src={p.avatar} alt={p.name} className="w-8 h-8 rounded-full mr-3 border border-outline" />
                                 <div>
                                   <div className="text-sm font-bold group-hover:text-primary transition-colors">{p.name}</div>
@@ -1472,7 +1594,7 @@ const AppContextContent: React.FC<any> = ({
                     {showAlertsPanel && (
                       <>
                         <div className="fixed inset-0 z-[90]" onClick={() => setShowAlertsPanel(false)} />
-                        <div className="fixed inset-x-4 top-20 sm:absolute sm:inset-auto sm:right-0 sm:top-auto sm:mt-4 w-auto sm:w-96 max-h-[80vh] sm:max-h-[500px] bg-surface border border-outline rounded-xl z-[100] overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-4 duration-300">
+                        <div className="fixed inset-x-4 top-[calc(var(--header-height)+env(safe-area-inset-top,0px)+8px)] sm:absolute sm:inset-auto sm:right-0 sm:top-auto sm:mt-4 w-auto sm:w-96 max-h-[80dvh] sm:max-h-[500px] bg-surface border border-outline rounded-xl z-[100] overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-4 duration-300">
                           {/* Panel Header */}
                           <div className="px-5 py-3 bg-surface-dim border-b border-outline flex items-center justify-between gap-3">
                             <h3 className="text-[10px] font-black uppercase tracking-widest text-on-surface flex items-center shrink-0">
@@ -1529,7 +1651,16 @@ const AppContextContent: React.FC<any> = ({
                               {userAlerts.map(alert => (
                                 <div 
                                   key={alert.id} 
-                                  className={`p-5 hover:bg-surface-dim transition-colors group relative ${alert.acknowledged ? 'opacity-40 grayscale' : ''}`}
+                                  onClick={() => {
+                                    const route = resolveAlertRoute(alert);
+                                    setShowAlertsPanel(false);
+                                    if (route.requiresFullscreen && !alert.acknowledged) {
+                                      setForcedFullScreenAlert(alert);
+                                    } else {
+                                      navigateToAlertTarget(route.targetView, route.flightNumber, route.vehicleId);
+                                    }
+                                  }}
+                                  className={`p-5 hover:bg-surface-dim transition-colors group relative cursor-pointer ${alert.acknowledged ? 'opacity-40 grayscale' : ''}`}
                                 >
                                   <div className="flex justify-between items-start mb-2">
                                     <div className="flex items-center space-x-2">
@@ -1620,7 +1751,7 @@ const AppContextContent: React.FC<any> = ({
                     {isSettingsOpen && (
                       <>
                         <div className="fixed inset-0 z-[90]" onClick={() => setIsSettingsOpen(false)} />
-                        <div className="fixed inset-x-4 top-20 sm:absolute sm:inset-auto sm:right-0 sm:top-auto sm:mt-4 w-auto sm:w-96 max-h-[85vh] sm:max-h-[600px] bg-surface border border-outline rounded-xl z-[100] overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-4 duration-300">
+                        <div className="fixed inset-x-4 top-[calc(var(--header-height)+env(safe-area-inset-top,0px)+8px)] sm:absolute sm:inset-auto sm:right-0 sm:top-auto sm:mt-4 w-auto sm:w-96 max-h-[85dvh] sm:max-h-[600px] bg-surface border border-outline rounded-xl z-[100] overflow-hidden flex flex-col animate-in fade-in slide-in-from-top-4 duration-300">
                           <div className="px-5 py-4 bg-surface-dim border-b border-outline flex items-center justify-between">
                             <h3 className="text-[10px] font-black uppercase tracking-widest text-on-surface flex items-center">
                               <UserIcon className="w-3.5 h-3.5 mr-2 text-primary" />
@@ -1866,11 +1997,8 @@ const AppContextContent: React.FC<any> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowPushBanner(false);
-                      sessionStorage.setItem('fms_push_banner_dismissed', 'true');
-                    }}
-                    className="p-1 rounded-lg text-on-surface-dim hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
+                    onClick={dismissPushBanner}
+                    className="p-2 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-on-surface-dim hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
                     title="Dismiss"
                   >
                     <X className="w-4 h-4" />
@@ -1902,6 +2030,9 @@ const AppContextContent: React.FC<any> = ({
             user={currentUser!} 
             activeView={activeView} 
             setActiveView={setActiveView}
+            unreadAlerts={unacknowledgedCount}
+            activeJobs={(flightJobs || []).filter((j: FlightJob) => j.status === 'IN_PROGRESS').length}
+            pendingTasks={(flightJobs || []).filter((j: FlightJob) => j.status === 'PENDING').length}
             onMenuClick={() => {
               haptic('NAV_TAP');
               setIsMobileMenuOpen(true);
@@ -1942,7 +2073,7 @@ const AppContextContent: React.FC<any> = ({
         {/* iOS PWA Install Guide Modal */}
         {showIOSGuide && (
           <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
+            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
               <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
                 <Smartphone className="w-6 h-6" />
               </div>
@@ -1980,7 +2111,7 @@ const AppContextContent: React.FC<any> = ({
         {/* macOS PWA Install Guide Modal */}
         {showMacGuide && (
           <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
+            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
               <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
                 <Laptop className="w-6 h-6" />
               </div>
@@ -2018,7 +2149,7 @@ const AppContextContent: React.FC<any> = ({
         {/* General Browser PWA Install Guide Modal */}
         {showOtherGuide && (
           <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/40 backdrop-blur-md animate-in fade-in duration-300">
-            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
+            <div className="bg-surface border border-outline rounded-[32px] p-6 w-full max-w-sm max-h-[90dvh] overflow-y-auto shadow-premium flex flex-col items-center text-center animate-in slide-in-from-bottom-2 duration-400">
               <div className="w-12 h-12 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-4">
                 <Globe className="w-6 h-6" />
               </div>
@@ -2074,6 +2205,7 @@ const AppContextContent: React.FC<any> = ({
               onClose={() => setIsAIChatOpen(false)}
               onNavigate={(view) => setActiveView(view as any)}
               initialQuery={aiInitialQuery}
+              user={currentUser}
             />
           </Suspense>
         )}
@@ -2083,7 +2215,19 @@ const AppContextContent: React.FC<any> = ({
           <FullScreenAlert 
             key={fullScreenAlert.id}
             alert={fullScreenAlert} 
-            onAcknowledge={(alertId) => acknowledgeAlert(alertId, currentUser?.name)} 
+            onAcknowledge={(alertId) => {
+              setForcedFullScreenAlert(null);
+              if (!alertId.startsWith('push-')) {
+                void acknowledgeAlert(alertId, currentUser?.name);
+              }
+            }}
+            onAcknowledgeAndNavigate={(alertId, targetView, flightNumber, vehicleId) => {
+              setForcedFullScreenAlert(null);
+              if (!alertId.startsWith('push-')) {
+                void acknowledgeAlert(alertId, currentUser?.name);
+              }
+              navigateToAlertTarget(targetView, flightNumber, vehicleId);
+            }}
           />
         )}
 

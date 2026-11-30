@@ -3,6 +3,7 @@ import cors from 'cors';
 import jwt from 'jsonwebtoken';
 import { BigQuery, TableSchema } from '@google-cloud/bigquery';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import authRouter from './auth';
 import { pushService, StoredSubscription, PushNotificationPayload } from './pushService';
 import tanksRouter from './routes/tanks';
@@ -323,7 +324,7 @@ function logToRow(log: Record<string, any>, id: string): Record<string, any> {
     operator_name:         log.operatorName        ?? null,
     destination:           log.destination         ?? null,
     payment_type:          log.paymentType         ?? null,
-    signature_data_url:    log.signatureDataUrl    ?? null,
+    signature_data_url:    (typeof log.signatureDataUrl === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(log.signatureDataUrl)) ? log.signatureDataUrl : null,
     signer_name:           log.signerName          ?? null,
     signer_designation:    log.signerDesignation   ?? null,
     signer_email:          log.signerEmail         ?? null,
@@ -336,22 +337,59 @@ function logToRow(log: Record<string, any>, id: string): Record<string, any> {
 
 // ─── Express app ─────────────────────────────────────────────────────────────
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+const MALDIVES_OFFSET_MS = 5 * 3600 * 1000;
+const getMaldivesTimePayload = () => {
+  const now = new Date();
+  const epochMs = now.getTime();
+  const mvt = new Date(epochMs + MALDIVES_OFFSET_MS);
+  const mvtIso = mvt.toISOString();
+  return {
+    serverTime: now.toISOString(),
+    epochMs,
+    mvtDate: mvtIso.slice(0, 10),
+    mvtTime: mvtIso.slice(11, 19),
+    mvtOffsetMinutes: 300,
+    timezone: 'Indian/Maldives',
+    serverTimestamp: now.toISOString(),
+  };
+};
+
+// In-memory TTL cache helper for expensive BigQuery & upstream proxy calls
+const responseCache = new Map<string, { data: any; expiresAt: number }>();
+function getCached<T>(key: string): T | null {
+  const entry = responseCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    responseCache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+function setCached(key: string, data: any, ttlMs: number): void {
+  responseCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+}
 
 const allowedOrigins = [
-  'http://localhost:3000',
-  'http://localhost:3001',
-  'http://localhost:3002',
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:5175',
   'https://macl-fms.web.app',
   'https://macl-fms.firebaseapp.com',
   'https://macl-fms.netlify.app',
-  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()) : [])
+  ...(process.env.NODE_ENV !== 'production' ? [
+    'http://localhost:3000',
+    'http://localhost:3001',
+    'http://localhost:3002',
+    'http://localhost:5173',
+    'http://localhost:5174',
+    'http://localhost:5175',
+  ] : []),
+  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean) : [])
 ];
 
 const isAllowedLocalOrigin = (origin?: string): boolean => {
   if (!origin) return true;
+  if (process.env.NODE_ENV === 'production') return false;
   try {
     const parsed = new URL(origin);
     return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
@@ -360,58 +398,85 @@ const isAllowedLocalOrigin = (origin?: string): boolean => {
   }
 };
 
+// Security Headers + Authoritative Server Time Header on every response
 app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development' || isAllowedLocalOrigin(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  }
-  res.setHeader('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization, apikey, Cache-Control, X-Webhook-Secret');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  if (req.method === 'OPTIONS') {
-    res.sendStatus(204);
-    return;
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
+  res.setHeader('X-Server-Time-Ms', String(Date.now()));
   next();
 });
 
+// Single clean CORS middleware (avoids wildcard + credentials spec violation)
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV === 'development' || isAllowedLocalOrigin(origin)) {
+    if (!origin || allowedOrigins.includes(origin) || isAllowedLocalOrigin(origin)) {
       callback(null, true);
     } else {
       callback(new Error(`Origin ${origin} not allowed by CORS policy`));
     }
   },
   allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'apikey', 'Cache-Control', 'X-Webhook-Secret'],
+  exposedHeaders: ['X-Server-Time-Ms', 'Retry-After'],
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   credentials: true,
 }));
 
+// Lightweight gzip compression for JSON responses > 1KB (reduces mobile/tablet bandwidth)
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) {
+    next();
+    return;
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: any) => {
+    const jsonStr = JSON.stringify(body);
+    if (!jsonStr || jsonStr.length < 1024) {
+      return origJson(body);
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+      if (err) {
+        res.removeHeader('Content-Encoding');
+        origJson(body);
+      } else {
+        res.end(compressed);
+      }
+    });
+    return res;
+  }) as any;
+  next();
+});
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
+const publicRateLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 60, keyPrefix: 'public' });
+const BQ_DELETE_ROLES = ['ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'ITP_SUPERVISOR', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'];
+const PUSH_SEND_ROLES = ['ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'ITP_SUPERVISOR', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION', 'SERVICE_ROLE'];
+
 // ─── Authoritative Server Time Endpoint (for synchronized client operations) ─
 app.get('/server-time', (_req: Request, res: Response) => {
-  const now = new Date();
-  res.json({
-    serverTime: now.toISOString(),
-    epochMs: now.getTime(),
-    timezone: 'UTC',
-    serverTimestamp: now.toISOString()
-  });
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.json(getMaldivesTimePayload());
 });
 
 // ─── Health check (no auth) ───────────────────────────────────────────────────
 app.get('/', (_req: Request, res: Response) => {
-  res.json({ service: 'MACL FMS BigQuery API', status: 'OK', version: '1.0.0' });
+  res.json({ service: 'MACL FMS BigQuery API', status: 'OK', version: '2.0.0', epochMs: Date.now() });
 });
 
-// ─── Schema Migration Endpoint ────────────────────────────────────────────────
-app.get('/migrate-schema', requireAuth, async (_req: Request, res: Response) => {
+// ─── Schema Migration Endpoint (Strictly ADMIN only) ─────────────────────────
+app.get('/migrate-schema', requireAuth, requireRole('ADMIN'), async (_req: Request, res: Response) => {
   try {
     await bigquery.query({
       query: `ALTER TABLE \`${DATASET_ID}.${TABLE_ID}\`
@@ -425,7 +490,7 @@ app.get('/migrate-schema', requireAuth, async (_req: Request, res: Response) => 
     res.json({ status: 'OK', message: 'Schema migration complete: STD & FRT columns verified on BigQuery operations_log.' });
   } catch (err: any) {
     console.error('[BigQuery] /migrate-schema error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Schema migration failed' });
   }
 });
 
@@ -447,19 +512,228 @@ app.use('/finance', financeRouter);
 app.use('/settings', appSettingsRouter);
 app.use('/activity-logs', activityLogsRouter);
 
-// ─── External flights proxy (public endpoint) ─────────────────────────────────
-app.get('/external-flights', async (_req: Request, res: Response) => {
+// ─── External flights proxy (60s server-side cache + rate limit) ─────────────
+app.get('/external-flights', publicRateLimiter, async (req: Request, res: Response) => {
   try {
+    const forceRefresh = req.query.force === 'true';
+    const cached = !forceRefresh ? getCached<any>('external_flights') : null;
+    if (cached) {
+      res.setHeader('X-Cache', 'HIT');
+      res.json(cached);
+      return;
+    }
     console.log('[Proxy] Fetching external flights from www.fis.com.mv...');
-    const response = await fetch('https://www.fis.com.mv/api/flights');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    const response = await fetch('https://www.fis.com.mv/api/flights', { signal: controller.signal });
+    clearTimeout(timer);
     if (!response.ok) {
-      throw new Error(`Failed to fetch from www.fis.com.mv: ${response.status} ${response.statusText}`);
+      throw new Error(`Upstream status ${response.status}`);
     }
     const data = await response.json();
+    setCached('external_flights', data, 60 * 1000); // 60s TTL cache
+    res.setHeader('X-Cache', 'MISS');
     res.json(data);
   } catch (err: any) {
+    // Serve stale cache if upstream fails
+    const stale = responseCache.get('external_flights')?.data;
+    if (stale) {
+      res.setHeader('X-Cache', 'STALE');
+      res.json(stale);
+      return;
+    }
     console.error('[Proxy] Error fetching external flights:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(502).json({ error: 'Unable to reach external FIDS feed' });
+  }
+});
+
+// ─── Live Forecast Historical Baseline Analytics (5-minute cached BigQuery aggregation) ──
+app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: Response) => {
+  const days = Math.min(Math.max(7, parseInt(String(req.query.days || '90'), 10) || 90), 365);
+  const cacheKey = `forecast_baseline_${days}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const mvtToday = getMaldivesTimePayload().mvtDate;
+
+    const opsSummarySql = `
+      WITH dedup AS (
+        SELECT
+          COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
+          EXTRACT(HOUR FROM TIMESTAMP_ADD(COALESCE(timestamp_final_end, timestamp_start, created_at), INTERVAL 5 HOUR)) AS mvt_hour,
+          UPPER(COALESCE(log_type, 'FLIGHT')) AS log_type,
+          UPPER(COALESCE(flight_number, '')) AS flight_number,
+          UPPER(COALESCE(int_dom, '')) AS int_dom,
+          is_domestic,
+          COALESCE(volume, 0) AS volume,
+          is_deleted,
+          ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+        FROM ${TABLE_REF}
+      ),
+      clean AS (
+        SELECT * FROM dedup
+        WHERE rn = 1
+          AND (is_deleted IS NULL OR is_deleted = FALSE)
+          AND int_dom != 'VOID'
+          AND op_date >= DATE_SUB(DATE(@mvtToday), INTERVAL @days DAY)
+          AND op_date <= DATE(@mvtToday)
+          AND volume > 0
+      )
+      SELECT
+        op_date,
+        mvt_hour,
+        CASE
+          WHEN log_type = 'SEAPLANE' OR STARTS_WITH(flight_number, 'SEAPLANE-') OR int_dom = 'SEA' THEN 'SEAPLANE'
+          WHEN log_type = 'MARINE' OR STARTS_WITH(flight_number, 'VESSEL-') THEN 'MARINE'
+          WHEN log_type = 'BRIDGING' THEN 'BRIDGING'
+          WHEN is_domestic = TRUE OR int_dom = 'DOM' THEN 'DOM'
+          ELSE 'INT'
+        END AS channel,
+        SUM(volume) AS total_liters,
+        COUNT(1) AS ops_count
+      FROM clean
+      GROUP BY op_date, mvt_hour, channel
+    `;
+
+    const stationSummarySql = `
+      WITH dedup AS (
+        SELECT
+          date AS op_date,
+          UPPER(COALESCE(station, 'LFS')) AS station,
+          UPPER(COALESCE(fuel_type, 'DIESEL')) AS fuel_type,
+          COALESCE(volume, 0) AS volume,
+          is_deleted,
+          ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+        FROM ${FILLING_STATION_TABLE_REF}
+      )
+      SELECT
+        op_date,
+        station,
+        fuel_type,
+        SUM(volume) AS total_liters,
+        COUNT(1) AS ops_count
+      FROM dedup
+      WHERE rn = 1
+        AND (is_deleted IS NULL OR is_deleted = FALSE)
+        AND op_date >= DATE_SUB(DATE(@mvtToday), INTERVAL @days DAY)
+        AND op_date <= DATE(@mvtToday)
+        AND volume > 0
+      GROUP BY op_date, station, fuel_type
+    `;
+
+    const [[opsRows], [stationRows]] = await Promise.all([
+      bigquery.query({ query: opsSummarySql, params: { mvtToday, days }, location: 'US' }),
+      bigquery.query({ query: stationSummarySql, params: { mvtToday, days }, location: 'US' }).catch(() => [[] as any[]]),
+    ]);
+
+    const todayDateMs = new Date(`${mvtToday}T00:00:00Z`).getTime();
+    const dailyJetA1 = new Map<string, number>();
+    const dailyDiesel = new Map<string, number>();
+    const dailyPetrol = new Map<string, number>();
+    const channelTotals30d: Record<string, number> = { INT: 0, DOM: 0, SEAPLANE: 0, MARINE: 0, BRIDGING: 0, DIESEL_STATION: 0, PETROL_STATION: 0 };
+    const hourlyJetA1 = Array.from({ length: 24 }, (_, h) => ({ hour: h, totalLiters: 0, opsCount: 0 }));
+
+    const activeDays7 = new Set<string>();
+    const activeDays30 = new Set<string>();
+    let jet7 = 0, jet30 = 0, jetAll = 0;
+
+    for (const raw of (opsRows || [])) {
+      const r = cleanBigQueryRow(raw);
+      const d = String(r.op_date || '');
+      const ch = String(r.channel || 'INT');
+      const vol = Number(r.total_liters || 0);
+      const cnt = Number(r.ops_count || 0);
+      const hr = Number(r.mvt_hour);
+      const ageDays = Math.floor((todayDateMs - new Date(`${d}T00:00:00Z`).getTime()) / 86400000);
+
+      if (ch === 'BRIDGING') {
+        if (ageDays >= 0 && ageDays < 30) channelTotals30d.BRIDGING += vol;
+        continue;
+      }
+
+      dailyJetA1.set(d, (dailyJetA1.get(d) || 0) + vol);
+      jetAll += vol;
+      if (ageDays >= 0 && ageDays < 7) {
+        jet7 += vol;
+        activeDays7.add(d);
+      }
+      if (ageDays >= 0 && ageDays < 30) {
+        jet30 += vol;
+        activeDays30.add(d);
+        if (ch in channelTotals30d) channelTotals30d[ch] += vol;
+      }
+      if (hr >= 0 && hr < 24) {
+        hourlyJetA1[hr].totalLiters += vol;
+        hourlyJetA1[hr].opsCount += cnt;
+      }
+    }
+
+    let diesel30 = 0, petrol30 = 0;
+    const dieselDays30 = new Set<string>();
+    const petrolDays30 = new Set<string>();
+    for (const raw of (stationRows || [])) {
+      const r = cleanBigQueryRow(raw);
+      const d = String(r.op_date || '');
+      const ft = String(r.fuel_type || '');
+      const vol = Number(r.total_liters || 0);
+      const ageDays = Math.floor((todayDateMs - new Date(`${d}T00:00:00Z`).getTime()) / 86400000);
+
+      if (ft.includes('DIESEL')) {
+        dailyDiesel.set(d, (dailyDiesel.get(d) || 0) + vol);
+        if (ageDays >= 0 && ageDays < 30) {
+          diesel30 += vol;
+          dieselDays30.add(d);
+          channelTotals30d.DIESEL_STATION += vol;
+        }
+      } else if (ft.includes('PETROL')) {
+        dailyPetrol.set(d, (dailyPetrol.get(d) || 0) + vol);
+        if (ageDays >= 0 && ageDays < 30) {
+          petrol30 += vol;
+          petrolDays30.add(d);
+          channelTotals30d.PETROL_STATION += vol;
+        }
+      }
+    }
+
+    const totalJetDays = Math.max(1, dailyJetA1.size);
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      mvtDate: mvtToday,
+      windowDays: days,
+      jetA1: {
+        avg7d: activeDays7.size > 0 ? Math.round(jet7 / activeDays7.size) : 0,
+        avg30d: activeDays30.size > 0 ? Math.round(jet30 / activeDays30.size) : 0,
+        avgWindow: dailyJetA1.size > 0 ? Math.round(jetAll / totalJetDays) : 0,
+        activeDays30d: activeDays30.size,
+      },
+      diesel: {
+        avg30d: dieselDays30.size > 0 ? Math.round(diesel30 / dieselDays30.size) : 0,
+        activeDays30d: dieselDays30.size,
+      },
+      petrol: {
+        avg30d: petrolDays30.size > 0 ? Math.round(petrol30 / petrolDays30.size) : 0,
+        activeDays30d: petrolDays30.size,
+      },
+      channelTotals30d,
+      hourlyProfileJetA1: hourlyJetA1.map(h => ({
+        hour: h.hour,
+        label: `${String(h.hour).padStart(2, '0')}:00`,
+        avgLiters: Math.round(h.totalLiters / totalJetDays),
+        avgOps: Math.round((h.opsCount / totalJetDays) * 10) / 10,
+      })),
+    };
+
+    setCached(cacheKey, payload, 5 * 60 * 1000); // 5-minute TTL
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/forecast-baseline error:', err.message);
+    res.status(500).json({ error: 'Failed to compute forecast baseline analytics' });
   }
 });
 
@@ -489,9 +763,11 @@ app.get('/filling-station-log', requireAuth, async (req: Request, res: Response)
     ? `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE) AND ${filterClauses.join(' AND ')}`
     : `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)`;
 
-  const limitCount = parseInt(limit as string) || 50;
-  const pageNum = parseInt(page as string) || 1;
+  const limitCount = Math.min(Math.max(1, parseInt(limit as string) || 50), 500);
+  const pageNum = Math.max(1, parseInt(page as string) || 1);
   const offset = (pageNum - 1) * limitCount;
+  queryParams.limitCount = limitCount;
+  queryParams.offset = offset;
 
   const countSql = `
     SELECT COUNT(1) AS total, SUM(volume) AS total_volume
@@ -517,7 +793,7 @@ app.get('/filling-station-log', requireAuth, async (req: Request, res: Response)
     )
     ${whereClause}
     ORDER BY date DESC, created_at DESC
-    LIMIT ${limitCount} OFFSET ${offset}
+    LIMIT @limitCount OFFSET @offset
   `;
 
   try {
@@ -609,7 +885,7 @@ app.patch('/filling-station-log/:id', requireAuth, async (req: Request, res: Res
   }
 });
 
-app.delete('/filling-station-log/:id', requireAuth, async (req: Request, res: Response) => {
+app.delete('/filling-station-log/:id', requireAuth, requireRole(...BQ_DELETE_ROLES), async (req: Request, res: Response) => {
   const { id } = req.params;
   const sql = `UPDATE ${FILLING_STATION_TABLE_REF} SET is_deleted = TRUE, updated_at = CURRENT_TIMESTAMP() WHERE id = @record_id`;
   try {
@@ -647,9 +923,11 @@ app.get('/refueler-loading-log', requireAuth, async (req: Request, res: Response
     ? `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE) AND ${filterClauses.join(' AND ')}`
     : `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)`;
 
-  const limitCount = parseInt(limit as string) || 50;
-  const pageNum = parseInt(page as string) || 1;
+  const limitCount = Math.min(Math.max(1, parseInt(limit as string) || 50), 500);
+  const pageNum = Math.max(1, parseInt(page as string) || 1);
   const offset = (pageNum - 1) * limitCount;
+  queryParams.limitCount = limitCount;
+  queryParams.offset = offset;
 
   const countSql = `
     SELECT COUNT(1) AS total, SUM(volume) AS total_volume
@@ -675,7 +953,7 @@ app.get('/refueler-loading-log', requireAuth, async (req: Request, res: Response
     )
     ${whereClause}
     ORDER BY date DESC, created_at DESC
-    LIMIT ${limitCount} OFFSET ${offset}
+    LIMIT @limitCount OFFSET @offset
   `;
   try {
     const [[countResult], [rows]] = await Promise.all([
@@ -766,7 +1044,7 @@ app.patch('/refueler-loading-log/:id', requireAuth, async (req: Request, res: Re
   }
 });
 
-app.delete('/refueler-loading-log/:id', requireAuth, async (req: Request, res: Response) => {
+app.delete('/refueler-loading-log/:id', requireAuth, requireRole(...BQ_DELETE_ROLES), async (req: Request, res: Response) => {
   const { id } = req.params;
   const sql = `UPDATE ${REFUELER_LOADING_TABLE_REF} SET is_deleted = TRUE, updated_at = CURRENT_TIMESTAMP() WHERE id = @record_id`;
   try {
@@ -859,10 +1137,12 @@ app.get('/operations-log', requireAuth, async (req: Request, res: Response) => {
     ? `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE) AND ${filterClauses.join(' AND ')}`
     : `WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)`;
 
-  // Pagination parameters
-  const limitCount = parseInt(limit as string) || 50;
-  const pageNum = parseInt(page as string) || 1;
+  // Pagination parameters (strictly clamped & parameterized)
+  const limitCount = Math.min(Math.max(1, parseInt(limit as string) || 50), 500);
+  const pageNum = Math.max(1, parseInt(page as string) || 1);
   const offset = (pageNum - 1) * limitCount;
+  queryParams.limitCount = limitCount;
+  queryParams.offset = offset;
 
   // Sorting
   let orderBy = "COALESCE(operational_date, date(created_at)) DESC, created_at DESC";
@@ -902,7 +1182,7 @@ app.get('/operations-log', requireAuth, async (req: Request, res: Response) => {
     )
     ${whereClause}
     ORDER BY ${orderBy}
-    LIMIT ${limitCount} OFFSET ${offset}
+    LIMIT @limitCount OFFSET @offset
   `;
 
   console.log(`[BigQuery SQL]\n${dataSql.trim()}`);
@@ -1066,44 +1346,9 @@ const PARAM_TYPES: Record<string, string> = {
   frtFor: 'STRING',
 };
 
-// ─── Server-side PATCH debounce to prevent BigQuery DML rate limit errors ────
-// BigQuery has a per-table DML quota. If the client fires rapid consecutive
-// PATCHes for the same record (e.g. autosave on field change), we coalesce them
-// into a single UPDATE by holding the latest payload for 1.5 seconds.
-const patchDebounceMap = new Map<string, {
-  timer: ReturnType<typeof setTimeout>,
-  latestUpdates: Record<string, any>,
-  resolve: (value: any) => void,
-  reject: (reason?: any) => void,
-}>();
-
-function execDebouncedPatch(id: string, updates: Record<string, any>): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const existing = patchDebounceMap.get(id);
-    if (existing) {
-      // Cancel previous timer and merge updates
-      clearTimeout(existing.timer);
-      existing.latestUpdates = { ...existing.latestUpdates, ...updates };
-      existing.resolve = resolve;
-      existing.reject = reject;
-    }
-    const entry = patchDebounceMap.get(id) || { latestUpdates: updates, resolve, reject } as any;
-    entry.timer = setTimeout(async () => {
-      patchDebounceMap.delete(id);
-      entry.resolve(entry.latestUpdates);
-    }, 1500);
-    if (!patchDebounceMap.has(id)) {
-      patchDebounceMap.set(id, entry);
-    }
-  });
-}
-
 app.patch('/operations-log/:id', requireAuth, async (req: Request, res: Response) => {
   const { id } = req.params;
   const body = req.body as Record<string, any>;
-  // existingDeliveryNumber: sent by client when editing a log without changing ticket.
-  // When present and matching the submitted deliveryNumber, skip duplicate SELECT.
-  const existingDeliveryNumber: string | undefined = body._existingDeliveryNumber;
   const updates: Record<string, any> = { ...body };
   delete updates._existingDeliveryNumber;
 
@@ -1154,16 +1399,12 @@ app.patch('/operations-log/:id', requireAuth, async (req: Request, res: Response
     frtFor:              'frt_for',
   };
 
-  // Backend duplicate ticket check across all Jet A-1 operations (FLIGHT, SEAPLANE, MARINE) on update.
-  // Skip the expensive BigQuery SELECT when the client confirms the ticket hasn't changed
-  // (i.e. existingDeliveryNumber digits match the submitted deliveryNumber digits).
+  // Always enforce server-side duplicate delivery ticket uniqueness whenever deliveryNumber is submitted (never trust client bypass flags)
   if (updates.deliveryNumber) {
     const rawDelivery = String(updates.deliveryNumber).trim();
     const digitsOnly = rawDelivery.replace(/\D/g, '');
-    const existingDigits = existingDeliveryNumber ? existingDeliveryNumber.replace(/\D/g, '') : null;
-    const ticketUnchanged = existingDigits && existingDigits === digitsOnly;
 
-    if (digitsOnly.length >= 4 && !ticketUnchanged) {
+    if (digitsOnly.length >= 4) {
       try {
         const checkSql = `
           SELECT id, flight_number, delivery_number, log_type 
@@ -1240,9 +1481,9 @@ app.patch('/operations-log/:id', requireAuth, async (req: Request, res: Response
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DELETE /operations-log/:id  — soft-delete (is_deleted = TRUE)
+// DELETE /operations-log/:id  — soft-delete (is_deleted = TRUE, Managers/Admin only)
 // ═══════════════════════════════════════════════════════════════════════════
-app.delete('/operations-log/:id', requireAuth, async (req: Request, res: Response) => {
+app.delete('/operations-log/:id', requireAuth, requireRole(...BQ_DELETE_ROLES), async (req: Request, res: Response) => {
   const { id } = req.params;
   const updateSql = `
     UPDATE ${TABLE_REF}
@@ -1278,9 +1519,9 @@ app.delete('/operations-log/:id', requireAuth, async (req: Request, res: Respons
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// POST /migrate-legacy-data — import batch of legacy flight records
+// POST /migrate-legacy-data — import batch of legacy flight records (ADMIN only)
 // ═══════════════════════════════════════════════════════════════════════════
-app.post('/migrate-legacy-data', requireAuth, async (req: Request, res: Response) => {
+app.post('/migrate-legacy-data', requireAuth, requireRole('ADMIN'), async (req: Request, res: Response) => {
   const records = req.body?.records;
   if (!Array.isArray(records) || records.length === 0) {
     res.status(400).json({ error: 'Payload must contain a non-empty "records" array.' });
@@ -1385,10 +1626,16 @@ app.post('/migrate-legacy-data', requireAuth, async (req: Request, res: Response
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
-// GET /master-db-records — query distinct historical airlines, flight numbers, regs & types
+// GET /master-db-records — query distinct historical airlines, flight numbers, regs & types (15m cached)
 // ═══════════════════════════════════════════════════════════════════════════
 app.get('/master-db-records', requireAuth, async (req: Request, res: Response) => {
   try {
+    const cached = req.query.force !== 'true' ? getCached<any>('master_db_records') : null;
+    if (cached) {
+      res.setHeader('X-Cache', 'HIT');
+      res.json(cached);
+      return;
+    }
     const query = `
       SELECT DISTINCT
         TRIM(airline) AS airline_name,
@@ -1402,10 +1649,13 @@ app.get('/master-db-records', requireAuth, async (req: Request, res: Response) =
       ORDER BY airline_name, flight_number, aircraft_reg
     `;
     const [rows] = await bigquery.query({ query });
-    res.json({ count: rows.length, records: rows });
+    const payload = { count: rows.length, records: rows };
+    setCached('master_db_records', payload, 15 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
   } catch (err: any) {
     console.error('[BigQuery Master DB] Query error:', err.message);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Failed to retrieve master DB records' });
   }
 });
 
@@ -1419,7 +1669,7 @@ app.get('/api/push/status', requireAuth, (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/push/config', requireAuth, (req: Request, res: Response) => {
+app.post('/api/push/config', requireAuth, requireRole('ADMIN'), (req: Request, res: Response) => {
   const { publicKey, privateKey, subject } = req.body;
   if (!publicKey || !privateKey) {
     return res.status(400).json({ error: 'publicKey and privateKey are required' });
@@ -1428,11 +1678,11 @@ app.post('/api/push/config', requireAuth, (req: Request, res: Response) => {
   res.json({ success: true, message: 'VAPID configuration updated' });
 });
 
-app.post('/api/push/send', requireAuth, async (req: Request, res: Response) => {
+app.post('/api/push/send', requireAuth, requireRole(...PUSH_SEND_ROLES), async (req: Request, res: Response) => {
   try {
     const { subscriptions, payload } = req.body;
-    if (!subscriptions || !Array.isArray(subscriptions) || subscriptions.length === 0) {
-      return res.status(400).json({ error: 'subscriptions array is required and cannot be empty' });
+    if (!subscriptions || !Array.isArray(subscriptions) || subscriptions.length === 0 || subscriptions.length > 200) {
+      return res.status(400).json({ error: 'subscriptions array (1..200) is required' });
     }
     if (!payload || !payload.title || !payload.body) {
       return res.status(400).json({ error: 'payload with title and body is required' });
@@ -1442,7 +1692,7 @@ app.post('/api/push/send', requireAuth, async (req: Request, res: Response) => {
     res.json(result);
   } catch (err: any) {
     console.error('[Push API] Error sending push notifications:', err);
-    res.status(500).json({ error: err.message || 'Failed to dispatch push notifications' });
+    res.status(500).json({ error: 'Failed to dispatch push notifications' });
   }
 });
 

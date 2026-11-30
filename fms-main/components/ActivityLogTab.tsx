@@ -543,7 +543,7 @@ NOTIFY pgrst, 'reload schema';`;
           onClick={() => setSelectedLog(null)}
         >
           <div
-            className="bg-surface border border-outline rounded-3xl w-full max-w-2xl shadow-premium max-h-[90vh] flex flex-col my-auto relative animate-in fade-in zoom-in-95 duration-200"
+            className="bg-surface border border-outline rounded-3xl w-full max-w-2xl shadow-premium max-h-[90dvh] flex flex-col my-auto relative animate-in fade-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}

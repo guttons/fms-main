@@ -27,6 +27,8 @@ import {
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { supabaseService } from '../services/supabaseService';
+import { serverTimeService } from '../services/serverTimeService';
+import { escapeHtml } from '../utils/sanitize';
 
 interface EquipmentStatusProps {
   user: User;
@@ -113,7 +115,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
     jobType: 'MAINTENANCE',
     description: '',
     actionRequiredBy: 'FUEL',
-    breakdownDate: new Date().toISOString().split('T')[0],
+    breakdownDate: serverTimeService.getServerDate(),
     expectedReturnDate: ''
   });
   const [filterType, setFilterType] = useState<EquipmentType | 'All'>('All');
@@ -176,7 +178,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
       const success = await createAlert({
         severity: 'medium',
         message: `Replenishment requested for unit ${eqId}`,
-        timestamp: new Date().toISOString(),
+        timestamp: serverTimeService.getServerIso(),
         acknowledged: false,
         targetRole: UserRole.DEPOT_OPERATOR
       });
@@ -280,8 +282,10 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
       return;
     }
 
-    const today = new Date();
-    const formattedDate = `${today.getDate()}-${today.toLocaleString('default', { month: 'short' })}-${today.getFullYear().toString().slice(-2)} ${today.getHours().toString().padStart(2, '0')}:${today.getMinutes().toString().padStart(2, '0')}`;
+    const today = serverTimeService.getServerTime();
+    const mvtParts = serverTimeService.getMaldivesParts();
+    const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const formattedDate = `${mvtParts.day}-${monthsShort[mvtParts.month - 1]}-${String(mvtParts.year).slice(-2)} ${String(mvtParts.hour).padStart(2, '0')}:${String(mvtParts.minute).padStart(2, '0')} MVT`;
 
     const pdfEquipment = (equipment || []).filter(eq => 
       eq.type !== EquipmentType.DIESEL_TRUCK && 
@@ -301,7 +305,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
         <tbody>
           ${inServiceEquipment.map(eq => `
             <tr>
-              <td class="text-success">${eq.name}</td>
+              <td class="text-success">${escapeHtml(eq.name)}</td>
               <td class="text-success">${eq.maxCapacity > 0 ? eq.maxCapacity.toLocaleString() : '-'}</td>
             </tr>
           `).join('')}
@@ -335,14 +339,14 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
             }
             return `
             <tr>
-              <td class="text-error">${eq.name}</td>
+              <td class="text-error">${escapeHtml(eq.name)}</td>
               <td class="text-error">${eq.maxCapacity > 0 ? eq.maxCapacity.toLocaleString() : '-'}</td>
-              <td class="text-error">${m?.jobType || ''}</td>
-              <td class="text-error">${m?.description || ''}</td>
-              <td class="text-error">${m?.actionRequiredBy || ''}</td>
-              <td>${m?.breakdownDate ? new Date(m.breakdownDate).toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: '2-digit'}).replace(/ /g, '-') : ''}</td>
-              <td>${m?.expectedReturnDate ? new Date(m.expectedReturnDate).toLocaleDateString('en-GB', {day: '2-digit', month: 'short', year: '2-digit'}).replace(/ /g, '-') : ''}</td>
-              <td class="text-error">${days}</td>
+              <td class="text-error">${escapeHtml(m?.jobType || '')}</td>
+              <td class="text-error">${escapeHtml(m?.description || '')}</td>
+              <td class="text-error">${escapeHtml(m?.actionRequiredBy || '')}</td>
+              <td>${escapeHtml(m?.breakdownDate ? new Date(m.breakdownDate).toLocaleDateString('en-GB', { timeZone: 'Indian/Maldives', day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-') : '')}</td>
+              <td>${escapeHtml(m?.expectedReturnDate ? new Date(m.expectedReturnDate).toLocaleDateString('en-GB', { timeZone: 'Indian/Maldives', day: '2-digit', month: 'short', year: '2-digit' }).replace(/ /g, '-') : '')}</td>
+              <td class="text-error">${escapeHtml(days)}</td>
             </tr>
           `}).join('')}
         </tbody>
@@ -556,8 +560,8 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
           <div class="footer">
             <div class="prepared-by">
               <span class="label">PREPARED BY:</span>
-              <span class="val">${user.name}</span>
-              <span class="role">${user.role.replace(/_/g, ' ')}</span>
+              <span class="val">${escapeHtml(user.name)}</span>
+              <span class="role">${escapeHtml(String(user.role || '').replace(/_/g, ' '))}</span>
             </div>
           </div>
         </div>
@@ -595,7 +599,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
           {user && ![UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role) && (
             <button
               onClick={exportToPDF}
-              className="hidden sm:flex items-center justify-center p-2.5 lg:px-4 lg:py-2 bg-primary/10 text-primary border border-primary rounded-xl hover-kinetic-gradient transition-all active:scale-95 flex-shrink-0"
+              className="flex items-center justify-center min-w-[44px] min-h-[44px] p-2.5 lg:px-4 lg:py-2 bg-primary/10 text-primary border border-primary rounded-xl hover-kinetic-gradient transition-all active:scale-95 flex-shrink-0"
               title="Export Status (PDF)"
             >
               <FileText className="w-5 h-5 lg:w-4 lg:h-4 lg:mr-2" />
@@ -929,7 +933,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
                                       jobType: eq.maintenanceDetails?.jobType || 'MAINTENANCE',
                                       description: eq.maintenanceDetails?.description || '',
                                       actionRequiredBy: eq.maintenanceDetails?.actionRequiredBy || 'FUEL',
-                                      breakdownDate: eq.maintenanceDetails?.breakdownDate || new Date().toISOString().split('T')[0],
+                                      breakdownDate: eq.maintenanceDetails?.breakdownDate || serverTimeService.getServerDate(),
                                       expectedReturnDate: eq.maintenanceDetails?.expectedReturnDate || ''
                                     });
                                   }}

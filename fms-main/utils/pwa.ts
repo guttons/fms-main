@@ -68,37 +68,75 @@ export const requestNotificationPermission = async (): Promise<NotificationPermi
   }
 };
 
+export interface NativeNotificationOptions {
+  tag?: string;
+  url?: string;
+  alertId?: string;
+  alertType?: string;
+  targetView?: string;
+  requiresFullscreen?: boolean;
+  flightNumber?: string;
+  vehicleId?: string;
+  requireInteraction?: boolean;
+}
+
 /**
  * Triggers a native device notification using Service Worker (or fallback constructor).
+ * Uses PNG icons (/icon-192.png) for full Android/iOS OS compatibility and attaches
+ * deep-link routing metadata so tapping opens the exact alert or module.
  */
-export const sendNativeNotification = async (title: string, body: string) => {
+export const sendNativeNotification = async (
+  title: string,
+  body: string,
+  options: NativeNotificationOptions = {}
+) => {
   if (!('Notification' in window) || Notification.permission !== 'granted') {
     return;
   }
 
+  const notifData = {
+    url: options.url || '/',
+    alertId: options.alertId,
+    alertType: options.alertType,
+    targetView: options.targetView,
+    requiresFullscreen: Boolean(options.requiresFullscreen),
+    flightNumber: options.flightNumber,
+    vehicleId: options.vehicleId,
+  };
+
   try {
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.ready;
       await reg.showNotification(title, {
         body,
-        icon: '/icon-dark.svg',
-        badge: '/icon-dark.svg',
-        tag: 'fms-alert',
+        icon: '/icon-192.png',
+        badge: '/icon-192.png',
+        tag: options.tag || (options.alertId ? `fms-alert-${options.alertId}` : 'fms-alert'),
         renotify: true,
-        vibrate: [200, 100, 200]
+        requireInteraction: Boolean(options.requireInteraction ?? options.requiresFullscreen),
+        vibrate: options.requiresFullscreen ? [400, 120, 400, 120, 400] : [200, 100, 200],
+        data: notifData,
       } as any);
-    } else {
-      new Notification(title, {
-        body,
-        icon: '/icon-dark.svg'
-      });
+      return;
     }
+    const n = new Notification(title, {
+      body,
+      icon: '/icon-192.png',
+      tag: options.tag || 'fms-alert',
+    });
+    n.onclick = () => {
+      window.focus();
+      if (options.url && options.url.startsWith('/')) {
+        window.dispatchEvent(new CustomEvent('fms:notification-clicked', { detail: notifData }));
+      }
+      n.close();
+    };
   } catch (error) {
     console.warn('[PWA] Service Worker notification failed, falling back to Constructor:', error);
     try {
       new Notification(title, {
         body,
-        icon: '/icon-dark.svg'
+        icon: '/icon-192.png',
       });
     } catch (fallbackError) {
       console.error('[PWA] Fallback native notification failed:', fallbackError);
@@ -146,53 +184,91 @@ export interface SerializedPushSubscription {
   auth: string;
 }
 
+function serializePushSubscription(subscription: PushSubscription): SerializedPushSubscription | null {
+  const p256dhKey = subscription.getKey('p256dh');
+  const authKey = subscription.getKey('auth');
+  if (!p256dhKey || !authKey) return null;
+  const p256dh = btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(p256dhKey))));
+  const auth = btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(authKey))));
+  return {
+    endpoint: subscription.endpoint,
+    p256dh,
+    auth,
+  };
+}
+
+function uint8ArraysEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
- * Subscribes this browser/device to Web Push using the VAPID public key.
+ * Ensures this browser/device has a valid Web Push subscription matching `vapidPublicKey`.
+ * If permission is not yet granted and `requestIfPrompt` is true, requests OS permission.
+ * Automatically re-subscribes if the VAPID key was rotated.
  */
-export const subscribeToWebPush = async (vapidPublicKey: string): Promise<SerializedPushSubscription | null> => {
+export const ensurePushSubscription = async (
+  vapidPublicKey: string,
+  requestIfPrompt: boolean = false
+): Promise<SerializedPushSubscription | null> => {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    console.warn('[PWA] PushManager is not supported in this browser.');
+    return null;
+  }
+  if (!vapidPublicKey) {
+    console.warn('[PWA] Missing VAPID public key (set VITE_VAPID_PUBLIC_KEY).');
     return null;
   }
 
-  const permission = await requestNotificationPermission();
+  let permission: NotificationPermission = 'Notification' in window ? Notification.permission : 'denied';
+  if (permission === 'default' && requestIfPrompt) {
+    permission = await requestNotificationPermission();
+  }
   if (permission !== 'granted') {
-    console.warn('[PWA] Notification permission was not granted:', permission);
     return null;
   }
 
   try {
     const registration = await navigator.serviceWorker.ready;
+    const expectedKey = urlBase64ToUint8Array(vapidPublicKey);
     let subscription = await registration.pushManager.getSubscription();
 
+    // If an existing subscription uses a stale/rotated VAPID key, replace it cleanly
+    if (subscription?.options?.applicationServerKey) {
+      const existingKey = new Uint8Array(subscription.options.applicationServerKey);
+      if (!uint8ArraysEqual(existingKey, expectedKey)) {
+        console.log('[PWA] VAPID key changed; rotating device push subscription...');
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+    }
+
     if (!subscription) {
-      const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: convertedVapidKey
+        applicationServerKey: expectedKey as BufferSource,
       });
     }
 
-    const p256dhKey = subscription.getKey('p256dh');
-    const authKey = subscription.getKey('auth');
-
-    if (!p256dhKey || !authKey) {
+    const serialized = serializePushSubscription(subscription);
+    if (!serialized) {
       console.error('[PWA] Push subscription missing encryption keys');
       return null;
     }
-
-    const p256dh = btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(p256dhKey))));
-    const auth = btoa(String.fromCharCode.apply(null, Array.from(new Uint8Array(authKey))));
-
-    return {
-      endpoint: subscription.endpoint,
-      p256dh,
-      auth
-    };
+    return serialized;
   } catch (error) {
-    console.error('[PWA] Failed to subscribe to Web Push:', error);
+    console.error('[PWA] Failed to ensure Web Push subscription:', error);
     return null;
   }
+};
+
+/**
+ * Subscribes this browser/device to Web Push using the VAPID public key (prompts user if needed).
+ */
+export const subscribeToWebPush = async (vapidPublicKey: string): Promise<SerializedPushSubscription | null> => {
+  return ensurePushSubscription(vapidPublicKey, true);
 };
 
 /**

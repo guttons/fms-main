@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const VESSEL_MANAGE_ROLES = ['ADMIN', 'DEPOT_MANAGER', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION', 'EXECUTIVE'];
 
 function mapRowToVessel(row: any) {
   return {
@@ -82,7 +83,7 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
 });
 
 // DELETE /vessels/:id
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', requireAuth, requireRole(...VESSEL_MANAGE_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('vessels').delete().eq('id', id);

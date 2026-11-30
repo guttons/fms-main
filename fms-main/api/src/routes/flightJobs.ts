@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const JOB_MANAGE_ROLES = ['ADMIN', 'ITP_MANAGER', 'ITP_SUPERVISOR', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION', 'DEPOT_MANAGER'];
 
 // Helper to map DB row to FlightJob
 function mapDbRowToJob(row: any) {
@@ -226,32 +227,32 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /flight-jobs/:id - Delete single flight job
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+// DELETE /flight-jobs/:id - Delete single flight job (Managers/Admin only)
+router.delete('/:id', requireAuth, requireRole(...JOB_MANAGE_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('flight_jobs').delete().eq('id', id);
     if (error) {
       console.error('[API] DELETE /flight-jobs/:id error:', error);
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to delete flight job' });
     }
     return res.json({ success: true, id });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// DELETE /flight-jobs - Clear all flight jobs
-router.delete('/', requireAuth, async (req: Request, res: Response) => {
+// DELETE /flight-jobs - Clear all flight jobs (Strictly ADMIN / ITP_MANAGER)
+router.delete('/', requireAuth, requireRole('ADMIN', 'ITP_MANAGER'), async (req: Request, res: Response) => {
   try {
     const { error } = await supabase.from('flight_jobs').delete().neq('id', '');
     if (error) {
       console.error('[API] DELETE /flight-jobs error:', error);
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to clear flight jobs' });
     }
     return res.json({ success: true, message: 'All flight jobs cleared' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

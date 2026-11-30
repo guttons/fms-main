@@ -91,6 +91,7 @@ export interface Tank {
   currentLevel: number; // Liters
   safeMinLevel: number;
   lastUpdated: string;
+  status?: 'ACTIVE' | 'STANDBY' | 'RECEIVING' | 'SETTLING' | 'ISOLATED' | 'MAINTENANCE';
 }
 
 export interface FlightJob {
@@ -266,6 +267,11 @@ export interface ShipmentData {
   orderQtyMt: number;
   averageSales: number;
   deadStock: number;
+  fuelType?: FuelType;
+  status?: 'PLANNED' | 'CONFIRMED' | 'IN_TRANSIT' | 'BERTHED' | 'DISCHARGING' | 'SETTLING' | 'COMPLETED' | 'DELAYED' | 'CANCELLED';
+  dischargedLiters?: number;
+  dischargeRateLph?: number;
+  targetTankIds?: string[];
 }
 
 export interface AirlineMaster {

@@ -5,6 +5,7 @@ import { aiAssistantService, AIResponse, ConversationContext } from '../services
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useFinanceData } from '../context/FinanceDataContext';
 import { serverTimeService } from '../services/serverTimeService';
+import { User, UserRole } from '../types';
 
 interface Message {
   id: string;
@@ -19,13 +20,15 @@ interface AIChatModalProps {
   onClose: () => void;
   onNavigate: (view: string) => void;
   initialQuery?: string;
+  user?: User | null;
 }
 
 export const AIChatModal: React.FC<AIChatModalProps> = ({
   isOpen,
   onClose,
   onNavigate,
-  initialQuery = ''
+  initialQuery = '',
+  user
 }) => {
   const { tanks, flightJobs, equipment, staff, alerts } = useOperationalData();
   const financeContext = useFinanceData();
@@ -79,13 +82,18 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
     setIsTyping(true);
 
     try {
+      // Strictly scope sensitive financial & staff PII context by user role
+      const role = user?.role;
+      const canSeeFinance = role && [UserRole.ADMIN, UserRole.FINANCE, UserRole.COMMERCIAL, UserRole.EXECUTIVE, UserRole.FUEL_MANAGEMENT, UserRole.MACL_MANAGEMENT].includes(role);
+      const canSeeStaff = role && role !== UserRole.CUSTOMER;
+
       const { response, updatedConvCtx } = await aiAssistantService.processQuery(query, {
-        tanks,
-        flightJobs,
-        equipment,
-        staff,
-        alerts,
-        financeCustomers: financeContext?.customers
+        tanks: role === UserRole.CUSTOMER ? [] : tanks,
+        flightJobs: role === UserRole.CUSTOMER ? [] : flightJobs,
+        equipment: role === UserRole.CUSTOMER ? [] : equipment,
+        staff: canSeeStaff ? staff : [],
+        alerts: role === UserRole.CUSTOMER ? [] : alerts,
+        financeCustomers: canSeeFinance ? financeContext?.customers : []
       }, convCtx);
 
       setConvCtx(updatedConvCtx);
@@ -117,7 +125,7 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-2xl bg-surface border border-outline rounded-[36px] shadow-premium overflow-hidden flex flex-col h-[650px] max-h-[90vh] relative">
+      <div className="w-full max-w-2xl bg-surface border border-outline rounded-[36px] shadow-premium overflow-hidden flex flex-col h-[650px] max-h-[90dvh] relative">
         
         {/* Header - Adapts dynamically to Light / Dark / Black themes */}
         <div className="p-5 bg-surface-dim border-b border-outline flex items-center justify-between">

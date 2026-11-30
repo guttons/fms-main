@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useFinanceData, FuelRequest } from '../context/FinanceDataContext';
 import { useNotification } from '../context/NotificationContext';
+import { serverTimeService } from '../services/serverTimeService';
+import { UserRole } from '../types';
 import { 
   Coins, UploadCloud, FileText, CheckCircle, Calendar, Plane, 
   DollarSign, AlertCircle, Download, Search, RefreshCw, FileCheck, X, Printer, Eye
@@ -13,15 +15,31 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
   } = useFinanceData();
 
   const { notify } = useNotification();
-  
-  // Resolve this user to a customer account (Emirates c1)
-  const customerId = user.id === 'u10' ? 'c1' : 'c1';
-  const customer = customers.find(c => c.id === customerId)!;
+  const isStaffPreview = user?.role === UserRole.ADMIN || user?.role === UserRole.FINANCE || user?.role === UserRole.COMMERCIAL;
+  const [selectedAdminCustomerId, setSelectedAdminCustomerId] = useState<string>('');
 
-  // Local Form state
+  // Tenant-isolated customer resolution (fixes hardcoded c1 cross-tenant IDOR)
+  const customer = useMemo(() => {
+    if (!customers || customers.length === 0) return null;
+    if (isStaffPreview) {
+      return customers.find(c => c.id === selectedAdminCustomerId) || customers[0];
+    }
+    const userIdLower = String(user?.id || '').toLowerCase();
+    const userNameLower = String(user?.name || '').toLowerCase();
+    const userEmailLower = String(user?.email || '').toLowerCase();
+    return customers.find(c =>
+      c.id.toLowerCase() === userIdLower ||
+      (userEmailLower && (c.accountEmails || []).some(e => e.toLowerCase() === userEmailLower)) ||
+      (userNameLower && (c.name.toLowerCase().includes(userNameLower) || userNameLower.includes(c.name.toLowerCase())))
+    ) || null;
+  }, [customers, user, isStaffPreview, selectedAdminCustomerId]);
+
+  const customerId = customer?.id || '';
+
+  // Local Form state (authoritative server date in Maldives UTC+5)
   const [qty, setQty] = useState('');
   const [aircraftReg, setAircraftReg] = useState('');
-  const [reqDate, setReqDate] = useState(new Date().toISOString().split('T')[0]);
+  const [reqDate, setReqDate] = useState(() => serverTimeService.getServerDate());
 
   const [swiftRef, setSwiftRef] = useState('');
   const [swiftAmount, setSwiftAmount] = useState('');
@@ -33,21 +51,35 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
   // Selected delivery ticket for Tax Invoice modal
   const [selectedTicket, setSelectedTicket] = useState<FuelRequest | null>(null);
 
-  const pricePerLiter = 1.19197; // exact rate from Jet Fuel Finance Sheet screenshot
-  const totalCost = qty ? parseInt(qty) * pricePerLiter : 0;
+  if (!customer) {
+    return (
+      <div className="p-6 lg:p-10 max-w-xl mx-auto mt-10 card-premium text-center space-y-4">
+        <AlertCircle className="w-10 h-10 text-warning mx-auto" />
+        <h2 className="text-lg font-black uppercase text-on-surface">Customer Account Not Linked</h2>
+        <p className="text-xs text-on-surface-dim leading-relaxed">
+          Your login profile is not bound to an active airline billing account. Please contact MACL Aviation Fuel Finance Desk to associate your account.
+        </p>
+      </div>
+    );
+  }
+
+  const parsedQty = Number(qty);
+  const validQty = Number.isFinite(parsedQty) && parsedQty > 0 ? Math.floor(parsedQty) : 0;
+  const pricePerLiter = customer.defaultPricePerLiter || 1.19197;
+  const totalCost = validQty * pricePerLiter;
   const isBlocked = customer.classification === 'ADVANCE' && customer.advanceBalance < totalCost;
-  const shortfall = totalCost - customer.advanceBalance;
+  const shortfall = Math.max(0, totalCost - customer.advanceBalance);
 
   const handleFuelRequest = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!qty || !aircraftReg) {
-      notify('Please specify aircraft registration and fuel volume.', 'warning');
+    if (validQty <= 0 || !aircraftReg.trim()) {
+      notify('Please specify a valid positive fuel volume and aircraft registration.', 'warning');
       return;
     }
-    const result = submitFuelRequest(customerId, parseInt(qty), aircraftReg, {
+    const result = submitFuelRequest(customerId, validQty, aircraftReg.trim().toUpperCase(), {
       categorySector: 'INT',
       operator: customer.name.toUpperCase(),
-      flightNumber: 'EK' + Math.floor(100 + Math.random() * 900),
+      flightNumber: (customer.associatedAirlines?.[0] || 'FLT') + Math.floor(100 + Math.random() * 900),
       aircraftType: 'B777-300'
     });
     if (result.success) {
@@ -61,15 +93,16 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
 
   const handleSwiftUpload = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!swiftRef || !swiftAmount) {
-      notify('Please enter SWIFT reference and payment amount.', 'warning');
+    const numericSwiftAmount = parseFloat(swiftAmount);
+    if (!swiftRef.trim() || !Number.isFinite(numericSwiftAmount) || numericSwiftAmount <= 0) {
+      notify('Please enter a valid SWIFT reference and positive payment amount.', 'warning');
       return;
     }
     setIsSwiftUploading(true);
     setTimeout(() => {
-      uploadSwiftCopy(customerId, swiftRef, parseFloat(swiftAmount));
+      uploadSwiftCopy(customerId, swiftRef.trim(), numericSwiftAmount);
       setIsSwiftUploading(false);
-      notify(`SWIFT Copy ${swiftRef} uploaded successfully. Pending Billing Team review.`, 'success');
+      notify(`SWIFT Copy ${swiftRef.trim()} uploaded successfully. Pending Billing Team review.`, 'success');
       setSwiftRef('');
       setSwiftAmount('');
     }, 1200);
@@ -471,7 +504,8 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
               </div>
 
               {/* Invoice Lines Table */}
-              <table className="w-full text-left text-xs border-collapse">
+              <div className="table-responsive-container">
+              <table className="w-full min-w-[520px] text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b-2 border-outline text-[9px] font-black uppercase tracking-wider text-on-surface-dim print:border-slate-300 print:text-slate-400 print-force-border-slate-300 print-force-text-slate-400">
                     <th className="pb-3">Reference / Product Description</th>
@@ -492,6 +526,7 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
                   </tr>
                 </tbody>
               </table>
+              </div>
 
               {/* Total calculations */}
               <div className="flex justify-end pt-4 border-t border-outline print:border-slate-200 print-force-border-slate-200">
@@ -510,7 +545,8 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
               {/* Supporting delivery logs matching screenshot */}
               <div className="pt-6 border-t border-outline print:border-slate-100 print-force-border-slate-100">
                 <h4 className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-3 print:text-slate-400 print-force-text-slate-400">Supporting Uplift Logs</h4>
-                <table className="w-full text-left text-[10px] text-on-surface-dim border-collapse print:text-slate-500 print-force-text-slate-500">
+                <div className="table-responsive-container">
+                <table className="w-full min-w-[640px] text-left text-[10px] text-on-surface-dim border-collapse print:text-slate-500 print-force-text-slate-500">
                   <thead>
                     <tr className="border-b border-outline text-[8px] font-black uppercase tracking-wider text-on-surface-dim print:border-slate-200 print:text-slate-400 print-force-border-slate-200 print-force-text-slate-400">
                       <th className="pb-2">Delivery Ticket</th>
@@ -536,6 +572,7 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
                     </tr>
                   </tbody>
                 </table>
+                </div>
               </div>
 
             </div>

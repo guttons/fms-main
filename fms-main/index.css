@@ -1003,18 +1003,37 @@ input[type="checkbox"] {
 
 /* ─── Tablet & Mobile Usability Overhaul ─── */
 @media (max-width: 1024px) {
-  /* Prevent iOS automatic zoom on form input focus while preserving layout */
-  input[type="text"],
-  input[type="number"],
-  input[type="email"],
-  input[type="password"],
-  input[type="search"],
-  input[type="tel"],
-  input[type="date"],
-  input[type="time"],
-  select,
-  textarea {
-    font-size: 16px !important;
+  /* Prevent iOS Safari zoom on standard inputs WITHOUT crushing large hero apron inputs or compact table inputs */
+  :where(
+    input[type="text"],
+    input[type="number"],
+    input[type="email"],
+    input[type="password"],
+    input[type="search"],
+    input[type="tel"],
+    input[type="date"],
+    input[type="time"],
+    select,
+    textarea
+  ):not(.input-hero):not(.input-compact) {
+    font-size: 16px;
+  }
+}
+
+/* On touch-only devices, ensure hover-only action buttons (edit pencils, acknowledge ticks) remain visible & tappable */
+@media (hover: none), (pointer: coarse) {
+  .touch-visible {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
+
+/* Hide floating bottom nav across mobile & tablet (<1024px) when a fullscreen modal is open */
+@media (max-width: 1023px) {
+  body.modal-open .fms-bottom-nav {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translateY(120px) !important;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
 
@@ -73,16 +73,16 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /shift-briefing
-router.delete('/', requireAuth, async (_req: Request, res: Response) => {
+// DELETE /shift-briefing (Strictly ADMIN only)
+router.delete('/', requireAuth, requireRole('ADMIN'), async (_req: Request, res: Response) => {
   try {
     const { error } = await supabase.from('shift_briefing_info').delete().neq('id', '');
     if (error) {
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to clear shift briefing info' });
     }
     return res.json({ success: true, message: 'All shift briefing info cleared' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

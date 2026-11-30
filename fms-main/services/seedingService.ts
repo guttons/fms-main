@@ -1,6 +1,7 @@
 import { supabase } from '../supabase';
 import { MOCK_USERS, TANKS, EQUIPMENT } from '../constants';
 import { supabaseService } from './supabaseService';
+import { serverTimeService } from './serverTimeService';
 
 export const seedingService = {
   /**
@@ -54,7 +55,7 @@ export const seedingService = {
         capacity: tank.capacity,
         current_level: tank.currentLevel,
         safe_min_level: tank.safeMinLevel,
-        last_updated: tank.lastUpdated || new Date().toISOString()
+        last_updated: tank.lastUpdated || serverTimeService.getServerIso()
       }));
       const { error: tanksError } = await supabase.from('tanks').upsert(tanksData);
       if (tanksError) throw tanksError;
@@ -69,7 +70,7 @@ export const seedingService = {
         status: eq.status,
         current_volume: eq.currentVolume,
         max_capacity: eq.maxCapacity,
-        last_updated: eq.lastUpdated || new Date().toISOString()
+        last_updated: eq.lastUpdated || serverTimeService.getServerIso()
       }));
       const { error: eqError } = await supabase.from('equipment').upsert(eqData);
       if (eqError) throw eqError;

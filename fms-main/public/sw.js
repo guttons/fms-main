@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v8';
+const CACHE_NAME = 'fms-v10';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -44,9 +44,8 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// ─── Push Event Listener (Web Push for Android & iOS 16.4+) ─────────────────
+// ─── Push Event Listener (Web Push for Android, Desktop & iOS 16.4+ PWA) ─────
 self.addEventListener('push', (event) => {
-  console.log('[SW] Push notification received:', event);
   let payload = {};
   if (event.data) {
     try {
@@ -56,35 +55,65 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = payload.title || 'FMS Alert';
-  const alertType = payload.alertType || payload.data?.alertType;
+  const title = payload.title || 'MACL FMS Alert';
+  const alertType = payload.alertType || payload.data?.alertType || 'GENERAL';
+  const severity = payload.severity || payload.data?.severity || 'medium';
+  const requiresFullscreen = Boolean(
+    payload.requiresFullscreen ||
+    payload.data?.requiresFullscreen ||
+    severity === 'critical' ||
+    ['REQUEST_FUELING', 'NO_FUEL', 'ALERT_CANCELLED', 'CREW_ASSIGNED', 'CREW_UNASSIGNED', 'ETA_5MIN', 'ETA_15MIN', 'LANDED'].includes(alertType)
+  );
+  const targetView = payload.targetView || payload.data?.targetView || 'dashboard';
+  const alertId = payload.alertId || payload.data?.alertId || undefined;
+  const flightNumber = payload.flightNumber || payload.data?.flightNumber || undefined;
+  const vehicleId = payload.vehicleId || payload.data?.vehicleId || undefined;
+
+  // Build safe same-origin deep-link URL fallback if none provided
+  let deepLinkUrl = payload.url || payload.data?.url || '/';
+  if (!deepLinkUrl || deepLinkUrl === '/') {
+    const qs = new URLSearchParams();
+    qs.set('view', targetView);
+    if (alertId) qs.set('alertId', String(alertId));
+    if (requiresFullscreen) qs.set('fullscreen', '1');
+    if (flightNumber) qs.set('flight', String(flightNumber));
+    if (vehicleId) qs.set('vehicle', String(vehicleId));
+    if (alertType) qs.set('alertType', String(alertType));
+    deepLinkUrl = `/?${qs.toString()}`;
+  }
 
   // Custom vibration patterns based on urgency
-  let vibrationPattern = [300, 150, 300, 150, 400];
-  if (alertType === 'NO_FUEL' || alertType === 'ETA_5MIN' || payload.urgency === 'high') {
-    vibrationPattern = [500, 100, 500, 100, 500, 100, 500];
+  let vibrationPattern = [250, 120, 250];
+  if (requiresFullscreen || alertType === 'NO_FUEL' || alertType === 'ETA_5MIN' || payload.urgency === 'high' || severity === 'critical') {
+    vibrationPattern = [500, 120, 500, 120, 500, 120, 500];
   } else if (alertType === 'LANDED') {
     vibrationPattern = [200, 100, 300];
   }
 
   const notificationOptions = {
-    body: payload.body || 'New operational flight update',
-    icon: '/icon-dark.svg',
-    badge: '/icon-dark.svg',
-    tag: payload.tag || `fms-alert-${alertType || 'general'}-${payload.flightNumber || Date.now()}`,
+    body: payload.body || 'New operational update — tap to open',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: payload.tag || `fms-alert-${alertId || `${alertType}-${flightNumber || Date.now()}`}`,
     renotify: true,
-    requireInteraction: true,
+    requireInteraction: requiresFullscreen || payload.urgency === 'high' || severity === 'critical',
     vibrate: vibrationPattern,
+    timestamp: Date.now(),
     data: {
-      url: payload.url || '/',
-      alertType: alertType,
-      flightNumber: payload.flightNumber,
-      metadata: payload.metadata || {}
+      url: deepLinkUrl,
+      alertId,
+      alertType,
+      severity,
+      targetView,
+      requiresFullscreen,
+      flightNumber,
+      vehicleId,
+      metadata: payload.metadata || {},
     },
     actions: [
-      { action: 'open', title: 'Open Alert' },
-      { action: 'dismiss', title: 'Dismiss' }
-    ]
+      { action: 'open', title: requiresFullscreen ? 'Open Full Alert' : 'Open Module' },
+      { action: 'dismiss', title: 'Dismiss' },
+    ],
   };
 
   event.waitUntil(
@@ -92,7 +121,7 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// ─── Notification Click Handler ─────────────────────────────────────────────
+// ─── Notification Click Handler (Deep-Link & Full-Screen Handoff) ────────────
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -100,22 +129,39 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  const targetUrl = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  const notifData = event.notification.data || {};
+
+  // Strictly enforce same-origin target URL on notification click (closes open redirect via push payload)
+  let targetUrl = self.location.origin + '/';
+  try {
+    const parsed = new URL(notifData.url || '/', self.location.origin);
+    if (parsed.origin === self.location.origin) {
+      targetUrl = parsed.href;
+    }
+  } catch (_) {}
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      // If a window is already open, focus it
-      for (const client of windowClients) {
-        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          // Send message to open alert in current window
-          client.postMessage({
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {
+      // Prefer focusing an existing visible or backgrounded PWA window and sending deep-link intent
+      const sameOriginClients = windowClients.filter((c) => c.url && c.url.startsWith(self.location.origin));
+      const preferredClient = sameOriginClients.find((c) => c.focused) || sameOriginClients[0];
+
+      if (preferredClient && 'focus' in preferredClient) {
+        try {
+          preferredClient.postMessage({
             type: 'NOTIFICATION_CLICKED',
-            data: event.notification.data
+            data: {
+              ...notifData,
+              url: targetUrl.replace(self.location.origin, ''),
+            },
           });
-          return client.focus();
+          return await preferredClient.focus();
+        } catch (_) {
+          // Fall through to openWindow if focus fails
         }
       }
-      // Otherwise open a new window
+
+      // App was completely closed — open the PWA directly to the deep-link URL
       if (self.clients.openWindow) {
         return self.clients.openWindow(targetUrl);
       }
@@ -150,8 +196,15 @@ self.addEventListener('fetch', (e) => {
   // Bypass Planespotters & Aviation APIs — always go to network
   if (url.hostname.includes('planespotters.net') || url.hostname.includes('airport-data.com')) return;
 
-  // Bypass BigQuery API — always go to network
-  if (url.pathname.includes('/operations-log') || url.pathname.includes('/external-flights') || url.hostname.includes('run.app')) return;
+  // Bypass BigQuery API, Server Time, and dynamic API routes — always go to network
+  if (
+    url.pathname.includes('/operations-log') ||
+    url.pathname.includes('/external-flights') ||
+    url.pathname.includes('/server-time') ||
+    url.pathname.includes('/analytics/') ||
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('run.app')
+  ) return;
 
   // Bypass Flights API — always go to network
   if (url.hostname.includes('fis.com.mv')) return;

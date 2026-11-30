@@ -2,18 +2,38 @@
  * MACL Fuel Management System - Authoritative Server Time Service
  * 
  * Provides centralized, tamper-resistant time synchronization across all operational
- * modules (IntoPlane fueling logs, alert dispatches, shift briefing, delay records).
+ * modules (IntoPlane fueling logs, alert dispatches, shift briefing, delay records,
+ * forecasting, finance invoices, and audit trails).
  * 
- * Uses Network Time Protocol (NTP) round-trip time (RTT) compensation and
- * high-resolution monotonic clock (`performance.now()`) to prevent local client clock
- * manipulation, time zone shifts, or device clock skew from corrupting audit records.
+ * Uses Network Time Protocol (NTP) round-trip time (RTT) compensation, passive drift
+ * alignment from API `X-Server-Time-Ms` response headers, and high-resolution monotonic
+ * clock (`performance.now()`) to prevent local client clock manipulation, timezone
+ * shifts, or device clock skew from corrupting operational records.
  */
 
 import { supabase } from '../supabase';
 
-const API_BASE_URL = import.meta.env.VITE_BIGQUERY_API_URL || 'http://localhost:8080';
+const DEFAULT_PROD_API_URL = 'https://fms-bigquery-api-808402455416.us-central1.run.app';
 const SYNC_INTERVAL_MS = 5 * 60 * 1000; // Resync every 5 minutes
+const FETCH_TIMEOUT_MS = 5000;
 const MALDIVES_OFFSET_MS = 5 * 3600 * 1000; // Indian/Maldives is permanently UTC+5 (no DST)
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_UPPER = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function resolveServerTimeApiBase(): string {
+  const envUrl = import.meta.env.VITE_BIGQUERY_API_URL;
+  const isLocalhost = typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (isLocalhost && envUrl && envUrl.includes('localhost')) {
+    return envUrl.replace(/\/$/, '');
+  }
+  if (envUrl && !envUrl.includes('localhost')) {
+    return envUrl.replace(/\/$/, '');
+  }
+  return DEFAULT_PROD_API_URL;
+}
 
 export interface MaldivesTimeParts {
   year: number;
@@ -22,6 +42,17 @@ export interface MaldivesTimeParts {
   hour: number;  // 0-23
   minute: number;// 0-59
   second: number;// 0-59
+  dayOfWeek: number; // 0 (Sun) - 6 (Sat)
+}
+
+export type ServerTimeSource = 'api' | 'header' | 'rpc' | 'http-date' | 'cached' | 'unsynced';
+
+export interface ServerTimeSyncStatus {
+  synchronized: boolean;
+  offsetMs: number;
+  lastSyncedAtMs: number;
+  rttMs: number;
+  source: ServerTimeSource;
 }
 
 class ServerTimeService {
@@ -29,9 +60,12 @@ class ServerTimeService {
   private monotonicBaseClientMs: number = 0;
   private wallBaseClientMs: number = 0;
   private monotonicBaseServerMs: number = 0;
+  private lastSyncedAtMs: number = 0;
+  private lastRttMs: number = 0;
+  private syncSource: ServerTimeSource = 'unsynced';
   private isInitialized: boolean = false;
   private isSyncing: boolean = false;
-  private syncTimer: any = null;
+  private syncTimer: ReturnType<typeof setInterval> | null = null;
   private listeners: Set<(date: Date) => void> = new Set();
 
   constructor() {
@@ -39,7 +73,11 @@ class ServerTimeService {
     try {
       const savedOffset = localStorage.getItem('fms_server_time_offset_ms');
       if (savedOffset !== null) {
-        this.serverOffsetMs = parseInt(savedOffset, 10) || 0;
+        const parsed = parseInt(savedOffset, 10);
+        if (Number.isFinite(parsed)) {
+          this.serverOffsetMs = parsed;
+          this.syncSource = 'cached';
+        }
       }
     } catch {
       this.serverOffsetMs = 0;
@@ -59,7 +97,7 @@ class ServerTimeService {
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
         console.log('[ServerTime] Network reconnected; resynchronizing clock...');
-        this.syncTime();
+        void this.syncTime();
       });
     }
 
@@ -67,7 +105,7 @@ class ServerTimeService {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          this.syncTime();
+          void this.syncTime();
         }
       });
     }
@@ -76,16 +114,60 @@ class ServerTimeService {
     if (this.syncTimer) clearInterval(this.syncTimer);
     this.syncTimer = setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        this.syncTime();
+        void this.syncTime();
       }
     }, SYNC_INTERVAL_MS);
   }
 
   /**
-   * Performs high-precision clock synchronization with the server.
+   * Passive drift synchronization from API `X-Server-Time-Ms` response headers.
+   * Keeps the clock aligned during normal API traffic with zero extra network calls.
+   */
+  public syncFromResponseHeader(serverEpochMs: number, estimatedRttMs = 0): void {
+    if (!Number.isFinite(serverEpochMs) || serverEpochMs < 1_600_000_000_000) return;
+
+    const clientNow = Date.now();
+    const monotonicNow = typeof performance !== 'undefined' ? performance.now() : 0;
+    const adjustedServer = serverEpochMs + Math.floor(Math.max(0, Math.min(estimatedRttMs, 4000)) / 2);
+    const newOffset = adjustedServer - clientNow;
+
+    // Update immediately if unsynced or if drift exceeds 1.5 seconds
+    const isInitial = this.monotonicBaseServerMs === 0;
+    const drift = Math.abs(newOffset - this.serverOffsetMs);
+    if (isInitial || drift > 1500) {
+      this.serverOffsetMs = newOffset;
+      this.monotonicBaseClientMs = monotonicNow;
+      this.wallBaseClientMs = clientNow;
+      this.monotonicBaseServerMs = adjustedServer;
+      this.lastSyncedAtMs = adjustedServer;
+      if (estimatedRttMs > 0) this.lastRttMs = estimatedRttMs;
+      if (this.syncSource === 'unsynced' || this.syncSource === 'cached') {
+        this.syncSource = 'header';
+      }
+      try {
+        localStorage.setItem('fms_server_time_offset_ms', this.serverOffsetMs.toString());
+      } catch {}
+      this.notifyListeners();
+    } else {
+      this.lastSyncedAtMs = adjustedServer;
+    }
+  }
+
+  /**
+   * Performs high-precision clock synchronization with the main server.
    */
   public async syncWithServer(): Promise<boolean> {
     return this.syncTime();
+  }
+
+  private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public async syncTime(): Promise<boolean> {
@@ -96,32 +178,48 @@ class ServerTimeService {
 
     try {
       let serverEpoch: number | null = null;
+      let resolvedSource: ServerTimeSource = this.syncSource;
 
-      // 1. Primary: Query Express Cloud Run API /server-time
-      try {
-        const response = await fetch(`${API_BASE_URL}/server-time`, {
-          method: 'GET',
-          cache: 'no-store',
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          if (typeof data.epochMs === 'number') {
-            serverEpoch = data.epochMs;
-          } else if (data.serverTime) {
-            serverEpoch = new Date(data.serverTime).getTime();
-          }
-        }
-      } catch (err) {
-        // Fall through to secondary fallback
+      // 1. Primary: Query Express Cloud Run / Main Server API `/server-time`
+      const primaryBase = resolveServerTimeApiBase();
+      const candidates = [`${primaryBase}/server-time`];
+      if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        candidates.push('/api/bq/server-time');
       }
 
-      // 2. Secondary Fallback: Supabase RPC get_server_time (only if the function exists)
+      for (const endpoint of candidates) {
+        if (serverEpoch) break;
+        try {
+          const response = await this.fetchWithTimeout(endpoint, {
+            method: 'GET',
+            cache: 'no-store',
+          });
+          if (response.ok) {
+            const headerTime = Number(response.headers.get('X-Server-Time-Ms'));
+            const data = await response.json().catch(() => null);
+            if (data && typeof data.epochMs === 'number') {
+              serverEpoch = data.epochMs;
+              resolvedSource = 'api';
+            } else if (data && data.serverTime) {
+              serverEpoch = new Date(data.serverTime).getTime();
+              resolvedSource = 'api';
+            } else if (Number.isFinite(headerTime) && headerTime > 1_600_000_000_000) {
+              serverEpoch = headerTime;
+              resolvedSource = 'header';
+            }
+          }
+        } catch {
+          // Try next endpoint / fallback
+        }
+      }
+
+      // 2. Secondary Fallback: Supabase RPC `get_server_time`
       if (!serverEpoch) {
         try {
           const { data, error } = await supabase.rpc('get_server_time');
           if (!error && data && data.epochMs) {
             serverEpoch = Number(data.epochMs);
+            resolvedSource = 'rpc';
           }
         } catch {
           // Fall through to HTTP Date header fallback
@@ -135,7 +233,7 @@ class ServerTimeService {
           const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://pzyrstehoesmhwkhtoxd.supabase.co';
           if (anonKey && supabaseUrl) {
             const headStart = Date.now();
-            const res = await fetch(`${supabaseUrl}/rest/v1/equipment?select=id&limit=1`, {
+            const res = await this.fetchWithTimeout(`${supabaseUrl}/rest/v1/equipment?select=id&limit=1`, {
               method: 'HEAD',
               cache: 'no-store',
               headers: {
@@ -145,8 +243,8 @@ class ServerTimeService {
             });
             const serverDateHeader = res.headers.get('date');
             if (serverDateHeader) {
-              // Compensate for 1-second HTTP Date header quantization by adding 500ms midpoint
               serverEpoch = new Date(serverDateHeader).getTime() + 500 + Math.floor((Date.now() - headStart) / 2);
+              resolvedSource = 'http-date';
             }
           }
         } catch {}
@@ -154,8 +252,8 @@ class ServerTimeService {
 
       if (serverEpoch && !isNaN(serverEpoch)) {
         const clientEnd = Date.now();
-        const monotonicEnd = performance.now();
-        const rtt = clientEnd - clientStart; // Round trip time in ms
+        const monotonicEnd = typeof performance !== 'undefined' ? performance.now() : 0;
+        const rtt = Math.max(0, clientEnd - clientStart);
 
         // NTP formula: Server time estimated at clientEnd is serverEpoch + RTT / 2
         const estimatedServerNow = serverEpoch + Math.floor(rtt / 2);
@@ -163,14 +261,17 @@ class ServerTimeService {
         this.monotonicBaseClientMs = monotonicEnd;
         this.wallBaseClientMs = clientEnd;
         this.monotonicBaseServerMs = estimatedServerNow;
+        this.lastSyncedAtMs = estimatedServerNow;
+        this.lastRttMs = rtt;
+        this.syncSource = resolvedSource;
 
         try {
           localStorage.setItem('fms_server_time_offset_ms', this.serverOffsetMs.toString());
         } catch {}
 
         console.log(
-          `[ServerTime] Clock synchronized. RTT: ${rtt}ms, Server Offset: ${this.serverOffsetMs}ms, ` +
-          `Server Time: ${new Date(estimatedServerNow).toISOString()} (MVT Date: ${this.getServerDate()})`
+          `[ServerTime] Synchronized (${resolvedSource}). RTT: ${rtt}ms, Offset: ${this.serverOffsetMs}ms, ` +
+          `Server UTC: ${new Date(estimatedServerNow).toISOString()} (MVT Date: ${this.getServerDate()})`
         );
 
         this.notifyListeners();
@@ -194,7 +295,7 @@ class ServerTimeService {
    * while detecting mobile/tablet sleep drift where performance.now() pauses.
    */
   public getServerEpochMs(): number {
-    if (this.monotonicBaseClientMs > 0 && this.monotonicBaseServerMs > 0) {
+    if (this.monotonicBaseClientMs > 0 && this.monotonicBaseServerMs > 0 && typeof performance !== 'undefined') {
       const monotonicElapsed = performance.now() - this.monotonicBaseClientMs;
       const wallElapsed = Date.now() - this.wallBaseClientMs;
       // If tablet slept and performance.now() paused relative to wall clock (>5s divergence),
@@ -226,7 +327,6 @@ class ServerTimeService {
 
   /**
    * Returns authoritative server date string (YYYY-MM-DD) in Maldives Standard Time (UTC+5).
-   * Fixes the 00:00-04:59 MVT midnight bug where UTC .toISOString() returned yesterday's date.
    */
   public getServerDate(timeZone: string = 'Indian/Maldives'): string {
     if (timeZone === 'Indian/Maldives') {
@@ -268,7 +368,74 @@ class ServerTimeService {
       hour: mvt.getUTCHours(),
       minute: mvt.getUTCMinutes(),
       second: mvt.getUTCSeconds(),
+      dayOfWeek: mvt.getUTCDay(),
     };
+  }
+
+  private resolveEpoch(input?: string | number | Date): number | null {
+    if (input === undefined || input === null) return this.getServerEpochMs();
+    if (typeof input === 'number') return Number.isFinite(input) ? input : null;
+    if (input instanceof Date) return isNaN(input.getTime()) ? null : input.getTime();
+    const parsed = new Date(input);
+    return isNaN(parsed.getTime()) ? null : parsed.getTime();
+  }
+
+  /**
+   * Formats any timestamp (or current server time) to YYYY-MM-DD in Maldives Standard Time (UTC+5).
+   */
+  public formatMaldivesDate(input?: string | number | Date): string {
+    const epoch = this.resolveEpoch(input);
+    if (epoch === null) return '';
+    const p = this.getMaldivesParts(epoch);
+    return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  }
+
+  /**
+   * Formats any timestamp (or current server time) to HH:mm or HH:mm:ss in Maldives Standard Time (UTC+5).
+   */
+  public formatMaldivesTime(input?: string | number | Date, includeSeconds: boolean = false): string {
+    if (typeof input === 'string') {
+      const trimmed = input.trim();
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+        const parts = trimmed.split(':');
+        const hh = parts[0].padStart(2, '0');
+        const mm = parts[1].padStart(2, '0');
+        return includeSeconds ? `${hh}:${mm}:${(parts[2] || '00').padStart(2, '0')}` : `${hh}:${mm}`;
+      }
+    }
+    const epoch = this.resolveEpoch(input);
+    if (epoch === null) return '';
+    const p = this.getMaldivesParts(epoch);
+    const base = `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`;
+    return includeSeconds ? `${base}:${String(p.second).padStart(2, '0')}` : base;
+  }
+
+  /**
+   * Formats any timestamp (or current server time) to "DD-MMM-YYYY • HH:mm" in Maldives Standard Time (UTC+5).
+   */
+  public formatMaldivesDateTime(input?: string | number | Date): string {
+    const epoch = this.resolveEpoch(input);
+    if (epoch === null) return typeof input === 'string' ? input : '';
+    const p = this.getMaldivesParts(epoch);
+    const day = String(p.day).padStart(2, '0');
+    const mon = MONTHS_UPPER[p.month - 1];
+    const hh = String(p.hour).padStart(2, '0');
+    const mm = String(p.minute).padStart(2, '0');
+    return `${day}-${mon}-${p.year} • ${hh}:${mm}`;
+  }
+
+  /**
+   * Formats server date as human-readable "Thu, 29 Nov 2026" in Maldives Standard Time (UTC+5).
+   */
+  public formatDisplayDate(input?: string | number | Date, includeWeekday: boolean = true): string {
+    const epoch = this.resolveEpoch(input);
+    if (epoch === null) return '';
+    const p = this.getMaldivesParts(epoch);
+    const day = String(p.day).padStart(2, '0');
+    const mon = MONTHS_SHORT[p.month - 1];
+    return includeWeekday
+      ? `${WEEKDAYS_SHORT[p.dayOfWeek]}, ${day} ${mon} ${p.year}`
+      : `${day} ${mon} ${p.year}`;
   }
 
   /**
@@ -319,6 +486,19 @@ class ServerTimeService {
    */
   public getOffsetMs(): number {
     return this.serverOffsetMs;
+  }
+
+  /**
+   * Returns full server clock synchronization telemetry.
+   */
+  public getSyncStatus(): ServerTimeSyncStatus {
+    return {
+      synchronized: this.monotonicBaseServerMs > 0,
+      offsetMs: this.serverOffsetMs,
+      lastSyncedAtMs: this.lastSyncedAtMs,
+      rttMs: this.lastRttMs,
+      source: this.syncSource,
+    };
   }
 
   /**

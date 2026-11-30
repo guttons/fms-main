@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const MASTER_ADMIN_ROLES = ['ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'];
 
 // ── Airlines ─────────────────────────────────────────────────────────────────
 router.get('/airlines', requireAuth, async (req: Request, res: Response) => {
@@ -82,7 +83,7 @@ router.patch('/airlines/:id', requireAuth, async (req: Request, res: Response) =
   }
 });
 
-router.delete('/airlines/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/airlines/:id', requireAuth, requireRole(...MASTER_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('airlines').delete().eq('id', id);
@@ -159,7 +160,7 @@ router.patch('/flights/:id', requireAuth, async (req: Request, res: Response) =>
   }
 });
 
-router.delete('/flights/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/flights/:id', requireAuth, requireRole(...MASTER_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('flight_master').delete().eq('id', id);
@@ -236,7 +237,7 @@ router.patch('/aircraft/:id', requireAuth, async (req: Request, res: Response) =
   }
 });
 
-router.delete('/aircraft/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/aircraft/:id', requireAuth, requireRole(...MASTER_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('aircraft_master').delete().eq('id', id);
@@ -305,8 +306,8 @@ router.get('/hierarchy', requireAuth, async (_req: Request, res: Response) => {
   }
 });
 
-// ── Bulk Seed Master DB ──────────────────────────────────────────────────────
-router.post('/seed', requireAuth, async (req: Request, res: Response) => {
+// ── Bulk Seed Master DB (ADMIN only) ─────────────────────────────────────────
+router.post('/seed', requireAuth, requireRole('ADMIN'), async (req: Request, res: Response) => {
   try {
     const { airlines = [], flights = [], aircraft = [] } = req.body;
 

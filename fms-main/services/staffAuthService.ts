@@ -1,6 +1,7 @@
 import { supabase } from '../supabase';
 import { serverTimeService } from './serverTimeService';
-import { apiFetch, setStaffAuthToken } from './apiClient';
+import { apiFetch, getApiBaseUrl, setStaffAuthToken } from './apiClient';
+import { StaffMember } from '../types';
 
 interface StaffAuthRecord {
   staff_id: string;
@@ -14,20 +15,22 @@ interface StaffAuthRecord {
 
 const PBKDF2_ITERATIONS = 100000;
 const PBKDF2_PREFIX = `pbkdf2_${PBKDF2_ITERATIONS}$`;
+export const MIN_PASSWORD_LENGTH = 8;
 
 class StaffAuthService {
-  /**
-   * Generates a secure random salt (hex string)
-   */
   private generateSalt(): string {
     const array = new Uint8Array(16);
     crypto.getRandomValues(array);
     return Array.from(array, byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  /**
-   * Legacy single-pass SHA-256 hash (retained strictly for transparent migration of existing accounts)
-   */
+  private generateRandomTempPassword(length = 12): string {
+    const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => charset[b % charset.length]).join('');
+  }
+
   private async legacyHashPassword(password: string, salt: string): Promise<string> {
     const enc = new TextEncoder();
     const data = enc.encode(`${salt}:${password}`);
@@ -36,9 +39,6 @@ class StaffAuthService {
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  /**
-   * Hashes a password string with a salt using Web Crypto PBKDF2-SHA256 (100,000 iterations)
-   */
   private async hashPassword(password: string, salt: string): Promise<string> {
     const enc = new TextEncoder();
     const keyMaterial = await crypto.subtle.importKey(
@@ -64,6 +64,70 @@ class StaffAuthService {
   }
 
   /**
+   * Authoritative server-side login (identifier + password).
+   * Verifies credentials on the Cloud Run backend so password hashes/salts never leave the server
+   * and returns a signed Staff JWT containing the DB-authoritative role.
+   */
+  async loginWithIdentifier(identifier: string, password: string): Promise<{
+    success: boolean;
+    error?: string;
+    reason?: 'not_found' | 'inactive' | 'invalid_credentials';
+    needsPasswordSetup?: boolean;
+    mustChange?: boolean;
+    isLocked?: boolean;
+    lockedUntil?: Date;
+    token?: string;
+    staff?: StaffMember;
+  }> {
+    try {
+      const url = `${getApiBaseUrl()}/auth/verify-password`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: identifier.trim(), password }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      const data = await res.json().catch(() => ({}));
+
+      if (data?.needsPasswordSetup && data?.staff) {
+        return {
+          success: false,
+          needsPasswordSetup: true,
+          staff: data.staff,
+          error: data.error,
+        };
+      }
+
+      if (res.ok && data?.success) {
+        if (data.token) {
+          setStaffAuthToken(data.token);
+        }
+        return {
+          success: true,
+          mustChange: !!data.mustChange,
+          token: data.token,
+          staff: data.staff,
+        };
+      }
+
+      return {
+        success: false,
+        error: data?.error || 'Invalid credentials.',
+        reason: data?.reason || (res.status === 403 ? 'inactive' : 'invalid_credentials'),
+        isLocked: !!data?.isLocked || res.status === 423,
+        lockedUntil: data?.lockedUntil ? new Date(data.lockedUntil) : undefined,
+      };
+    } catch (networkErr) {
+      // Backend unreachable (e.g. offline/local dev without API) — signal caller to use Supabase fallback if permitted
+      return { success: false, error: '__API_UNREACHABLE__' };
+    }
+  }
+
+  /**
    * Checks if an individual staff member already has a password set
    */
   async hasPassword(staffId: string): Promise<boolean> {
@@ -75,24 +139,19 @@ class StaffAuthService {
         .maybeSingle();
 
       if (!error && data) return true;
-
-      // Fallback check in local storage if offline
-      const local = localStorage.getItem(`fms_staff_pwd_${staffId}`);
-      if (local) return true;
-
       return false;
     } catch (err) {
-      console.warn('[StaffAuthService] hasPassword check fallback:', err);
-      return !!localStorage.getItem(`fms_staff_pwd_${staffId}`);
+      console.warn('[StaffAuthService] hasPassword check failed:', err);
+      return false;
     }
   }
 
   /**
-   * Verifies the staff password using authoritative server time and PBKDF2
+   * Verifies the staff password — prefers authoritative backend API, falls back to Supabase only when backend is offline.
    */
-  async verifyPassword(staffId: string, plainText: string): Promise<{ 
-    success: boolean; 
-    error?: string; 
+  async verifyPassword(staffId: string, plainText: string): Promise<{
+    success: boolean;
+    error?: string;
     mustChange?: boolean;
     isLocked?: boolean;
     lockedUntil?: Date;
@@ -102,50 +161,47 @@ class StaffAuthService {
       return { success: false, error: 'Password is required' };
     }
 
-    try {
-      let record: StaffAuthRecord | null = null;
+    // 1. Primary: Authoritative server-side verification
+    const serverAttempt = await this.loginWithIdentifier(staffId, plainText);
+    if (serverAttempt.error !== '__API_UNREACHABLE__') {
+      return {
+        success: serverAttempt.success,
+        error: serverAttempt.error,
+        mustChange: serverAttempt.mustChange,
+        isLocked: serverAttempt.isLocked,
+        lockedUntil: serverAttempt.lockedUntil,
+        token: serverAttempt.token,
+      };
+    }
 
-      // 1. Try Supabase
+    // 2. Fallback: Direct Supabase verification only if Cloud Run backend is unreachable (never localStorage hash cache)
+    try {
       const { data, error } = await supabase
         .from('staff_passwords')
         .select('*')
         .eq('staff_id', staffId)
         .maybeSingle();
 
-      if (!error && data) {
-        record = data as StaffAuthRecord;
-        // Remove any legacy plaintext hash cache from localStorage when online
-        try {
-          localStorage.removeItem(`fms_staff_pwd_${staffId}`);
-        } catch (_) {}
-      } else {
-        // Check local storage fallback only when Supabase table is unreachable
-        const local = localStorage.getItem(`fms_staff_pwd_${staffId}`);
-        if (local) {
-          try {
-            record = JSON.parse(local);
-          } catch (_) {}
-        }
+      if (error || !data) {
+        return { success: false, error: 'Authentication service is temporarily unreachable. Please verify network connection.' };
       }
 
-      if (!record) {
-        return { success: false, error: 'No password set for this staff member' };
-      }
+      const record = data as StaffAuthRecord;
+      // Purge any legacy client-cached password hash
+      try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
 
       const serverNow = serverTimeService.getServerTime();
       const serverEpochMs = serverTimeService.getServerEpochMs();
 
-      // 2. Check if account is locked against authoritative server time
       if (record.locked_until && new Date(record.locked_until) > serverNow) {
-        return { 
-          success: false, 
-          error: `Account is temporarily locked until ${new Date(record.locked_until).toLocaleTimeString()}`,
+        return {
+          success: false,
+          error: `Account is temporarily locked until ${serverTimeService.formatMaldivesTime(record.locked_until)} MVT`,
           isLocked: true,
           lockedUntil: new Date(record.locked_until)
         };
       }
 
-      // 3. Verify hash (supports PBKDF2-100k and transparent upgrade from legacy SHA-256)
       let isMatch = false;
       let needsHashUpgrade = false;
 
@@ -155,9 +211,7 @@ class StaffAuthService {
       } else {
         const computedLegacy = await this.legacyHashPassword(plainText, record.salt);
         isMatch = computedLegacy === record.password_hash;
-        if (isMatch) {
-          needsHashUpgrade = true;
-        }
+        if (isMatch) needsHashUpgrade = true;
       }
 
       if (!isMatch) {
@@ -167,16 +221,12 @@ class StaffAuthService {
         let lockedUntilDate: Date | undefined;
 
         if (attempts >= 5) {
-          lockedUntilDate = new Date(serverEpochMs + 15 * 60 * 1000); // 15 mins lock via server time
+          lockedUntilDate = new Date(serverEpochMs + 15 * 60 * 1000);
           updates.locked_until = lockedUntilDate.toISOString();
           isLocked = true;
         }
 
-        // Update in Supabase
-        await supabase
-          .from('staff_passwords')
-          .update(updates)
-          .eq('staff_id', staffId);
+        await supabase.from('staff_passwords').update(updates).eq('staff_id', staffId);
 
         if (isLocked) {
           return {
@@ -187,14 +237,9 @@ class StaffAuthService {
           };
         }
 
-        const remaining = 5 - attempts;
-        return { 
-          success: false, 
-          error: `Invalid password. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.` 
-        };
+        return { success: false, error: 'Invalid credentials.' };
       }
 
-      // 4. Success — reset failed attempts and transparently upgrade hash to PBKDF2 if needed
       const successUpdates: Record<string, any> = {
         failed_attempts: 0,
         locked_until: null,
@@ -207,86 +252,82 @@ class StaffAuthService {
         successUpdates.password_hash = await this.hashPassword(plainText, upgradedSalt);
       }
 
-      await supabase
-        .from('staff_passwords')
-        .update(successUpdates)
-        .eq('staff_id', staffId);
+      await supabase.from('staff_passwords').update(successUpdates).eq('staff_id', staffId);
 
-      // 5. Request signed Staff JWT from backend API (non-blocking fallback if offline)
-      let issuedToken: string | undefined;
-      try {
-        const tokenRes = await apiFetch<{ success: boolean; token?: string }>('/auth/issue-staff-token', {
-          method: 'POST',
-          body: JSON.stringify({ staffId })
-        });
-        if (tokenRes?.token) {
-          issuedToken = tokenRes.token;
-          setStaffAuthToken(tokenRes.token);
-        }
-      } catch (_) {
-        // Offline or local dev without API running
-      }
-
-      return { 
-        success: true, 
+      return {
+        success: true,
         mustChange: record.must_change_password || false,
-        token: issuedToken
       };
-
     } catch (err: any) {
       console.error('[StaffAuthService] Verification error:', err);
-      return { success: false, error: err?.message || 'Authentication error' };
+      return { success: false, error: 'Authentication error' };
     }
   }
 
   /**
-   * Sets or updates an individual staff member's password using PBKDF2
+   * Sets or updates an individual staff member's password via backend API (enforcing >= 8 characters)
    */
-  async setPassword(staffId: string, newPassword: string, mustChange = false): Promise<{ success: boolean; error?: string }> {
-    if (!newPassword || newPassword.length < 4) {
-      return { success: false, error: 'Password must be at least 4 characters long' };
+  async setPassword(
+    staffId: string,
+    newPassword: string,
+    mustChange = false,
+    verification?: { currentPassword?: string; employeeId?: string; email?: string }
+  ): Promise<{ success: boolean; error?: string; token?: string }> {
+    if (!newPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
+      return { success: false, error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters long` };
     }
 
+    // 1. Primary: Authoritative server-side password update
+    try {
+      const res = await apiFetch<{ success: boolean; token?: string; error?: string }>('/auth/set-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          staffId,
+          newPassword,
+          currentPassword: verification?.currentPassword,
+          employeeId: verification?.employeeId,
+          email: verification?.email,
+        })
+      });
+      if (res?.success) {
+        if (res.token) setStaffAuthToken(res.token);
+        try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
+        return { success: true, token: res.token };
+      }
+      if (res?.error) {
+        return { success: false, error: res.error };
+      }
+    } catch (apiErr: any) {
+      // Only fall back to Supabase if the API server itself is unreachable (not on 403/400 rejections)
+      const msg = String(apiErr?.message || '');
+      if (msg && !msg.includes('Failed to fetch') && !msg.includes('offline') && !msg.includes('AbortError')) {
+        return { success: false, error: msg };
+      }
+    }
+
+    // 2. Offline-safe Supabase fallback (never writes password hashes to localStorage)
     try {
       const salt = this.generateSalt();
       const passwordHash = await this.hashPassword(newPassword, salt);
       const nowIso = serverTimeService.getServerIso();
 
-      const record: StaffAuthRecord = {
-        staff_id: staffId,
-        password_hash: passwordHash,
-        salt: salt,
-        must_change_password: mustChange,
-        failed_attempts: 0,
-        locked_until: null,
-        last_password_change: nowIso
-      };
-
-      // 1. Save to Supabase
       const { error } = await supabase
         .from('staff_passwords')
         .upsert({
-          staff_id: record.staff_id,
-          password_hash: record.password_hash,
-          salt: record.salt,
-          must_change_password: record.must_change_password,
-          failed_attempts: record.failed_attempts,
-          locked_until: record.locked_until,
-          last_password_change: record.last_password_change,
+          staff_id: staffId,
+          password_hash: passwordHash,
+          salt,
+          must_change_password: mustChange,
+          failed_attempts: 0,
+          locked_until: null,
+          last_password_change: nowIso,
           updated_at: nowIso
         }, { onConflict: 'staff_id' });
 
       if (error) {
-        console.warn('[StaffAuthService] Supabase upsert failed (will save offline fallback):', error.message);
-        try {
-          localStorage.setItem(`fms_staff_pwd_${staffId}`, JSON.stringify(record));
-        } catch (_) {}
-      } else {
-        try {
-          localStorage.removeItem(`fms_staff_pwd_${staffId}`);
-        } catch (_) {}
+        return { success: false, error: 'Failed to save password to server.' };
       }
-
+      try { localStorage.removeItem(`fms_staff_pwd_${staffId}`); } catch (_) {}
       return { success: true };
     } catch (err: any) {
       console.error('[StaffAuthService] Set password error:', err);
@@ -295,10 +336,27 @@ class StaffAuthService {
   }
 
   /**
-   * Resets a staff member's password (e.g. by supervisor or admin)
+   * Admin/Supervisor password reset — generates a strong random temporary password unless explicitly supplied (>=8 chars).
    */
-  async resetStaffPassword(staffId: string, tempPassword = 'macl'): Promise<{ success: boolean; error?: string }> {
-    return this.setPassword(staffId, tempPassword, true);
+  async resetStaffPassword(staffId: string, tempPassword?: string): Promise<{ success: boolean; error?: string; temporaryPassword?: string }> {
+    const resolvedTemp = (tempPassword && tempPassword.trim().length >= MIN_PASSWORD_LENGTH)
+      ? tempPassword.trim()
+      : this.generateRandomTempPassword(12);
+
+    try {
+      const res = await apiFetch<{ success: boolean; temporaryPassword?: string; error?: string }>('/auth/admin-reset-password', {
+        method: 'POST',
+        body: JSON.stringify({ staffId, tempPassword: resolvedTemp })
+      });
+      if (res?.success) {
+        return { success: true, temporaryPassword: res.temporaryPassword || resolvedTemp };
+      }
+    } catch (_) {
+      // Fallback to setPassword with mustChange=true if API offline
+    }
+
+    const fallback = await this.setPassword(staffId, resolvedTemp, true);
+    return { ...fallback, temporaryPassword: fallback.success ? resolvedTemp : undefined };
   }
 }
 

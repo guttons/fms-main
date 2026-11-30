@@ -806,7 +806,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
       {/* PRE-IMPORT PREVIEW MODAL */}
       {previewModalOpen && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 sm:p-6 overflow-y-auto">
-          <div className="bg-surface border border-outline/60 rounded-3xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl my-auto">
+          <div className="bg-surface border border-outline/60 rounded-3xl max-w-5xl w-full max-h-[90dvh] overflow-hidden flex flex-col shadow-2xl my-auto">
             <div className="p-5 sm:p-6 border-b border-outline/50 flex items-center justify-between bg-surface-container-low/40">
               <div>
                 <h3 className="text-sm font-black uppercase tracking-wider text-on-surface flex items-center gap-2">

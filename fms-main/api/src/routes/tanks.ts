@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const TANK_ADMIN_ROLES = ['ADMIN', 'DEPOT_MANAGER', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'];
 
 // GET /tanks - Get all tanks
 router.get('/', requireAuth, async (req: Request, res: Response) => {
@@ -56,7 +57,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
 });
 
 // POST /tanks - Create a new tank
-router.post('/', requireAuth, async (req: Request, res: Response) => {
+router.post('/', requireAuth, requireRole(...TANK_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { name, type, capacity, currentLevel, safeMinLevel } = req.body;
     if (!name) {
@@ -109,7 +110,7 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
 });
 
 // DELETE /tanks/:id - Delete tank
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', requireAuth, requireRole('ADMIN', 'DEPOT_MANAGER'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('tanks').delete().eq('id', id);

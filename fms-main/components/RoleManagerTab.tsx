@@ -338,7 +338,7 @@ export const RoleManagerTab: React.FC<RoleManagerTabProps> = ({ push, confirm, c
             onClick={() => setShowModal(false)}
           />
           <div 
-            className="relative bg-surface border border-outline rounded-3xl w-full max-w-4xl shadow-2xl max-h-[90vh] flex flex-col overflow-hidden z-10 my-auto animate-in zoom-in-95 duration-200"
+            className="relative bg-surface border border-outline rounded-3xl w-full max-w-4xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden z-10 my-auto animate-in zoom-in-95 duration-200"
             onClick={e => e.stopPropagation()}
           >
             {/* Modal Header */}

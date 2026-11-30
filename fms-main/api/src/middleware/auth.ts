@@ -14,42 +14,63 @@ interface Jwk {
   e?: string;
 }
 
-let jwksCache: {
-  keys: Jwk[];
-  fetchedAt: number;
-} | null = null;
+// Per-projectRef JWKS cache to prevent cross-project cache poisoning DoS
+const jwksCacheByRef = new Map<string, { keys: Jwk[]; fetchedAt: number }>();
 
 const CACHE_TTL = 10 * 60 * 1000; // 10 minutes cache TTL
 
-// Fallback runtime secret generated per process startup if STAFF_JWT_SECRET / SUPABASE_JWT_SECRET is not set in local dev
+// Fallback runtime secret generated per process startup only for local dev when env secret is omitted
 const FALLBACK_RUNTIME_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getStaffJwtSecret(): string {
-  return process.env.STAFF_JWT_SECRET || process.env.SUPABASE_JWT_SECRET || FALLBACK_RUNTIME_SECRET;
+if (process.env.NODE_ENV === 'production' && !process.env.STAFF_JWT_SECRET) {
+  console.error('[Security] CRITICAL: STAFF_JWT_SECRET is not set in production environment! Set STAFF_JWT_SECRET immediately.');
 }
 
-export function signStaffToken(payload: { staffId: string; role: string; name?: string }): string {
+/**
+ * Constant-time string comparison resistant to timing side-channel attacks.
+ */
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    // Perform dummy comparison to keep timing uniform
+    crypto.timingSafeEqual(bufA, bufA);
+    return false;
+  }
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getStaffJwtSecret(): string {
+  // Never silently reuse SUPABASE_JWT_SECRET across trust boundaries unless explicitly configured
+  return process.env.STAFF_JWT_SECRET || FALLBACK_RUNTIME_SECRET;
+}
+
+export function signStaffToken(payload: { staffId: string; role: string; name?: string; employeeId?: string }): string {
   const secret = getStaffJwtSecret();
   return jwt.sign(
     {
       sub: payload.staffId,
       staffId: payload.staffId,
-      role: payload.role || 'OPERATOR',
+      role: String(payload.role || 'ITP_OPERATOR').toUpperCase(),
       name: payload.name || payload.staffId,
+      employeeId: payload.employeeId || undefined,
       iss: 'macl-fms-staff-auth',
+      aud: 'macl-fms-api',
     },
     secret,
     { algorithm: 'HS256', expiresIn: '12h' }
   );
 }
 
-export function createRateLimiter(options: { windowMs: number; maxRequests: number }) {
+export function createRateLimiter(options: { windowMs: number; maxRequests: number; keyPrefix?: string }) {
   const hits = new Map<string, { count: number; resetAt: number }>();
 
   return (req: Request, res: Response, next: NextFunction): void => {
     const now = Date.now();
-    const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || 'unknown';
-    const key = `${ip}:${req.baseUrl}${req.path}`;
+    // Use Express req.ip (with `trust proxy = 1` set on app) rather than trusting spoofable leftmost X-Forwarded-For
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    const key = `${options.keyPrefix || ''}:${ip}:${req.baseUrl}${req.path}`;
     const entry = hits.get(key);
 
     if (!entry || now > entry.resetAt) {
@@ -87,10 +108,16 @@ export function requireRole(...allowedRoles: string[]) {
       return;
     }
     const userRole = String(user.role || user.user_metadata?.role || '').toUpperCase();
-    if (!userRole || userRole === 'ANON' || !normalizedAllowed.has(userRole)) {
+    // SERVICE_ROLE (verified internal webhook) is allowed on explicitly permitted routes
+    if (!userRole || userRole === 'ANON' || user.isAnonFallback || user.is_anonymous === true) {
+      res.status(403).json({
+        error: 'Forbidden: authenticated staff privileges required for this operation.',
+      });
+      return;
+    }
+    if (!normalizedAllowed.has(userRole)) {
       res.status(403).json({
         error: 'Forbidden: insufficient role privileges for this operation.',
-        requiredRoles: Array.from(normalizedAllowed),
       });
       return;
     }
@@ -100,8 +127,9 @@ export function requireRole(...allowedRoles: string[]) {
 
 async function getJwks(projectRef: string): Promise<Jwk[]> {
   const now = Date.now();
-  if (jwksCache && (now - jwksCache.fetchedAt < CACHE_TTL)) {
-    return jwksCache.keys;
+  const cached = jwksCacheByRef.get(projectRef);
+  if (cached && (now - cached.fetchedAt < CACHE_TTL)) {
+    return cached.keys;
   }
 
   const url = `https://${projectRef}.supabase.co/auth/v1/.well-known/jwks.json`;
@@ -120,19 +148,19 @@ async function getJwks(projectRef: string): Promise<Jwk[]> {
     throw new Error('Invalid JWKS response structure');
   }
 
-  jwksCache = {
+  jwksCacheByRef.set(projectRef, {
     keys: data.keys,
     fetchedAt: now
-  };
+  });
   return data.keys;
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
-  // Support internal Edge Function / Webhook authentication via shared secret
+  // Support internal Edge Function / Webhook authentication via constant-time shared secret
   const webhookSecret = process.env.INTERNAL_WEBHOOK_SECRET;
-  const incomingWebhookSecret = req.headers['x-webhook-secret'];
-  if (webhookSecret && incomingWebhookSecret && incomingWebhookSecret === webhookSecret) {
-    (req as any).user = { role: 'SERVICE_ROLE', iss: 'internal-webhook' };
+  const incomingWebhookSecret = typeof req.headers['x-webhook-secret'] === 'string' ? req.headers['x-webhook-secret'] : '';
+  if (webhookSecret && incomingWebhookSecret && timingSafeEqualStr(incomingWebhookSecret, webhookSecret)) {
+    (req as any).user = { sub: 'internal-webhook', role: 'SERVICE_ROLE', iss: 'internal-webhook' };
     next();
     return;
   }
@@ -142,11 +170,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     res.status(401).json({ error: 'Missing or invalid Authorization header.' });
     return;
   }
-  const idToken = authHeader.split('Bearer ')[1];
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) {
+    res.status(401).json({ error: 'Empty Bearer token.' });
+    return;
+  }
+
   try {
     const decodedToken = jwt.decode(idToken, { complete: true }) as {
       header: { alg: string; kid?: string; [key: string]: any };
-      payload: { iss?: string; ref?: string; role?: string; sub?: string; [key: string]: any };
+      payload: { iss?: string; ref?: string; role?: string; sub?: string; is_anonymous?: boolean; [key: string]: any };
     } | null;
 
     if (!decodedToken || !decodedToken.header) {
@@ -163,27 +196,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         return;
       }
 
-      // Security fix: strictly use configured SUPABASE_PROJECT_REF instead of trusting unverified payload.iss / payload.ref
-      const allowedRefs = new Set([
-        process.env.SUPABASE_PROJECT_REF || 'pzyrstehoesmhwkhtoxd',
-        'pzyrstehoesmhwkhtoxd',
-        'uifwoubdvfbrmfhfwsnx'
-      ]);
-      let projectRef = process.env.SUPABASE_PROJECT_REF || 'pzyrstehoesmhwkhtoxd';
-      const payload = decodedToken.payload;
-      if (payload?.ref && allowedRefs.has(payload.ref)) {
-        projectRef = payload.ref;
-      } else if (typeof payload?.iss === 'string') {
-        const match = payload.iss.match(/^https:\/\/([a-z0-9]+)\.supabase\.co\/auth\/v1$/);
-        if (match && match[1] && allowedRefs.has(match[1])) {
-          projectRef = match[1];
-        }
-      }
-
+      // Strictly pin to configured single SUPABASE_PROJECT_REF
+      const projectRef = process.env.SUPABASE_PROJECT_REF || 'pzyrstehoesmhwkhtoxd';
       const keys = await getJwks(projectRef);
       const jwk = keys.find(k => k.kid && k.kid.toLowerCase() === kid.toLowerCase());
       if (!jwk) {
-        res.status(401).json({ error: `Unauthorized: no matching public key found in JWKS for kid "${kid}".` });
+        res.status(401).json({ error: 'Unauthorized: signing key not recognized.' });
         return;
       }
 
@@ -192,39 +210,55 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
         format: 'jwk'
       });
       const pem = publicKey.export({ type: 'spki', format: 'pem' });
-      decodedUser = jwt.verify(idToken, pem, { algorithms: ['ES256'] });
-    } else {
+      decodedUser = jwt.verify(idToken, pem, {
+        algorithms: ['ES256'],
+        issuer: `https://${projectRef}.supabase.co/auth/v1`,
+      });
+    } else if (alg === 'HS256') {
       const staffSecret = getStaffJwtSecret();
       const jwtSecret = process.env.SUPABASE_JWT_SECRET;
       const expectedAnonKey = process.env.SUPABASE_ANON_KEY;
-      const allowLegacyAnon = process.env.ALLOW_LEGACY_ANON_AUTH !== 'false';
+      // Legacy anon fallback is strictly DISABLED by default; requires explicit opt-in outside production
+      const allowLegacyAnon = process.env.NODE_ENV !== 'production' && process.env.ALLOW_LEGACY_ANON_AUTH === 'true';
 
-      // 1. First check if this is a signed MACL FMS Staff JWT
       if (decodedToken.payload?.iss === 'macl-fms-staff-auth') {
-        decodedUser = jwt.verify(idToken, staffSecret, { algorithms: ['HS256'] });
-      } else if (allowLegacyAnon && expectedAnonKey && idToken === expectedAnonKey) {
-        // Transitional support when client has not yet upgraded to staff JWT
+        decodedUser = jwt.verify(idToken, staffSecret, {
+          algorithms: ['HS256'],
+          issuer: 'macl-fms-staff-auth',
+        });
+      } else if (allowLegacyAnon && expectedAnonKey && timingSafeEqualStr(idToken, expectedAnonKey)) {
         decodedUser = { role: 'anon', iss: 'supabase', isAnonFallback: true };
       } else if (jwtSecret) {
         try {
           const base64Secret = Buffer.from(jwtSecret, 'base64');
           decodedUser = jwt.verify(idToken, base64Secret, { algorithms: ['HS256'] });
-        } catch (err) {
+        } catch {
           decodedUser = jwt.verify(idToken, jwtSecret, { algorithms: ['HS256'] });
         }
       } else {
-        decodedUser = jwt.verify(idToken, staffSecret, { algorithms: ['HS256'] });
+        res.status(401).json({ error: 'Unauthorized: unsupported or unverified token issuer.' });
+        return;
       }
+    } else {
+      res.status(401).json({ error: 'Unauthorized: unsupported JWT algorithm.' });
+      return;
+    }
+
+    // Block anonymous Supabase Auth JWTs (signInAnonymously) from accessing protected API routes
+    if (
+      decodedUser?.is_anonymous === true ||
+      (String(decodedUser?.role || '').toLowerCase() === 'anon' && !decodedUser?.isAnonFallback)
+    ) {
+      res.status(401).json({ error: 'Unauthorized: anonymous sessions are not permitted.' });
+      return;
     }
 
     (req as any).user = decodedUser;
     next();
   } catch (err: any) {
-    console.error('[Auth] Token verification failed:', err);
-    res.status(401).json({ 
+    console.warn('[Auth] Token verification failed:', err?.name || err?.message);
+    res.status(401).json({
       error: 'Unauthorized: invalid or expired authentication token.',
-      message: err.message,
-      name: err.name
     });
   }
 }

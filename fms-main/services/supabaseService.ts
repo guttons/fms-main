@@ -1,5 +1,5 @@
 import { supabase } from '../supabase';
-import { User, Tank, FlightLog, BridgingLog, Alert, FlightJob, Equipment, StaffMember, UserRole, EquipmentStatus, Vessel, AirlineMaster, FlightMaster, AircraftMaster, AirlineHierarchyNode, InternationalSchedule, DelayLog } from '../types';
+import { User, Tank, FlightLog, BridgingLog, Alert, FlightJob, Equipment, StaffMember, UserRole, EquipmentStatus, Vessel, ShipmentData, AirlineMaster, FlightMaster, AircraftMaster, AirlineHierarchyNode, InternationalSchedule, DelayLog } from '../types';
 import { CustomerAccount, UpcomingPayment, Invoice, Receipt, ProformaRecord, FuelRequest, MonthEndVariance, ProcurementPR, SurchargeRecord, MpdSale, CustomsShipment } from '../context/FinanceDataContext';
 import { TANKS, MOCK_USERS, EQUIPMENT } from '../constants';
 import { INITIAL_STAFF_LIST } from '../constants/staffList';
@@ -9,6 +9,7 @@ import { INITIAL_MOCK_SCHEDULES, scheduleImportService } from './scheduleImportS
 import { activityLogService, LogModule, LogAction } from './activityLogService';
 import { api, isBigQueryApiAvailable } from './apiClient';
 import { serverTimeService } from './serverTimeService';
+import { resolveAlertRoute } from '../utils/notificationRouting';
 
 const localBridgingLogs: BridgingLog[] = [
   {
@@ -1334,7 +1335,7 @@ export const supabaseService = {
       console.warn('[API] api.alerts.acknowledgeBulk failed, falling back to direct:', apiErr);
       const updatePayload: any = { 
         acknowledged: true,
-        acknowledged_at: ackData?.acknowledgedAt || new Date().toISOString()
+        acknowledged_at: ackData?.acknowledgedAt || serverTimeService.getServerIso()
       };
       if (ackData?.acknowledgedBy) {
         updatePayload.acknowledged_by = ackData.acknowledgedBy;
@@ -1382,8 +1383,16 @@ export const supabaseService = {
       timestamp: validTimestamp
     };
 
+    const route = resolveAlertRoute(safeAlert);
+    let createdAlertId: string | undefined;
+
     try {
-      await api.alerts.create(safeAlert);
+      const apiRes: any = await api.alerts.create({
+        ...safeAlert,
+        deep_link: route.url,
+        requires_fullscreen: route.requiresFullscreen,
+      } as any);
+      createdAlertId = apiRes?.alert?.id || apiRes?.id;
     } catch (apiErr) {
       console.warn('[API] api.alerts.create failed, falling back to direct:', apiErr);
       const baseRow = {
@@ -1408,28 +1417,49 @@ export const supabaseService = {
           assigned_staff_id: alert.assignedStaffId || null,
           metadata: alert.metadata ? JSON.stringify(alert.metadata) : null,
           sender_id: alert.senderId || null,
-          sender_name: alert.senderName || null
+          sender_name: alert.senderName || null,
+          deep_link: route.url,
+          requires_fullscreen: route.requiresFullscreen,
         };
 
-        const { error } = await supabase.from('alerts').insert([extendedRow]);
-        if (error) {
-          if (error.code === 'PGRST204' || error.message?.includes('schema cache') || error.message?.includes('alert_type') || error.message?.includes('flight_date')) {
-            alertsExtendedSupported = false;
-            await supabase.from('alerts').insert([baseRow]);
+        const { data: inserted, error } = await supabase.from('alerts').insert([extendedRow]).select('id').maybeSingle();
+        if (inserted?.id) {
+          createdAlertId = inserted.id;
+        } else if (error) {
+          if (error.code === 'PGRST204' || error.message?.includes('schema cache') || error.message?.includes('deep_link') || error.message?.includes('alert_type') || error.message?.includes('flight_date')) {
+            // Retry without v3 columns if migration hasn't been applied yet
+            const { data: fallbackRow } = await supabase.from('alerts').insert([{
+              ...baseRow,
+              alert_type: alert.alertType || null,
+              flight_number: alert.flightNumber || null,
+              flight_date: flightDate,
+              assigned_staff_id: alert.assignedStaffId || null,
+              metadata: alert.metadata ? JSON.stringify(alert.metadata) : null,
+              sender_id: alert.senderId || null,
+              sender_name: alert.senderName || null,
+            }]).select('id').maybeSingle();
+            if (fallbackRow?.id) {
+              createdAlertId = fallbackRow.id;
+            } else {
+              alertsExtendedSupported = false;
+              const { data: minRow } = await supabase.from('alerts').insert([baseRow]).select('id').maybeSingle();
+              createdAlertId = minRow?.id;
+            }
           }
         }
       } else {
-        await supabase.from('alerts').insert([baseRow]);
+        const { data: minRow } = await supabase.from('alerts').insert([baseRow]).select('id').maybeSingle();
+        createdAlertId = minRow?.id;
       }
     }
 
-    // Dispatch Web Push notification to assigned staff devices
-    supabaseService.dispatchPushForAlert(alert).catch(e => {
+    // Dispatch Web Push via send-web-push Edge Function (atomic push_sent_at claim) with Cloud Run fallback
+    supabaseService.dispatchPushForAlert(alert, createdAlertId).catch(e => {
       console.warn('[Supabase] Error in background dispatchPushForAlert:', e);
     });
   },
 
-  // ── Push Subscriptions ──────────────────────────────────────────────────────
+  // ── Push Subscriptions (SECURITY DEFINER RPCs with direct table fallback) ──
   async savePushSubscription(
     userId: string,
     userName: string,
@@ -1438,6 +1468,18 @@ export const supabaseService = {
     deviceInfo: string = navigator.userAgent
   ): Promise<boolean> {
     try {
+      const { error: rpcError } = await supabase.rpc('fms_save_push_subscription', {
+        p_user_id: userId,
+        p_user_name: userName,
+        p_user_role: userRole,
+        p_endpoint: subscription.endpoint,
+        p_p256dh: subscription.p256dh,
+        p_auth: subscription.auth,
+        p_device_info: deviceInfo,
+      });
+      if (!rpcError) return true;
+
+      // Fallback if v3 SQL migration hasn't been applied yet
       const { error } = await supabase.from('push_subscriptions').upsert(
         {
           user_id: userId,
@@ -1447,7 +1489,7 @@ export const supabaseService = {
           p256dh: subscription.p256dh,
           auth: subscription.auth,
           device_info: deviceInfo,
-          updated_at: new Date().toISOString()
+          updated_at: serverTimeService.getServerIso()
         },
         { onConflict: 'endpoint' }
       );
@@ -1464,6 +1506,11 @@ export const supabaseService = {
 
   async deletePushSubscription(endpoint: string): Promise<boolean> {
     try {
+      const { error: rpcError } = await supabase.rpc('fms_remove_push_subscription', {
+        p_endpoint: endpoint,
+      });
+      if (!rpcError) return true;
+
       const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint);
       if (error) {
         console.warn('[Supabase] Failed to delete push subscription:', error);
@@ -1473,6 +1520,20 @@ export const supabaseService = {
     } catch (err) {
       console.error('[Supabase] deletePushSubscription exception:', err);
       return false;
+    }
+  },
+
+  async purgeUserPushSubscriptions(userId: string): Promise<void> {
+    if (!userId) return;
+    try {
+      const { error } = await supabase.rpc('fms_purge_user_push_subscriptions', {
+        p_user_id: userId,
+      });
+      if (error) {
+        await supabase.from('push_subscriptions').delete().eq('user_id', userId);
+      }
+    } catch (err) {
+      console.warn('[Supabase] purgeUserPushSubscriptions warning:', err);
     }
   },
 
@@ -1495,6 +1556,13 @@ export const supabaseService = {
   },
 
   async getVapidPublicKey(): Promise<string> {
+    // 1. Primary: Frontend build-time VAPID public key (Netlify / Vite env)
+    const envVapidKey = (import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
+    if (envVapidKey) {
+      return envVapidKey;
+    }
+
+    // 2. Secondary: Supabase app_settings public key
     try {
       const { data } = await supabase
         .from('app_settings')
@@ -1508,18 +1576,34 @@ export const supabaseService = {
     } catch (err) {
       console.warn('[Supabase] Failed to fetch VAPID key from app_settings:', err);
     }
-    return 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+    return '';
   },
 
-  async dispatchPushForAlert(alert: Omit<Alert, 'id'>): Promise<void> {
+  async dispatchPushForAlert(alert: Omit<Alert, 'id'>, alertId?: string): Promise<void> {
     try {
+      // 1. Primary: Invoke Supabase Edge Function `send-web-push` (atomically claims push_sent_at IS NULL,
+      //    works for ALL staff roles, filters inactive users, and attaches deep-link + fullscreen metadata)
+      try {
+        const { data: fnData, error: fnError } = await supabase.functions.invoke('send-web-push', {
+          body: alertId ? { alertId } : { flushAll: true },
+        });
+        if (!fnError && fnData?.success) {
+          console.log(
+            `[Push] Edge Function send-web-push dispatched. Claimed: ${fnData.claimed}, Sent: ${fnData.sent}, Pruned: ${fnData.pruned || 0}`
+          );
+          return;
+        }
+      } catch (edgeErr) {
+        console.warn('[Push] send-web-push Edge Function unavailable, trying Cloud Run fallback:', edgeErr);
+      }
+
+      // 2. Secondary Fallback: Cloud Run Express `/api/push/send`
+      const route = resolveAlertRoute({ ...alert, id: alertId });
       const targetUserIds: string[] = [];
       if (alert.assignedStaffId) {
         targetUserIds.push(alert.assignedStaffId);
       }
 
-      // If flightNumber is provided, look up flight jobs to include both operator & officer
-      // (Only for flight-wide alerts, NOT for individual crew assignment notifications)
       const isPersonalAlert = alert.alertType === 'CREW_ASSIGNED' || alert.alertType === 'CREW_UNASSIGNED';
       if (alert.flightNumber && !isPersonalAlert) {
         try {
@@ -1542,24 +1626,20 @@ export const supabaseService = {
       const apiBase = supabaseService._bqBase();
       const headers = await supabaseService._bqAuthHeaders();
 
-      let title = 'FMS Operational Alert';
-      if (alert.alertType === 'REQUEST_FUELING') title = '⛽ HIGH ALERT: Request Fueling';
-      else if (alert.alertType === 'NO_FUEL') title = '🚫 NOTICE: No Fuel Required';
-      else if (alert.alertType === 'ALERT_CANCELLED') title = '✅ Alert Cancelled';
-      else if (alert.alertType === 'CREW_ASSIGNED') title = '📋 FLIGHT ASSIGNED';
-      else if (alert.alertType === 'CREW_UNASSIGNED') title = 'ℹ️ FLIGHT UNASSIGNED';
-      else if (alert.alertType === 'ETA_15MIN') title = '⏰ ETA WARNING: ~15 Minutes';
-      else if (alert.alertType === 'ETA_5MIN') title = '🚨 ETA CRITICAL: ~5 Minutes';
-      else if (alert.alertType === 'LANDED') title = '✈️ FLIGHT LANDED';
-
       const pushPayload = {
-        title,
+        alertId,
+        title: route.title,
         body: alert.message,
         alertType: alert.alertType,
-        flightNumber: alert.flightNumber,
+        severity: alert.severity,
+        flightNumber: route.flightNumber,
+        vehicleId: route.vehicleId,
+        targetView: route.targetView,
+        requiresFullscreen: route.requiresFullscreen,
         metadata: alert.metadata,
-        urgency: alert.severity === 'critical' ? 'high' : 'normal',
-        url: '/'
+        urgency: route.requiresFullscreen || alert.severity === 'critical' ? 'high' : 'normal',
+        url: route.url,
+        tag: alertId ? `fms-alert-${alertId}` : undefined,
       };
 
       // Fetch subscriptions for specific assigned staff first
@@ -2028,15 +2108,13 @@ export const supabaseService = {
         console.warn('[Supabase] Remote staff fetch warning:', e);
       }
 
-    // Step 3: ABSOLUTE TOP PRIORITY: User UI Edits (fms_staff_user_edits)
-    // Edits made in the Staff Management UI overwrite static attributes
+    // Step 3: Merge non-security display edits from localStorage ONLY (NEVER override authoritative DB role/status)
     const userEdits = getUserEdits();
     Object.entries(userEdits).forEach(([id, edits]) => {
       const existing = mergedMap.get(id);
-      if (existing) {
-        mergedMap.set(id, { ...existing, ...edits });
-      } else if (edits.name && edits.role) {
-        mergedMap.set(id, edits as StaffMember);
+      if (existing && edits) {
+        const { role: _blockedRole, status: _blockedStatus, ...safeEdits } = edits;
+        mergedMap.set(id, { ...existing, ...safeEdits });
       }
     });
 
@@ -2139,6 +2217,11 @@ export const supabaseService = {
     if ('designation' in updates) row.designation = updates.designation;
     if ('status' in updates) row.status = updates.status;
     if ('avatar' in updates) row.avatar = updates.avatar;
+
+    // Immediately purge push subscriptions when an Admin marks a staff account inactive
+    if (updates.status === 'inactive') {
+      void supabaseService.purgeUserPushSubscriptions(id);
+    }
 
     try {
       await api.staff.update(id, updates);
@@ -3094,6 +3177,42 @@ export const supabaseService = {
         console.error('[Supabase] setServiceTank failed:', error);
         throw error;
       }
+    }
+  },
+
+  async getShipmentsPipeline(): Promise<ShipmentData[] | null> {
+    try {
+      const { data, error } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'tanker_shipments_pipeline')
+        .maybeSingle();
+
+      if (error) return null;
+      if (data?.value && Array.isArray((data.value as any).shipments)) {
+        return (data.value as any).shipments as ShipmentData[];
+      }
+      if (Array.isArray(data?.value)) {
+        return data.value as ShipmentData[];
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  },
+
+  async saveShipmentsPipeline(shipments: ShipmentData[]): Promise<void> {
+    try {
+      const { error } = await supabase.from('app_settings').upsert({
+        key: 'tanker_shipments_pipeline',
+        value: { shipments, updatedAt: serverTimeService.getServerIso() },
+        updated_at: serverTimeService.getServerIso()
+      });
+      if (error) {
+        console.warn('[Supabase] saveShipmentsPipeline warning:', error.message);
+      }
+    } catch (e) {
+      console.warn('[Supabase] saveShipmentsPipeline offline fallback:', e);
     }
   },
 

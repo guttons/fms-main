@@ -13,6 +13,7 @@ import {
 } from '../context/FinanceDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { sendFlightJobEmail } from '../services/invoicePdfService';
+import { serverTimeService } from '../services/serverTimeService';
 import { 
   DollarSign, FileText, Upload, CheckCircle, RefreshCw, BarChart2, Briefcase, 
   FileSpreadsheet, AlertTriangle, Printer, Download, ChevronRight, PlusCircle, 
@@ -181,7 +182,7 @@ export const FinanceModule: React.FC = () => {
 
   const openNewCustomerModal = () => {
     setEditingCustomer({
-      id: `cust-${Date.now()}`,
+      id: `cust-${serverTimeService.getServerEpochMs()}`,
       name: '',
       classification: 'ADVANCE',
       openingBalance: 0,
@@ -2379,7 +2380,8 @@ export const FinanceModule: React.FC = () => {
               </div>
 
               {/* Invoice Lines Table */}
-              <table className="w-full text-left text-xs border-collapse">
+              <div className="table-responsive-container">
+              <table className="w-full min-w-[560px] text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b-2 border-slate-300 text-[9px] font-black uppercase tracking-wider text-slate-400">
                     <th className="pb-3">Reference / Product Description</th>
@@ -2429,6 +2431,7 @@ export const FinanceModule: React.FC = () => {
                   )}
                 </tbody>
               </table>
+              </div>
 
               {/* Total calculations */}
               <div className="flex justify-end pt-4 border-t border-slate-200">
@@ -2457,7 +2460,8 @@ export const FinanceModule: React.FC = () => {
               {/* Supporting delivery logs matching screenshot */}
               <div className="pt-6 border-t border-outline">
                 <h4 className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-3">Supporting Uplift Logs</h4>
-                <table className="w-full text-left text-[10px] text-slate-500 border-collapse">
+                <div className="table-responsive-container">
+                <table className="w-full min-w-[680px] text-left text-[10px] text-slate-500 border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 text-[8px] font-black uppercase tracking-wider text-slate-400">
                       <th className="pb-2">Delivery Ticket</th>
@@ -2502,6 +2506,7 @@ export const FinanceModule: React.FC = () => {
                     )}
                   </tbody>
                 </table>
+                </div>
               </div>
 
             </div>
@@ -2905,7 +2910,7 @@ export const FinanceModule: React.FC = () => {
           }}
         >
           <div 
-            className="bg-surface-lowest border border-outline rounded-[28px] sm:rounded-[36px] max-w-4xl w-full max-h-[90vh] my-auto flex flex-col shadow-2xl overflow-hidden"
+            className="bg-surface-lowest border border-outline rounded-[28px] sm:rounded-[36px] max-w-4xl w-full max-h-[90dvh] my-auto flex flex-col shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             {/* Modal Header */}

@@ -69,14 +69,11 @@ const formatTimeSafe = (val?: any): string => {
     if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
       return trimmed.slice(0, 5);
     }
-    const d = new Date(trimmed);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    }
-    return trimmed;
+    const formatted = serverTimeService.formatMaldivesTime(trimmed);
+    return formatted || trimmed;
   }
   if (val instanceof Date && !isNaN(val.getTime())) {
-    return val.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return serverTimeService.formatMaldivesTime(val);
   }
   return '';
 };
@@ -1405,7 +1402,7 @@ const ScreenDashboard: React.FC<{
                                   <button
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
-                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
+                                      className="touch-visible p-1.5 rounded-lg hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[40px] min-h-[40px] inline-flex items-center justify-center"
                                       title="Edit Aircraft Details"
                                   >
                                       <Pencil className="w-3 h-3" />
@@ -1450,7 +1447,7 @@ const ScreenDashboard: React.FC<{
                                   <button
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
-                                      className="p-1 rounded-md hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-70 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[28px] min-h-[28px] inline-flex items-center justify-center"
+                                      className="touch-visible p-1.5 rounded-lg hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[40px] min-h-[40px] inline-flex items-center justify-center"
                                       title="Edit Aircraft & Stand"
                                   >
                                       <Pencil className="w-3 h-3" />
@@ -1943,7 +1940,7 @@ const ScreenTimestamps: React.FC<{
     }
   };
   return (
-  <div className="p-5 flex flex-col h-full min-h-[calc(100vh-140px)] pb-32">
+  <div className="p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
       <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors">
           <ChevronLeft className="w-4 h-4 mr-2" /> Back to Schedule
       </button>
@@ -2474,7 +2471,7 @@ const ScreenMetering: React.FC<{
   getLocalTimeValue: (isoString?: string) => string,
   setManualTime: (field: keyof FlightLog, timeVal: string) => void
 }> = ({ activeFlight, onTimestamp, onInputChange, onNext, onBack, showTopUp, setShowTopUp, user, getLocalTimeValue, setManualTime }) => (
-  <div className="p-5 flex flex-col h-full min-h-[calc(100vh-140px)] pb-32">
+  <div className="p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
        <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors">
           <ChevronLeft className="w-4 h-4 mr-2" /> Back to Timestamps
        </button>
@@ -2782,7 +2779,7 @@ const ScreenQC: React.FC<{
   const isQcValid = !!activeFlight?.panelCheck && !!activeFlight?.walkAroundCheck && !!activeFlight?.appearanceCheck && !!activeFlight?.waterCheck;
 
   return (
-    <div className="p-1 sm:p-5 flex flex-col h-full min-h-[calc(100vh-140px)] pb-32">
+    <div className="p-1 sm:p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
         <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors px-2 sm:px-0">
            <ChevronLeft className="w-4 h-4 mr-2" /> Back to Metering
         </button>

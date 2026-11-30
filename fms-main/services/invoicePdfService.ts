@@ -6,7 +6,7 @@ import { serverTimeService } from './serverTimeService';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
- * Formats an ISO string or time string into 24-hour HH:MM format
+ * Formats an ISO string or time string into 24-hour HH:MM format in Maldives Operational Time (UTC+5)
  */
 function formatTime(isoString?: string | null): string {
   if (!isoString) return '-';
@@ -24,9 +24,8 @@ function formatTime(isoString?: string | null): string {
 
     const d = new Date(str);
     if (!isNaN(d.getTime())) {
-      const h = String(d.getHours()).padStart(2, '0');
-      const m = String(d.getMinutes()).padStart(2, '0');
-      return `${h}:${m}`;
+      const parts = serverTimeService.getMaldivesParts(d.getTime());
+      return `${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
     }
     if (/^\d{1,2}:\d{2}/.test(str)) {
       const parts = str.split(':');
@@ -37,7 +36,7 @@ function formatTime(isoString?: string | null): string {
 }
 
 /**
- * Formats an operational date to DD-Mon-YY format (e.g. 01-Oct-26)
+ * Formats an operational date to DD-Mon-YY format (e.g. 01-Oct-26) in Maldives Time (UTC+5)
  */
 function formatDate(dateStr?: string | null): string {
   if (!dateStr) {
@@ -49,7 +48,6 @@ function formatDate(dateStr?: string | null): string {
   }
   try {
     const str = String(dateStr).trim();
-    // Check for YYYY-MM-DD
     const matchYMD = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (matchYMD) {
       const day = matchYMD[3];
@@ -58,7 +56,6 @@ function formatDate(dateStr?: string | null): string {
       const month = MONTHS[monthIdx] || 'Jan';
       return `${day}-${month}-${year}`;
     }
-    // Check for DD/MM/YYYY
     const matchDMY = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
     if (matchDMY) {
       const day = matchDMY[1].padStart(2, '0');
@@ -70,9 +67,10 @@ function formatDate(dateStr?: string | null): string {
 
     const d = new Date(str);
     if (!isNaN(d.getTime())) {
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = MONTHS[d.getMonth()] || 'Jan';
-      const year = String(d.getFullYear()).slice(-2);
+      const parts = serverTimeService.getMaldivesParts(d.getTime());
+      const day = String(parts.day).padStart(2, '0');
+      const month = MONTHS[parts.month - 1] || 'Jan';
+      const year = String(parts.year).slice(-2);
       return `${day}-${month}-${year}`;
     }
   } catch {}
@@ -80,22 +78,35 @@ function formatDate(dateStr?: string | null): string {
 }
 
 /**
- * Formats date and time into DD-Mon-YY, HH:MM (24-hour format)
+ * Formats date and time into DD-Mon-YY, HH:MM (24-hour Maldives Time UTC+5)
  */
 function formatDateTime(dateStr?: string | null): string {
   if (!dateStr) return '-';
   try {
     const d = new Date(dateStr);
     if (!isNaN(d.getTime())) {
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = MONTHS[d.getMonth()] || 'Jan';
-      const year = String(d.getFullYear()).slice(-2);
-      const h = String(d.getHours()).padStart(2, '0');
-      const m = String(d.getMinutes()).padStart(2, '0');
+      const parts = serverTimeService.getMaldivesParts(d.getTime());
+      const day = String(parts.day).padStart(2, '0');
+      const month = MONTHS[parts.month - 1] || 'Jan';
+      const year = String(parts.year).slice(-2);
+      const h = String(parts.hour).padStart(2, '0');
+      const m = String(parts.minute).padStart(2, '0');
       return `${day}-${month}-${year}, ${h}:${m}`;
     }
   } catch {}
   return dateStr;
+}
+
+/**
+ * Strictly validates signature image data-URIs to prevent Stored XSS injection into <img src>
+ */
+function sanitizeSignatureDataUrl(val?: string | null): string {
+  if (!val || typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
 }
 
 /**
@@ -680,7 +691,7 @@ export function generateG002InvoiceHtml(log: Partial<FlightLog>, operatorUser?: 
           <div class="sig-col">
             <div class="sig-title">RECEIVED BY</div>
             <div class="sig-draw-box">
-              ${d.signatureImg ? `<img class="sig-img" src="${d.signatureImg}" alt="Signature" />` : '<span style="font-size: 8px; color: #94a3b8; font-style: italic;">(Signed Electronically)</span>'}
+              ${sanitizeSignatureDataUrl(d.signatureImg) ? `<img class="sig-img" src="${escapeHtml(sanitizeSignatureDataUrl(d.signatureImg))}" alt="Signature" />` : '<span style="font-size: 8px; color: #94a3b8; font-style: italic;">(Signed Electronically)</span>'}
             </div>
             <div class="sig-field">(NAME): <span>${escapeHtml(d.signerName)}</span></div>
             <div class="sig-field">(DESIGNATION): <span>${escapeHtml(d.signerDesignation)}</span></div>
@@ -1459,8 +1470,8 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
       <div class="sig-col">
         <div class="sig-title">RECEIVED BY (AIRLINE REPRESENTATIVE)</div>
         <div class="sig-pad-box">
-          ${signatureImg 
-            ? `<img src="${signatureImg}" alt="Customer Signature" />` 
+          ${sanitizeSignatureDataUrl(signatureImg) 
+            ? `<img src="${escapeHtml(sanitizeSignatureDataUrl(signatureImg))}" alt="Customer Signature" />` 
             : `<span style="font-size: 11px; color: #94a3b8; font-style: italic; font-weight: bold;">Signature on File</span>`
           }
         </div>
@@ -1476,7 +1487,7 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
           ${signedAt ? `
           <div class="sig-field-row">
             <span class="lbl">SIGNED AT:</span>
-            <span class="val" style="font-size: 8.5px; font-weight: 700;">${formatDateTime(signedAt)}</span>
+            <span class="val" style="font-size: 8.5px; font-weight: 700;">${escapeHtml(formatDateTime(signedAt))}</span>
           </div>` : ''}
         </div>
       </div>

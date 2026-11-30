@@ -40,7 +40,9 @@ export function getStaffAuthToken(): string | null {
 // Circuit breaker state for external Cloud Run BigQuery API
 let isApiOffline = false;
 let apiOfflineUntil = 0;
-const CIRCUIT_BREAKER_COOLDOWN_MS = 60 * 1000; // 60s cooldown if offline
+let consecutiveNetworkFailures = 0;
+const CIRCUIT_BREAKER_THRESHOLD = 2; // Require 2 consecutive failures before tripping
+const CIRCUIT_BREAKER_COOLDOWN_MS = 20 * 1000; // 20s cooldown if offline
 
 export function isBigQueryApiAvailable(): boolean {
   if (isApiOffline && serverTimeService.getServerEpochMs() < apiOfflineUntil) {
@@ -52,6 +54,7 @@ export function isBigQueryApiAvailable(): boolean {
 export function resetApiCircuitBreaker(): void {
   isApiOffline = false;
   apiOfflineUntil = 0;
+  consecutiveNetworkFailures = 0;
 }
 
 export function getApiBaseUrl(): string {
@@ -68,7 +71,6 @@ export function getApiBaseUrl(): string {
 }
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB6eXJzdGVob2VzbWh3a2h0b3hkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkzMzc3NzUsImV4cCI6MjA5NDkxMzc3NX0.itHESCbXktM7ZVUuB4BhI_UB7qH8IGVM1ZYnml8pxBk';
   const headers: Record<string, string> = {
     'Content-Type': 'application/json'
   };
@@ -80,21 +82,15 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     return headers;
   }
 
+  // 2. Fall back only to a verified (non-anonymous) Supabase Auth session
   try {
-    let { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      const { data, error } = await supabase.auth.signInAnonymously();
-      if (!error && data?.session) {
-        session = data.session;
-      }
-    }
-    if (session?.access_token) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const isAnonSession = Boolean((session?.user as any)?.is_anonymous);
+    if (session?.access_token && !isAnonSession) {
       headers['Authorization'] = `Bearer ${session.access_token}`;
-    } else {
-      headers['Authorization'] = `Bearer ${anonKey}`;
     }
-  } catch (e) {
-    headers['Authorization'] = `Bearer ${anonKey}`;
+  } catch {
+    // Do not escalate to anonymous or hardcoded keys
   }
 
   return headers;
@@ -123,8 +119,10 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     };
 
     const controller = new AbortController();
-    const timeoutMs = method === 'GET' ? 3000 : 2500;
+    const isAnalyticsOrSync = path.includes('/analytics/') || path.includes('/external-flights') || path.includes('/operations-log');
+    const timeoutMs = isAnalyticsOrSync ? 30000 : (method === 'GET' ? 15000 : 12000);
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const reqStartMs = Date.now();
 
     try {
       const res = await fetch(url, {
@@ -134,9 +132,19 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       });
       clearTimeout(timeoutId);
 
-      // Reset circuit breaker on successful response
+      // Passive authoritative clock alignment from X-Server-Time-Ms response header
+      const serverTimeHeader = res.headers.get('X-Server-Time-Ms');
+      if (serverTimeHeader) {
+        const parsedMs = Number(serverTimeHeader);
+        if (Number.isFinite(parsedMs)) {
+          serverTimeService.syncFromResponseHeader(parsedMs, Math.max(0, Date.now() - reqStartMs));
+        }
+      }
+
+      // Any HTTP response proves connectivity; reset circuit breaker
       isApiOffline = false;
       apiOfflineUntil = 0;
+      consecutiveNetworkFailures = 0;
 
       if (!res.ok) {
         const errorBody = await res.json().catch(() => ({ error: res.statusText }));
@@ -146,14 +154,18 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
       return res.json() as Promise<T>;
     } catch (err: any) {
       clearTimeout(timeoutId);
-      // Trip circuit breaker on connection issues or aborts
-      const isNetworkIssue = err?.name === 'AbortError' || 
-        err?.message?.includes('Failed to fetch') || 
+      // Only trip circuit breaker on genuine network outage after consecutive failures (never single slow abort)
+      const isHardNetworkOutage =
+        err?.message?.includes('Failed to fetch') ||
         err?.message?.includes('NetworkError') ||
-        err?.message?.includes('ERR_CONNECTION_CLOSED');
-      if (isNetworkIssue) {
-        isApiOffline = true;
-        apiOfflineUntil = serverTimeService.getServerEpochMs() + CIRCUIT_BREAKER_COOLDOWN_MS;
+        err?.message?.includes('ERR_CONNECTION_CLOSED') ||
+        err?.message?.includes('ERR_NETWORK');
+      if (isHardNetworkOutage) {
+        consecutiveNetworkFailures += 1;
+        if (consecutiveNetworkFailures >= CIRCUIT_BREAKER_THRESHOLD) {
+          isApiOffline = true;
+          apiOfflineUntil = serverTimeService.getServerEpochMs() + CIRCUIT_BREAKER_COOLDOWN_MS;
+        }
       }
       throw err;
     }
@@ -612,5 +624,21 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(logData)
     })
+  },
+
+  // ── Forecast & Historical BigQuery Analytics ──────────────────────────────
+  analytics: {
+    getForecastBaseline: (days = 30, force = false) => {
+      const params = new URLSearchParams({ days: String(days) });
+      if (force) params.append('force', 'true');
+      return apiFetch<{
+        windowDays: number;
+        generatedAt: string;
+        jetA1: { dailyAverage: number; avg7d: number; avg30d: number; daysObserved: number; hourlyProfile: number[]; byDay: Array<{ date: string; liters: number; flights: number }> };
+        diesel: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
+        petrol: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
+        bridging: { dailyAverage: number; avgDailyTrips: number };
+      }>(`/analytics/forecast-baseline?${params.toString()}`);
+    }
   }
 };

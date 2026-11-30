@@ -352,7 +352,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
       {/* Tab Selector */}
       <div className="mb-6 flex justify-center sm:justify-start">
-        <div className="bg-surface-dim p-1.5 rounded-[22px] border border-outline flex relative w-full max-w-[340px] sm:max-w-none sm:w-[680px] shadow-inner overflow-hidden">
+        <div className="bg-surface-dim p-1.5 rounded-[22px] border border-outline flex relative w-full max-w-[640px] shadow-inner overflow-hidden">
           <div 
             className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] kinetic-gradient rounded-[18px] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium ${
               activeTab === 'shipment' ? 'translate-x-full' : 'translate-x-0'
@@ -721,9 +721,8 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
               <table className="w-full border-collapse text-left text-xs table-fixed min-w-[1000px]">
                 <thead>
                   <tr>
-                    <th className="sticky left-0 bg-surface border-r border-b border-outline px-2 sm:px-5 py-4 font-black uppercase text-on-surface tracking-wider w-14 sm:w-64 z-20 text-center sm:text-left">
-                      <span className="hidden sm:inline">Parameter</span>
-                      <span className="inline sm:hidden flex justify-center"><Sliders className="w-4 h-4 text-primary" /></span>
+                    <th className="sticky left-0 bg-surface border-r border-b border-outline px-3 sm:px-5 py-4 font-black uppercase text-on-surface tracking-wider w-36 sm:w-64 z-20 text-left">
+                      <span>Parameter</span>
                     </th>
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
@@ -770,7 +769,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Ship className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Vessel Name</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Vessel Name</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Vessel Name
                         </div>
@@ -800,7 +799,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Calendar className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Date of Arrival</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Date of Arrival</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Date of Arrival
                         </div>
@@ -834,7 +833,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Clock className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Days until / between arrival</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Days until / between arrival</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Days until / between arrival
                         </div>
@@ -854,7 +853,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Opening Stock [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Opening Stock [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Opening Stock [L]
                         </div>
@@ -874,7 +873,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Layers className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Order Quantity [MT]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Order Quantity [MT]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Order Quantity [MT]
                         </div>
@@ -909,7 +908,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Layers className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Order Quantity [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Order Quantity [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Order Quantity [L]
                         </div>
@@ -933,7 +932,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">5-Yr Recommended Qty [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">5-Yr Recommended Qty [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           5-Yr Recommended Qty [L]
                         </div>
@@ -958,7 +957,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Total Estimated Sales [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Total Estimated Sales [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Total Estimated Sales [L]
                         </div>
@@ -978,7 +977,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Info className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Available Ullage at arrival [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Available Ullage at arrival [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Available Ullage at arrival [L]
                         </div>
@@ -998,7 +997,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Closing Stock [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Closing Stock [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Closing Stock [L]
                         </div>
@@ -1018,7 +1017,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Info className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Remaining Ullage after receipt [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Remaining Ullage after receipt [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Remaining Ullage after receipt [L]
                         </div>
@@ -1055,7 +1054,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <ShieldCheck className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Dead Stock [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Dead Stock [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Dead Stock [L]
                         </div>
@@ -1090,7 +1089,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Stock available at arrival [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Stock available at arrival [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Stock available at arrival [L]
                         </div>
@@ -1110,7 +1109,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Average Daily Sales [L]</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Average Daily Sales [L]</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Average Daily Sales [L]
                         </div>
@@ -1145,7 +1144,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
                       <div className="flex items-center justify-center sm:justify-start h-12">
                         <Clock className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="hidden sm:inline">Stock days at arrival</span>
+                        <span className="inline text-[10px] sm:text-xs leading-tight">Stock days at arrival</span>
                         <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
                           Stock days at arrival
                         </div>

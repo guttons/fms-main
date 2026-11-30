@@ -14,8 +14,30 @@ interface WebPushPayload {
   url: string;
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   try {
+    // Authenticate incoming cron/scheduler trigger via dedicated secret (never allow unauthenticated public execution)
+    const expectedCronSecret = Deno.env.get('CRON_SECRET') || Deno.env.get('INTERNAL_WEBHOOK_SECRET') || '';
+    if (!expectedCronSecret) {
+      return new Response(JSON.stringify({ error: 'CRON_SECRET / INTERNAL_WEBHOOK_SECRET is not configured' }), { status: 500 });
+    }
+    const authHeader = req.headers.get('authorization') || '';
+    const bearerSecret = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const headerSecret = req.headers.get('x-cron-secret') || req.headers.get('x-webhook-secret') || '';
+    const provided = bearerSecret || headerSecret;
+    if (!provided || !constantTimeEqual(provided, expectedCronSecret)) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
     const bigQueryApiUrl = Deno.env.get('BIGQUERY_API_URL') || 'https://fms-bigquery-api-808402455416.us-central1.run.app';
@@ -140,9 +162,16 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 2. Insert generated alerts to Supabase
+    // 2. Insert generated alerts to Supabase with deep-link & fullscreen metadata
+    let insertedAlerts: any[] = [];
     if (alertsToSend.length > 0) {
-      await supabase.from('alerts').insert(alertsToSend);
+      const enrichedAlerts = alertsToSend.map((a) => ({
+        ...a,
+        requires_fullscreen: true,
+        deep_link: `/?view=intoplane&fullscreen=1&flight=${encodeURIComponent(a.flight_number || '')}&alertType=${encodeURIComponent(a.alert_type || '')}`,
+      }));
+      const { data: createdRows } = await supabase.from('alerts').insert(enrichedAlerts).select('*');
+      insertedAlerts = createdRows || [];
     }
 
     // 3. Mark alert sent flags on flight jobs
@@ -150,40 +179,20 @@ Deno.serve(async (req: Request) => {
       await supabase.from('flight_jobs').update(update.fields).eq('id', update.id);
     }
 
-    // 4. Dispatch push notifications via Cloud Run API
-    if (alertsToSend.length > 0) {
-      const recipientIds = Array.from(new Set(alertsToSend.map(a => a.assigned_staff_id).filter(Boolean)));
-      if (recipientIds.length > 0) {
-        const { data: subscriptions } = await supabase
-          .from('push_subscriptions')
-          .select('*')
-          .in('user_id', recipientIds);
-
-        if (subscriptions && subscriptions.length > 0) {
-          const webhookSecret = Deno.env.get('FMS_WEBHOOK_SECRET') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-          for (const alert of alertsToSend) {
-            const staffSubs = subscriptions.filter((s: any) => s.user_id === alert.assigned_staff_id);
-            if (staffSubs.length > 0) {
-              const payload: WebPushPayload = {
-                title: alert.alert_type === 'ETA_5MIN' ? '🚨 ETA CRITICAL: ~5 Minutes' : '⏰ ETA WARNING: ~15 Minutes',
-                body: alert.message,
-                alertType: alert.alert_type,
-                flightNumber: alert.flight_number,
-                metadata: alert.metadata,
-                urgency: alert.severity === 'critical' ? 'high' : 'normal',
-                url: '/'
-              };
-
-              await fetch(`${bigQueryApiUrl}/api/push/send`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...(webhookSecret ? { 'X-Webhook-Secret': webhookSecret } : {})
-                },
-                body: JSON.stringify({ subscriptions: staffSubs, payload })
-              }).catch(e => console.warn('Push send failed in Edge Function:', e));
-            }
-          }
+    // 4. Trigger native send-web-push Edge Function (atomically claims push_sent_at IS NULL)
+    if (insertedAlerts.length > 0) {
+      for (const inserted of insertedAlerts) {
+        try {
+          await fetch(`${supabaseUrl}/functions/v1/send-web-push`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${supabaseServiceKey}`,
+            },
+            body: JSON.stringify({ alertId: inserted.id }),
+          });
+        } catch (e) {
+          console.warn('[eta-monitor] send-web-push invoke failed:', e);
         }
       }
     }

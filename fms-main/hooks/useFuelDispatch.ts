@@ -38,13 +38,8 @@ export interface CrewRecipients {
 const formatTimeSafe = (timeVal?: string) => {
   if (!timeVal) return '';
   if (/^\d{1,2}:\d{2}$/.test(timeVal.trim())) return timeVal.trim();
-  try {
-    const d = new Date(timeVal);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    }
-  } catch {}
-  return timeVal;
+  const formatted = serverTimeService.formatMaldivesTime(timeVal);
+  return formatted || timeVal;
 };
 
 export const useFuelDispatch = (user?: any) => {

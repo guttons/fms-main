@@ -159,7 +159,7 @@ const ReceiptModal: React.FC<{ data: ReceiptData; onClose: () => void }> = ({ da
       {/* Modal Container */}
       <div id="fms-receipt-print-root" className="fixed inset-0 z-[201] flex items-center justify-center p-4 pointer-events-none">
         <div 
-          className={`w-full ${data.isDetailedReport ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90vh] flex flex-col overflow-hidden rounded-2xl shadow-2xl pointer-events-auto animate-in fade-in zoom-in-95 duration-300`} 
+          className={`w-full ${data.isDetailedReport ? 'max-w-4xl' : 'max-w-2xl'} max-h-[90dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl pointer-events-auto animate-in fade-in zoom-in-95 duration-300`} 
           style={{ background: 'var(--color-surface)' }}
         >
           
@@ -1267,14 +1267,13 @@ export const TankerDischarge: React.FC = () => {
                     )}
                   </div>
                   
-                  {/* Wrap in scrolling card for mobile views */}
-                  <div className="overflow-x-auto custom-scrollbar border border-outline rounded-2xl bg-surface-dim/20 shadow-inner overflow-hidden mb-6">
-                    <table className={`w-full text-left border-collapse text-[11px] font-mono text-on-surface table-fixed transition-all duration-300 ${showTank2 ? 'min-w-[550px]' : 'min-w-[276px] lg:min-w-0'}`}>
+                  {/* Wrap in scrolling card for mobile views (no conflicting overflow-hidden) */}
+                  <div className="table-responsive-container custom-scrollbar border border-outline rounded-2xl bg-surface-dim/20 shadow-inner mb-6">
+                    <table className={`w-full text-left border-collapse text-[11px] font-mono text-on-surface table-fixed transition-all duration-300 ${showTank2 ? 'min-w-[680px]' : 'min-w-[440px] lg:min-w-0'}`}>
                       <thead>
                         <tr className="border-b border-outline">
-                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-3 px-2 text-center font-black uppercase text-on-surface-dim tracking-wider w-14 md:w-56 z-20">
-                            <span className="hidden md:inline">Parameter</span>
-                            <span className="inline md:hidden flex justify-center"><Sliders className="w-4 h-4 text-primary" /></span>
+                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-3 px-2.5 text-left font-black uppercase text-on-surface-dim tracking-wider w-32 sm:w-44 md:w-56 z-20">
+                            <span>Parameter</span>
                           </th>
                           <th className="py-3 px-2 text-center font-black uppercase text-primary tracking-wider" colSpan={2}>Tank 1 Details</th>
                           {showTank2 && (
@@ -1313,7 +1312,7 @@ export const TankerDischarge: React.FC = () => {
                           <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Database className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="hidden md:inline">Receiving Tank ID</span>
+                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Receiving Tank ID</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Receiving Tank ID
                               </div>
@@ -1358,7 +1357,7 @@ export const TankerDischarge: React.FC = () => {
                           <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Ruler className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="hidden md:inline">Gross Dip (mm)</span>
+                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Gross Dip (mm)</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Gross Dip (mm)
                               </div>
@@ -1407,7 +1406,7 @@ export const TankerDischarge: React.FC = () => {
                           <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="hidden md:inline">Table Volume (KL)</span>
+                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Table Volume (KL)</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Table Volume (KL)
                               </div>
@@ -1461,7 +1460,7 @@ export const TankerDischarge: React.FC = () => {
                             <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                               <div className="flex items-center justify-center md:justify-start">
                                 <Layers className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                <span className="hidden md:inline">Roof Correction (KL)</span>
+                                <span className="inline text-[10px] sm:text-[11px] leading-tight">Roof Correction (KL)</span>
                                 <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                   Roof Correction (KL)
                                 </div>
@@ -1517,7 +1516,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Waves className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Water Dip (mm)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Water Dip (mm)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Water Dip (mm)
                                   </div>
@@ -1564,7 +1563,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Water Quantity (KL)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Water Quantity (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Water Quantity (KL)
                                   </div>
@@ -1615,7 +1614,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Scale className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Volume Less Water (KL)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Volume Less Water (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Volume Less Water (KL)
                                   </div>
@@ -1642,7 +1641,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <GitCommit className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Line Quantity (KL)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Line Quantity (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Line Quantity (KL)
                                   </div>
@@ -1696,7 +1695,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Scale className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Lab Observed Density</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Density</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Lab Observed Density (g/cm³)
                                   </div>
@@ -1748,7 +1747,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Thermometer className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Lab Observed Temp (°C)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Temp (°C)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Lab Observed Temp (°C)
                                   </div>
@@ -1801,7 +1800,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Scale className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="hidden md:inline">Density @ 15°C (ASTM 53B)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Density @ 15°C (ASTM 53B)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Density @ 15°C (g/cm³) (ASTM 53B)
                                   </div>
@@ -1854,7 +1853,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Percent className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="hidden md:inline">W.C.F</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">W.C.F</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     W.C.F
                                   </div>
@@ -1883,7 +1882,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Thermometer className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="hidden md:inline">Tank Temperature (°C)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Tank Temperature (°C)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Tank Temperature (°C)
                                   </div>
@@ -1936,7 +1935,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Sliders className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="hidden md:inline">VCF 54B</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">VCF 54B</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Volume Correction Factor (VCF 54B)
                                   </div>
@@ -1965,7 +1964,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-900 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-sky-900 opacity-60 shrink-0" />
-                                  <span className="hidden md:inline">Kilo Litres @ 15°C</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Kilo Litres @ 15°C</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Kilo Litres @ 15°C
                                   </div>
@@ -1994,7 +1993,7 @@ export const TankerDischarge: React.FC = () => {
                               <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <ClipboardCheck className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-60 shrink-0" />
-                                  <span className="hidden md:inline">Receipt @ 15°C (KL)</span>
+                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Receipt @ 15°C (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Receipt @ 15°C (KL)
                                   </div>
@@ -2018,7 +2017,7 @@ export const TankerDischarge: React.FC = () => {
                             <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                               <div className="flex items-center justify-center md:justify-start">
                                 <ClipboardCheck className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-60 shrink-0" />
-                                <span className="hidden md:inline">Total Observed Volume (KL)</span>
+                                <span className="inline text-[10px] sm:text-[11px] leading-tight">Total Observed Volume (KL)</span>
                                 <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                   Total Observed Volume (KL)
                                 </div>

@@ -154,7 +154,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
 
       const { error } = await supabase.from('staff')
         .update(updates)
-        .or(`id.eq.${user.id},employee_id.eq.${user.id}`);
+        .eq('id', user.id);
 
       if (error) {
         console.warn('[Staff Tracker] Failed to update status in Supabase:', error.message || error);
@@ -209,7 +209,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
         const { error } = await supabase.from('staff').update({ 
           current_location: locationData,
           last_active_at: serverTimeService.getServerIso() 
-        }).or(`id.eq.${user.id},employee_id.eq.${user.id}`);
+        }).eq('id', user.id);
 
         if (error) {
           console.warn('[Staff Tracker] Failed to sync location to Supabase:', error.message || error);
@@ -338,7 +338,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           if (ENABLE_REMOTE_STAFF_TRACKING) {
             const { error } = await supabase.from('staff')
               .update({ last_active_at: serverTimeService.getServerIso() })
-              .or(`id.eq.${user.id},employee_id.eq.${user.id}`);
+              .eq('id', user.id);
             if (error) {
               console.warn('[Staff Tracker] Heartbeat update failed:', error.message || error);
             }
@@ -386,7 +386,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           supabase.from('staff').update({ 
             current_status: 'OFFLINE', 
             last_active_at: serverTimeService.getServerIso() 
-          }).or(`id.eq.${user.id},employee_id.eq.${user.id}`).then();
+          }).eq('id', user.id).then();
         }
       };
       

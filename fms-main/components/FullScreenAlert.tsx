@@ -1,16 +1,18 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { Alert } from '../types';
-import { Bell, BellRing, Fuel, Ban, Clock, AlertTriangle, ChevronRight, Check, PlaneLanding, Users } from 'lucide-react';
+import { Bell, BellRing, Fuel, Ban, Clock, AlertTriangle, ChevronRight, Check, PlaneLanding, Users, ArrowUpRight } from 'lucide-react';
 import { Logo } from './Logo';
 import { alertSoundEngine } from '../utils/alertSounds';
 import { serverTimeService } from '../services/serverTimeService';
+import { getModuleLabel, resolveAlertRoute } from '../utils/notificationRouting';
 
 interface FullScreenAlertProps {
   alert: Alert;
   onAcknowledge: (alertId: string) => void;
+  onAcknowledgeAndNavigate?: (alertId: string, targetView: string, flightNumber?: string, vehicleId?: string) => void;
 }
 
-export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAcknowledge }) => {
+export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAcknowledge, onAcknowledgeAndNavigate }) => {
   const trackRef = useRef<HTMLDivElement>(null);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -255,22 +257,40 @@ export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAckno
     Icon = PlaneLanding;
   }
 
+  const resolvedRoute = resolveAlertRoute(alert);
+  const targetModuleLabel = getModuleLabel(resolvedRoute.targetView);
+
+  const handleAcknowledgeAndOpen = useCallback(() => {
+    if (isAcknowledgingRef.current) return;
+    isAcknowledgingRef.current = true;
+    setIsAcknowledged(true);
+    setIsDragging(false);
+    if (navigator.vibrate) {
+      try { navigator.vibrate(100); } catch {}
+    }
+    if (onAcknowledgeAndNavigate) {
+      onAcknowledgeAndNavigate(alert.id, resolvedRoute.targetView, resolvedRoute.flightNumber, resolvedRoute.vehicleId);
+    } else {
+      onAcknowledge(alert.id);
+    }
+  }, [alert.id, onAcknowledge, onAcknowledgeAndNavigate, resolvedRoute]);
+
   return (
     <div 
       onClick={() => alertSoundEngine.unlock()}
-      className="fixed inset-0 z-[9999999] flex flex-col items-center justify-center bg-black/80 backdrop-blur-xl p-4 sm:p-8"
+      className="fixed inset-0 z-[9999999] flex flex-col items-center justify-center bg-black/80 backdrop-blur-xl p-4 sm:p-8 overflow-y-auto"
     >
-      <div className="absolute top-8 left-1/2 -translate-x-1/2 flex items-center gap-3">
+      <div className="mb-4 flex items-center gap-3 shrink-0">
         <Logo className="w-8 h-8 sm:w-10 sm:h-10" />
         <div className="text-on-surface text-xl sm:text-2xl font-black tracking-widest uppercase">FMS Alert</div>
       </div>
 
-      <div className={`relative w-full max-w-lg bg-surface border-2 ${themeBorderClass} rounded-3xl shadow-premium p-6 sm:p-10 flex flex-col items-center text-center overflow-hidden ${pulsingBorderClass}`}>
+      <div className={`relative w-full max-w-lg max-h-[85dvh] overflow-y-auto bg-surface border-2 ${themeBorderClass} rounded-3xl shadow-premium p-5 sm:p-9 flex flex-col items-center text-center ${pulsingBorderClass}`}>
         
         <div className={`absolute top-0 left-1/2 -translate-x-1/2 w-full h-1/2 ${themeBgClass} blur-[50px] rounded-full pointer-events-none`} />
 
-        <div className={`p-4 rounded-2xl ${themeBgClass} ${themeColorClass} mb-6 relative z-10`}>
-          <Icon className="w-12 h-12 sm:w-16 sm:h-16" />
+        <div className={`p-4 rounded-2xl ${themeBgClass} ${themeColorClass} mb-5 relative z-10`}>
+          <Icon className="w-11 h-11 sm:w-14 sm:h-14" />
         </div>
 
         <h2 className={`text-xl sm:text-2xl font-black uppercase tracking-widest ${themeColorClass} mb-2 relative z-10`}>
@@ -282,16 +302,16 @@ export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAckno
             ? 'FLIGHT ASSIGNED'
             : alert.alertType === 'CREW_UNASSIGNED'
             ? 'FLIGHT UNASSIGNED'
-            : (alert.alertType?.replace(/_/g, ' ') || 'ALERT')}
+            : (alert.alertType?.replace(/_/g, ' ') || (alert.severity === 'critical' ? 'CRITICAL ALERT' : 'OPERATIONAL ALERT'))}
         </h2>
 
-        {alert.message && (alert.alertType === 'ALERT_CANCELLED' || alert.alertType === 'CREW_ASSIGNED' || alert.alertType === 'CREW_UNASSIGNED') && (
-          <p className={`text-xs sm:text-sm font-bold max-w-sm mb-4 relative z-10 border px-3.5 py-2 rounded-xl ${
-            alert.alertType === 'ALERT_CANCELLED'
-              ? 'text-rose-300 bg-rose-500/10 border-rose-500/30'
+        {alert.message && (
+          <p className={`text-xs sm:text-sm font-bold max-w-md mb-4 relative z-10 border px-3.5 py-2.5 rounded-xl leading-relaxed ${
+            alert.alertType === 'ALERT_CANCELLED' || alert.severity === 'critical'
+              ? 'text-rose-200 bg-rose-500/10 border-rose-500/30'
               : alert.alertType === 'CREW_ASSIGNED'
-              ? 'text-cyan-300 bg-cyan-500/10 border-cyan-500/30'
-              : 'text-amber-300 bg-amber-500/10 border-amber-500/30'
+              ? 'text-cyan-200 bg-cyan-500/10 border-cyan-500/30'
+              : 'text-on-surface bg-surface-dim/80 border-outline'
           }`}>
             {alert.message}
           </p>
@@ -388,14 +408,26 @@ export const FullScreenAlert: React.FC<FullScreenAlertProps> = ({ alert, onAckno
           </div>
         </div>
 
-        {/* Fallback Tap to Acknowledge button */}
-        <button
-          type="button"
-          onClick={handleAcknowledge}
-          className="mt-3 text-[11px] font-black tracking-wider uppercase text-on-surface-dim hover:text-on-surface py-1.5 px-3 rounded-lg hover:bg-surface-dim active:scale-95 transition-all opacity-60 hover:opacity-100 z-10 cursor-pointer"
-        >
-          Tap to Acknowledge
-        </button>
+        {/* Direct Action: Acknowledge & Jump to Required Module */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2 z-10 w-full">
+          {onAcknowledgeAndNavigate && resolvedRoute.targetView && (
+            <button
+              type="button"
+              onClick={handleAcknowledgeAndOpen}
+              className="min-h-[44px] px-4 py-2 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-widest shadow-premium flex items-center gap-1.5 active:scale-95 transition-all cursor-pointer"
+            >
+              <span>Acknowledge & Open {targetModuleLabel}</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleAcknowledge}
+            className="min-h-[44px] text-[11px] font-black tracking-wider uppercase text-on-surface-dim hover:text-on-surface py-2 px-4 rounded-xl hover:bg-surface-dim active:scale-95 transition-all opacity-75 hover:opacity-100 cursor-pointer"
+          >
+            Tap to Acknowledge
+          </button>
+        </div>
 
       </div>
     </div>

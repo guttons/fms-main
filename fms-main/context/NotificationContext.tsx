@@ -113,7 +113,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   return (
     <NotificationContext.Provider value={{ notify, notifyWithAction, dismiss, clear }}>
       {children}
-      <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-[1000000] flex flex-col gap-2.5 pointer-events-none max-w-md w-auto sm:w-[400px]">
+      <div className="fixed bottom-24 lg:bottom-6 right-4 left-4 sm:left-auto sm:right-6 z-[1000000] flex flex-col gap-2.5 pointer-events-none max-w-md w-auto sm:w-[400px]">
         {notifications.slice(0, 3).map((n) => (
           <Toast 
             key={n.id} 
@@ -248,7 +248,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
           e.stopPropagation();
           handleDismiss();
         }}
-        className="flex items-center justify-center p-1 rounded-lg hover:bg-white/10 text-white/50 hover:text-white transition-colors shrink-0 self-start"
+        className="flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 -mt-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors shrink-0 self-start"
         title="Dismiss notification"
       >
         <X className="w-4 h-4" />

@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const EQ_ADMIN_ROLES = ['ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'];
 
 function mapRowToEquipment(row: any) {
   return {
@@ -33,7 +34,7 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
 });
 
 // POST /equipment
-router.post('/', requireAuth, async (req: Request, res: Response) => {
+router.post('/', requireAuth, requireRole(...EQ_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { name, type, status, currentVolume, maxCapacity, maintenanceDetails } = req.body;
     if (!name) {
@@ -118,7 +119,7 @@ router.patch('/:id/status', requireAuth, async (req: Request, res: Response) => 
 });
 
 // DELETE /equipment/:id
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', requireAuth, requireRole('ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('equipment').delete().eq('id', id);

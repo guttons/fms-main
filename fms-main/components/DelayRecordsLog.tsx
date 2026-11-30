@@ -273,32 +273,20 @@ export const DelayRecordsLog = React.forwardRef<DelayRecordsLogHandle, DelayReco
     setTelemetryRecord({ delay, flightLog, flightJob });
   };
 
-  // Date filtering logic
+  // Date filtering logic (pinned to authoritative main server Maldives UTC+5 date)
   const filteredData = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
-
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-    const yesterdayStr = yesterday.toISOString().split('T')[0];
-
-    const sevenDaysAgo = new Date(now);
-    sevenDaysAgo.setDate(now.getDate() - 7);
-
-    const firstOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const todayStr = serverTimeService.getServerDate();
+    const yesterdayStr = serverTimeService.getRelativeDate(-1);
+    const sevenDaysAgoStr = serverTimeService.getRelativeDate(-7);
+    const { year, month } = serverTimeService.getMaldivesParts();
+    const firstOfMonthStr = `${year}-${String(month).padStart(2, '0')}-01`;
 
     return (delayLogs || []).filter(item => {
       // Date preset
       if (datePreset === 'TODAY' && item.date !== todayStr) return false;
       if (datePreset === 'YESTERDAY' && item.date !== yesterdayStr) return false;
-      if (datePreset === 'LAST_7_DAYS') {
-        const itemDate = new Date(item.date);
-        if (itemDate < sevenDaysAgo) return false;
-      }
-      if (datePreset === 'THIS_MONTH') {
-        const itemDate = new Date(item.date);
-        if (itemDate < firstOfMonth) return false;
-      }
+      if (datePreset === 'LAST_7_DAYS' && item.date < sevenDaysAgoStr) return false;
+      if (datePreset === 'THIS_MONTH' && item.date < firstOfMonthStr) return false;
       if (datePreset === 'CUSTOM') {
         if (customStartDate && item.date < customStartDate) return false;
         if (customEndDate && item.date > customEndDate) return false;

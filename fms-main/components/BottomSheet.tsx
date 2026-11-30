@@ -28,6 +28,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   const [isRendered, setIsRendered] = useState(isOpen);
   const [isVisible, setIsVisible] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
   const dragStartY = useRef<number>(0);
   const currentTranslateY = useRef<number>(0);
   const isDragging = useRef(false);
@@ -87,8 +88,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Touch drag handlers with zero-lag requestAnimationFrame throttling and spring physics
+  // Touch drag handlers: only initiate sheet drag from handle/header OR when inner scroller is at top
   const handleTouchStart = useCallback((e: React.TouchEvent) => {
+    const target = e.target as HTMLElement | null;
+    const isInsideScroller = contentScrollRef.current && target && contentScrollRef.current.contains(target);
+    if (isInsideScroller && (contentScrollRef.current?.scrollTop || 0) > 2) {
+      isDragging.current = false;
+      return;
+    }
     isDragging.current = true;
     dragStartY.current = e.touches[0].clientY;
     dragStartTime.current = Date.now();
@@ -170,11 +177,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       {/* Floating Sheet Container (GPU Composited) */}
       <div
         ref={sheetRef}
-        className={`fixed bottom-0 left-0 right-0 z-[71] bg-surface border-t border-outline rounded-t-[28px] shadow-[0_-12px_48px_rgba(0,0,0,0.45)] transition-[transform,opacity] duration-350 ease-[cubic-bezier(0.32,0.72,0,1)] transform-gpu will-change-transform ${
+        className={`bottom-sheet-panel fixed bottom-0 left-0 right-0 z-[71] bg-surface border-t border-outline rounded-t-[28px] shadow-[0_-12px_48px_rgba(0,0,0,0.45)] transition-[transform,opacity] duration-350 ease-[cubic-bezier(0.32,0.72,0,1)] transform-gpu will-change-transform ${
           isVisible ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-90'
         }`}
         style={{
-          maxHeight: '82vh',
+          maxHeight: '85dvh',
           paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
         }}
         onTouchStart={handleTouchStart}
@@ -200,19 +207,20 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 haptic('TAP');
                 onClose();
               }}
-              className="p-1 -mr-1 rounded-full text-on-surface-dim hover:text-on-surface hover:bg-surface-dim active:scale-95 transition-all duration-150"
+              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full text-on-surface-dim hover:text-on-surface hover:bg-surface-dim active:scale-95 transition-all duration-150"
               aria-label="Close"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
         )}
 
         {/* Content Container */}
         <div
+          ref={contentScrollRef}
           className="overflow-y-auto custom-scrollbar px-2 py-1 overscroll-contain"
           style={{ 
-            maxHeight: 'calc(82vh - 65px)',
+            maxHeight: 'calc(85dvh - 76px)',
             WebkitOverflowScrolling: 'touch',
           }}
         >

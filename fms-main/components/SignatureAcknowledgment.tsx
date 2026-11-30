@@ -322,9 +322,9 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
             <button
               type="button"
               onClick={handleClear}
-              className="text-[9px] font-black uppercase tracking-wider text-rose-400 hover:text-rose-300 flex items-center gap-1 transition-colors cursor-pointer"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[10px] font-black uppercase tracking-wider text-rose-400 hover:text-rose-300 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
-              <RotateCcw className="w-3 h-3" /> Clear Signature
+              <RotateCcw className="w-3.5 h-3.5" /> Clear Signature
             </button>
           )}
         </div>

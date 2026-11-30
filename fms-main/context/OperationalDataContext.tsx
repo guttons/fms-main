@@ -1,6 +1,6 @@
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig } from '../types';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig } from '../types';
 import { EQUIPMENT, TANKS, MOCK_ALERTS } from '../constants';
 import { supabaseService } from '../services/supabaseService';
 import { scheduleImportService } from '../services/scheduleImportService';
@@ -61,6 +61,11 @@ interface OperationalDataContextType {
   alerts: Alert[];
   domesticAssignments: any[];
   flightLogs: FlightLog[];
+  fillingStationLogs: FlightLog[];
+  bridgingLogs: BridgingLog[];
+  lastTelemetrySyncAt: string;
+  refreshSupplementaryLogs: () => Promise<void>;
+  emitTelemetryPulse: (source: string) => void;
   isAlertsLoading: boolean;
   shipments: ShipmentData[];
   updateShipment: (index: number, fields: Partial<ShipmentData>) => void;
@@ -857,6 +862,14 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     } catch (e) {}
     return [];
   });
+  const [fillingStationLogs, setFillingStationLogs] = useState<FlightLog[]>([]);
+  const [bridgingLogs, setBridgingLogs] = useState<BridgingLog[]>([]);
+  const [lastTelemetrySyncAt, setLastTelemetrySyncAt] = useState<string>(() => serverTimeService.getServerIso());
+  const telemetryChannelRef = useRef<any>(null);
+  const bqPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const markTelemetrySync = useCallback(() => {
+    setLastTelemetrySyncAt(serverTimeService.getServerIso());
+  }, []);
   const [domesticAssignments, setDomesticAssignments] = useState<any[]>(() => {
     try {
       const saved = localStorage.getItem('fms_domestic_assignments');
@@ -925,8 +938,51 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     localStorage.setItem('fms_shipments', JSON.stringify(shipments));
   }, [shipments]);
 
+  const emitTelemetryPulse = useCallback((source: string) => {
+    markTelemetrySync();
+    try {
+      if (telemetryChannelRef.current) {
+        telemetryChannelRef.current.send({
+          type: 'broadcast',
+          event: 'telemetry_pulse',
+          payload: { source, at: serverTimeService.getServerIso(), by: appUser?.id || 'system' }
+        });
+      }
+    } catch {}
+  }, [appUser?.id, markTelemetrySync]);
+
+  const refreshSupplementaryLogs = useCallback(async () => {
+    if (!appUser) return;
+    try {
+      const todayStr = serverTimeService.getServerDate();
+      const [fsRes, brRes] = await Promise.all([
+        supabaseService.getFillingStationLogs({ startDate: todayStr, endDate: todayStr, limit: 200 }).catch(() => ({ logs: [] })),
+        supabaseService.getBridgingLogs({ startDate: todayStr, endDate: todayStr, limit: 200 }).catch(() => ({ logs: [] }))
+      ]);
+      if (fsRes?.logs) setFillingStationLogs(fsRes.logs);
+      if (brRes?.logs) setBridgingLogs(brRes.logs);
+      markTelemetrySync();
+    } catch (e) {
+      console.warn('[OperationalData] refreshSupplementaryLogs error:', e);
+    }
+  }, [appUser, markTelemetrySync]);
+
+  const persistShipments = useCallback((next: ShipmentData[]) => {
+    try {
+      localStorage.setItem('fms_shipments', JSON.stringify(next));
+    } catch {}
+    if (appUser) {
+      supabaseService.saveShipmentsPipeline(next).catch(console.warn);
+      emitTelemetryPulse('shipments');
+    }
+  }, [appUser, emitTelemetryPulse]);
+
   const updateShipment = (index: number, fields: Partial<ShipmentData>) => {
-    setShipments(prev => prev.map((s, i) => i === index ? { ...s, ...fields } : s));
+    setShipments(prev => {
+      const next = prev.map((s, i) => i === index ? { ...s, ...fields } : s);
+      persistShipments(next);
+      return next;
+    });
   };
 
   const addShipment = () => {
@@ -940,7 +996,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       lastDate.setDate(lastDate.getDate() + 19);
       const nextArrivalDate = lastDate.toISOString().split('T')[0];
 
-      return [
+      const next: ShipmentData[] = [
         ...prev,
         {
           id: String(nextNum),
@@ -952,16 +1008,21 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
           isCancelled: false,
           orderQtyMt: lastShipment ? lastShipment.orderQtyMt : 10000,
           averageSales: lastShipment ? lastShipment.averageSales : 700000,
-          deadStock: 2500000
+          deadStock: 2500000,
+          status: 'PLANNED'
         }
       ];
+      persistShipments(next);
+      return next;
     });
   };
 
   const removeShipment = () => {
     setShipments(prev => {
       if (prev.length <= 1) return prev;
-      return prev.slice(0, -1);
+      const next = prev.slice(0, -1);
+      persistShipments(next);
+      return next;
     });
   };
 
@@ -1144,16 +1205,26 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       }
       if (fetchedStaff && fetchedStaff.length > 0) setStaff(fetchedStaff);
       if (fetchedDelays && Array.isArray(fetchedDelays)) setDelayLogs(fetchedDelays);
-      // Fetch service tank setting
+      // Fetch service tank & shipments pipeline settings
       try {
-        const savedServiceTank = await supabaseService.getServiceTank();
+        const [savedServiceTank, savedShipments] = await Promise.all([
+          supabaseService.getServiceTank(),
+          supabaseService.getShipmentsPipeline()
+        ]);
         if (savedServiceTank) {
           setServiceTankIdState(savedServiceTank);
           localStorage.setItem('fms_service_tank', savedServiceTank);
         }
+        if (savedShipments && savedShipments.length > 0) {
+          setShipments(savedShipments);
+          localStorage.setItem('fms_shipments', JSON.stringify(savedShipments));
+        }
       } catch (e) {
-        console.warn('Failed to fetch service tank setting:', e);
+        console.warn('Failed to fetch app settings:', e);
       }
+      // Load today's filling station & bridging logs non-blocking for real-time Forecast telemetry
+      void refreshSupplementaryLogs();
+      markTelemetrySync();
       let finalDomAssign = fetchedDomAssign;
       if (!finalDomAssign || finalDomAssign.length === 0) {
         const todayStr = serverTimeService.getServerDate();
@@ -1187,41 +1258,6 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     }
   }, [appUser, selectedBriefingShift, selectedBriefingDate, refreshData]);
 
-  // Auto-subscribe logged-in staff device to Web Push notifications if permission is granted
-  useEffect(() => {
-    if (!appUser) return;
-    if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
-
-    let isMounted = true;
-
-    const syncPushSubscription = async () => {
-      try {
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          const vapidKey = await supabaseService.getVapidPublicKey();
-          const sub = await subscribeToWebPush(vapidKey);
-          if (sub && isMounted) {
-            await supabaseService.savePushSubscription(
-              appUser.id,
-              appUser.name,
-              appUser.role,
-              sub,
-              navigator.userAgent
-            );
-            console.log('[PWA] Auto-synced Web Push subscription for:', appUser.name);
-          }
-        }
-      } catch (err) {
-        console.warn('[PWA] Push auto-subscription sync skipped:', err);
-      }
-    };
-
-    syncPushSubscription();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [appUser?.id]);
-
   // Listen to Supabase auth changes to trigger a refresh of external flights when session is loaded
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -1251,10 +1287,20 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     const unsubscribeAppSettings = supabaseService.subscribeToAppSettings((key, value) => {
       if (key === 'service_tank' && value?.tankId) {
         setServiceTankIdState(value.tankId);
+        markTelemetrySync();
       }
       if (key === 'master_schedules' && value && Array.isArray(value.schedules)) {
         console.log("SYNC: Master schedules received from Supabase across devices. Count:", value.schedules.length);
         setInternationalSchedules(value.schedules);
+        markTelemetrySync();
+      }
+      if (key === 'tanker_shipments_pipeline' && value) {
+        const incoming = Array.isArray(value.shipments) ? value.shipments : (Array.isArray(value) ? value : null);
+        if (incoming && incoming.length > 0) {
+          setShipments(incoming);
+          try { localStorage.setItem('fms_shipments', JSON.stringify(incoming)); } catch {}
+          markTelemetrySync();
+        }
       }
     });
 
@@ -1276,13 +1322,10 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         loadedAlertIdsRef.current = existingIds;
         initialAlertsLoadedRef.current = true;
       } else {
-        // Notify for any new, unacknowledged alerts
+        // Record newly observed alert IDs (native OS push fallback is handled with deep-links in useDeviceNotifications)
         uniqueAlerts.forEach((alert) => {
           if (!loadedAlertIdsRef.current.has(alert.id)) {
             loadedAlertIdsRef.current.add(alert.id);
-            if (!alert.acknowledged) {
-              sendNativeNotification('New FMS Alert', alert.message);
-            }
           }
         });
       }
@@ -1318,6 +1361,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
           const fallbackMocks = TANKS.filter(mock => !liveIds.has(mock.id));
           return [...mappedLive, ...fallbackMocks];
         });
+        markTelemetrySync();
       }
     });
 
@@ -1332,6 +1376,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       console.log("SYNC: Flight jobs received from Supabase. Count:", updatedJobs.length);
       if (updatedJobs) {
         setFlightJobs(updatedJobs);
+        markTelemetrySync();
       }
     });
 
@@ -1374,17 +1419,48 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       })
       .subscribe();
 
+    const scheduleDebouncedBqRefresh = () => {
+      if (bqPulseTimerRef.current) clearTimeout(bqPulseTimerRef.current);
+      bqPulseTimerRef.current = setTimeout(() => {
+        supabaseService.getFlightLogs({ limit: 500 }).then((res: any) => {
+          const logsList = Array.isArray(res) ? res : (res?.logs || []);
+          if (logsList.length > 0) setFlightLogs(logsList);
+          markTelemetrySync();
+        }).catch(() => {});
+        void refreshSupplementaryLogs();
+      }, 2000);
+    };
+
     const channelDelayLogs = supabase
       .channel('public:delay_logs')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delay_logs' }, () => {
         supabaseService.getDelayLogs().then(data => {
           if (data) setDelayLogs(data);
+          markTelemetrySync();
         });
       })
       .subscribe();
 
+    // Cross-device real-time telemetry broadcast for BigQuery mutations & tanker discharge pulses
+    const channelTelemetryPulse = supabase
+      .channel('fms-telemetry-pulse', { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'telemetry_pulse' }, () => {
+        scheduleDebouncedBqRefresh();
+      })
+      .subscribe();
+    telemetryChannelRef.current = channelTelemetryPulse;
+
+    // Visibility-aware 60-second live FIDS flight telemetry auto-refresh
+    const fidsPollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshExternalFlights();
+    }, 60_000);
+
     return () => {
       console.log("PROVIDER: Tearing down listeners for user:", appUser.id);
+      clearInterval(fidsPollTimer);
+      if (bqPulseTimerRef.current) clearTimeout(bqPulseTimerRef.current);
+      telemetryChannelRef.current = null;
       if (unsubscribeAppSettings) unsubscribeAppSettings();
       if (unsubscribeAlerts) unsubscribeAlerts();
       if (unsubscribeEquipment) unsubscribeEquipment();
@@ -1395,6 +1471,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       if (channelDomAssign) channelDomAssign.unsubscribe();
       if (channelBriefing) channelBriefing.unsubscribe();
       if (channelDelayLogs) channelDelayLogs.unsubscribe();
+      if (channelTelemetryPulse) supabase.removeChannel(channelTelemetryPulse);
     };
   }, [appUser, selectedBriefingDate, selectedBriefingShift]);
 
@@ -1750,7 +1827,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       deduped.unshift(log);
       localStorage.setItem('fms_recent_flight_logs', JSON.stringify(deduped.slice(0, 100)));
     } catch (e) {}
-  }, []);
+    emitTelemetryPulse('flight-log');
+  }, [emitTelemetryPulse]);
 
   const deleteFlightLogEntry = useCallback((id: string, fallbackFlightNumber?: string, fallbackDeliveryNumber?: string, broadcast = true) => {
     let fn = fallbackFlightNumber || '';
@@ -2474,6 +2552,172 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     return ticketGeneratorService.previewNextTicket(category);
   }, []);
 
+  // Keep latest action references in a ref so contextValue memo only recalculates when DATA changes,
+  // eliminating unnecessary re-render cascades across all subscribed modules.
+  const actionsRef = useRef({
+    setSelectedBriefingShift,
+    setSelectedBriefingDate,
+    updateEquipmentStatus,
+    updateEquipment,
+    updateTankLevel,
+    updateBriefingInfo,
+    updateFlightJob,
+    addFlightJob,
+    deleteFlightJob,
+    updateFlightLog,
+    addFlightLogEntry,
+    deleteFlightLogEntry,
+    createAlert,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
+    clearAllAlerts,
+    deleteAlerts,
+    refreshData,
+    refreshExternalFlights,
+    refreshSupplementaryLogs,
+    emitTelemetryPulse,
+    updateDomesticAssignment,
+    addStaff,
+    updateStaff,
+    deleteStaff,
+    addEquipment,
+    deleteEquipment,
+    addTank,
+    updateTank,
+    deleteTank,
+    addVessel,
+    updateVessel,
+    deleteVessel,
+    updateShipment,
+    addShipment,
+    removeShipment,
+    setServiceTankId,
+    importInternationalSchedules,
+    saveInternationalSchedule,
+    deleteInternationalSchedule,
+    deleteAllInternationalSchedules,
+    toggleInternationalScheduleActive,
+    crossCheckDailyFlights,
+    getPredictiveUpliftForecast,
+    createDelayLog,
+    updateDelayLog,
+    deleteDelayLog,
+    isTicketAutoEnabled,
+    refreshTicketSequences,
+    generateTicketNumber,
+    updateTicketSequence,
+    previewNextTicketNumber
+  });
+  actionsRef.current = {
+    setSelectedBriefingShift,
+    setSelectedBriefingDate,
+    updateEquipmentStatus,
+    updateEquipment,
+    updateTankLevel,
+    updateBriefingInfo,
+    updateFlightJob,
+    addFlightJob,
+    deleteFlightJob,
+    updateFlightLog,
+    addFlightLogEntry,
+    deleteFlightLogEntry,
+    createAlert,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
+    clearAllAlerts,
+    deleteAlerts,
+    refreshData,
+    refreshExternalFlights,
+    refreshSupplementaryLogs,
+    emitTelemetryPulse,
+    updateDomesticAssignment,
+    addStaff,
+    updateStaff,
+    deleteStaff,
+    addEquipment,
+    deleteEquipment,
+    addTank,
+    updateTank,
+    deleteTank,
+    addVessel,
+    updateVessel,
+    deleteVessel,
+    updateShipment,
+    addShipment,
+    removeShipment,
+    setServiceTankId,
+    importInternationalSchedules,
+    saveInternationalSchedule,
+    deleteInternationalSchedule,
+    deleteAllInternationalSchedules,
+    toggleInternationalScheduleActive,
+    crossCheckDailyFlights,
+    getPredictiveUpliftForecast,
+    createDelayLog,
+    updateDelayLog,
+    deleteDelayLog,
+    isTicketAutoEnabled,
+    refreshTicketSequences,
+    generateTicketNumber,
+    updateTicketSequence,
+    previewNextTicketNumber
+  };
+
+  const stableActions = useMemo(() => ({
+    setSelectedBriefingShift: ((...a: Parameters<typeof setSelectedBriefingShift>) => actionsRef.current.setSelectedBriefingShift(...a)),
+    setSelectedBriefingDate: ((...a: Parameters<typeof setSelectedBriefingDate>) => actionsRef.current.setSelectedBriefingDate(...a)),
+    updateEquipmentStatus: ((...a: Parameters<typeof updateEquipmentStatus>) => actionsRef.current.updateEquipmentStatus(...a)),
+    updateEquipment: ((...a: Parameters<typeof updateEquipment>) => actionsRef.current.updateEquipment(...a)),
+    updateTankLevel: ((...a: Parameters<typeof updateTankLevel>) => actionsRef.current.updateTankLevel(...a)),
+    updateBriefingInfo: ((...a: Parameters<typeof updateBriefingInfo>) => actionsRef.current.updateBriefingInfo(...a)),
+    updateFlightJob: ((...a: Parameters<typeof updateFlightJob>) => actionsRef.current.updateFlightJob(...a)),
+    addFlightJob: ((...a: Parameters<typeof addFlightJob>) => actionsRef.current.addFlightJob(...a)),
+    deleteFlightJob: ((...a: Parameters<typeof deleteFlightJob>) => actionsRef.current.deleteFlightJob(...a)),
+    updateFlightLog: ((...a: Parameters<typeof updateFlightLog>) => actionsRef.current.updateFlightLog(...a)),
+    addFlightLogEntry: ((...a: Parameters<typeof addFlightLogEntry>) => actionsRef.current.addFlightLogEntry(...a)),
+    deleteFlightLogEntry: ((...a: Parameters<typeof deleteFlightLogEntry>) => actionsRef.current.deleteFlightLogEntry(...a)),
+    createAlert: ((...a: Parameters<typeof createAlert>) => actionsRef.current.createAlert(...a)),
+    acknowledgeAlert: ((...a: Parameters<typeof acknowledgeAlert>) => actionsRef.current.acknowledgeAlert(...a)),
+    acknowledgeAllAlerts: ((...a: Parameters<typeof acknowledgeAllAlerts>) => actionsRef.current.acknowledgeAllAlerts(...a)),
+    clearAllAlerts: (() => actionsRef.current.clearAllAlerts()),
+    deleteAlerts: ((...a: Parameters<typeof deleteAlerts>) => actionsRef.current.deleteAlerts(...a)),
+    refreshData: (() => actionsRef.current.refreshData()),
+    refreshExternalFlights: (() => actionsRef.current.refreshExternalFlights()),
+    refreshSupplementaryLogs: (() => actionsRef.current.refreshSupplementaryLogs()),
+    emitTelemetryPulse: ((...a: Parameters<typeof emitTelemetryPulse>) => actionsRef.current.emitTelemetryPulse(...a)),
+    updateDomesticAssignment: ((...a: Parameters<typeof updateDomesticAssignment>) => actionsRef.current.updateDomesticAssignment(...a)),
+    addStaff: ((...a: Parameters<typeof addStaff>) => actionsRef.current.addStaff(...a)),
+    updateStaff: ((...a: Parameters<typeof updateStaff>) => actionsRef.current.updateStaff(...a)),
+    deleteStaff: ((...a: Parameters<typeof deleteStaff>) => actionsRef.current.deleteStaff(...a)),
+    addEquipment: ((...a: Parameters<typeof addEquipment>) => actionsRef.current.addEquipment(...a)),
+    deleteEquipment: ((...a: Parameters<typeof deleteEquipment>) => actionsRef.current.deleteEquipment(...a)),
+    addTank: ((...a: Parameters<typeof addTank>) => actionsRef.current.addTank(...a)),
+    updateTank: ((...a: Parameters<typeof updateTank>) => actionsRef.current.updateTank(...a)),
+    deleteTank: ((...a: Parameters<typeof deleteTank>) => actionsRef.current.deleteTank(...a)),
+    addVessel: ((...a: Parameters<typeof addVessel>) => actionsRef.current.addVessel(...a)),
+    updateVessel: ((...a: Parameters<typeof updateVessel>) => actionsRef.current.updateVessel(...a)),
+    deleteVessel: ((...a: Parameters<typeof deleteVessel>) => actionsRef.current.deleteVessel(...a)),
+    updateShipment: ((...a: Parameters<typeof updateShipment>) => actionsRef.current.updateShipment(...a)),
+    addShipment: (() => actionsRef.current.addShipment()),
+    removeShipment: (() => actionsRef.current.removeShipment()),
+    setServiceTankId: ((...a: Parameters<typeof setServiceTankId>) => actionsRef.current.setServiceTankId(...a)),
+    importInternationalSchedules: ((...a: Parameters<typeof importInternationalSchedules>) => actionsRef.current.importInternationalSchedules(...a)),
+    saveInternationalSchedule: ((...a: Parameters<typeof saveInternationalSchedule>) => actionsRef.current.saveInternationalSchedule(...a)),
+    deleteInternationalSchedule: ((...a: Parameters<typeof deleteInternationalSchedule>) => actionsRef.current.deleteInternationalSchedule(...a)),
+    deleteAllInternationalSchedules: (() => actionsRef.current.deleteAllInternationalSchedules()),
+    toggleInternationalScheduleActive: ((...a: Parameters<typeof toggleInternationalScheduleActive>) => actionsRef.current.toggleInternationalScheduleActive(...a)),
+    crossCheckDailyFlights: ((...a: Parameters<typeof crossCheckDailyFlights>) => actionsRef.current.crossCheckDailyFlights(...a)),
+    getPredictiveUpliftForecast: ((...a: Parameters<typeof getPredictiveUpliftForecast>) => actionsRef.current.getPredictiveUpliftForecast(...a)),
+    createDelayLog: ((...a: Parameters<typeof createDelayLog>) => actionsRef.current.createDelayLog(...a)),
+    updateDelayLog: ((...a: Parameters<typeof updateDelayLog>) => actionsRef.current.updateDelayLog(...a)),
+    deleteDelayLog: ((...a: Parameters<typeof deleteDelayLog>) => actionsRef.current.deleteDelayLog(...a)),
+    isTicketAutoEnabled: ((...a: Parameters<typeof isTicketAutoEnabled>) => actionsRef.current.isTicketAutoEnabled(...a)),
+    refreshTicketSequences: (() => actionsRef.current.refreshTicketSequences()),
+    generateTicketNumber: ((...a: Parameters<typeof generateTicketNumber>) => actionsRef.current.generateTicketNumber(...a)),
+    updateTicketSequence: ((...a: Parameters<typeof updateTicketSequence>) => actionsRef.current.updateTicketSequence(...a)),
+    previewNextTicketNumber: ((...a: Parameters<typeof previewNextTicketNumber>) => actionsRef.current.previewNextTicketNumber(...a))
+  }), []);
+
   const contextValue = useMemo(() => ({
     equipment: equipment || [],
     tanks: tanks || [],
@@ -2482,71 +2726,25 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     domesticFlights: mergedDomesticFlights || [],
     externalFlights: externalFlights || [],
     isExternalFlightsLoading,
-    refreshExternalFlights,
     briefingInfo: briefingInfo || { info: [], dieselNeeds: [], staffAssignments: undefined },
     selectedBriefingShift,
-    setSelectedBriefingShift,
     selectedBriefingDate,
-    setSelectedBriefingDate,
-    updateEquipmentStatus,
-    updateEquipment,
-    updateTankLevel,
-    updateBriefingInfo,
-    updateFlightJob,
-    addFlightJob,
-    deleteFlightJob,
-    updateFlightLog,
-    addFlightLogEntry,
-    deleteFlightLogEntry,
-    createAlert,
-    acknowledgeAlert,
-    acknowledgeAllAlerts,
-    clearAllAlerts,
-    deleteAlerts,
-    refreshData,
     isLoading,
     alerts: alerts || [],
     domesticAssignments: domesticAssignments || [],
-    updateDomesticAssignment,
     flightLogs: flightLogs || [],
+    fillingStationLogs: fillingStationLogs || [],
+    bridgingLogs: bridgingLogs || [],
+    lastTelemetrySyncAt,
     isAlertsLoading,
     staff: staff || [],
-    addStaff,
-    updateStaff,
-    deleteStaff,
-    addEquipment,
-    deleteEquipment,
-    addTank,
-    updateTank,
-    deleteTank,
     vessels: vessels || [],
-    addVessel,
-    updateVessel,
-    deleteVessel,
     shipments: shipments || [],
-    updateShipment,
-    addShipment,
-    removeShipment,
     serviceTankId,
-    setServiceTankId,
     internationalSchedules: internationalSchedules || [],
-    importInternationalSchedules,
-    saveInternationalSchedule,
-    deleteInternationalSchedule,
-    deleteAllInternationalSchedules,
-    toggleInternationalScheduleActive,
-    crossCheckDailyFlights,
-    getPredictiveUpliftForecast,
     delayLogs: delayLogs || [],
-    createDelayLog,
-    updateDelayLog,
-    deleteDelayLog,
     ticketSequences,
-    isTicketAutoEnabled,
-    refreshTicketSequences,
-    generateTicketNumber,
-    updateTicketSequence,
-    previewNextTicketNumber
+    ...stableActions
   }), [
     equipment,
     tanks,
@@ -2555,71 +2753,25 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     mergedDomesticFlights,
     externalFlights,
     isExternalFlightsLoading,
-    refreshExternalFlights,
     briefingInfo,
     selectedBriefingShift,
-    setSelectedBriefingShift,
     selectedBriefingDate,
-    setSelectedBriefingDate,
-    updateEquipmentStatus,
-    updateEquipment,
-    updateTankLevel,
-    updateBriefingInfo,
-    updateFlightJob,
-    addFlightJob,
-    deleteFlightJob,
-    updateFlightLog,
-    addFlightLogEntry,
-    deleteFlightLogEntry,
-    createAlert,
-    acknowledgeAlert,
-    acknowledgeAllAlerts,
-    clearAllAlerts,
-    deleteAlerts,
-    refreshData,
     isLoading,
     alerts,
     domesticAssignments,
-    updateDomesticAssignment,
     flightLogs,
+    fillingStationLogs,
+    bridgingLogs,
+    lastTelemetrySyncAt,
     isAlertsLoading,
     staff,
-    addStaff,
-    updateStaff,
-    deleteStaff,
-    addEquipment,
-    deleteEquipment,
-    addTank,
-    updateTank,
-    deleteTank,
     vessels,
-    addVessel,
-    updateVessel,
-    deleteVessel,
     shipments,
-    updateShipment,
-    addShipment,
-    removeShipment,
     serviceTankId,
-    setServiceTankId,
     internationalSchedules,
-    importInternationalSchedules,
-    saveInternationalSchedule,
-    deleteInternationalSchedule,
-    deleteAllInternationalSchedules,
-    toggleInternationalScheduleActive,
-    crossCheckDailyFlights,
-    getPredictiveUpliftForecast,
     delayLogs,
-    createDelayLog,
-    updateDelayLog,
-    deleteDelayLog,
     ticketSequences,
-    isTicketAutoEnabled,
-    refreshTicketSequences,
-    generateTicketNumber,
-    updateTicketSequence,
-    previewNextTicketNumber
+    stableActions
   ]);
 
   return (

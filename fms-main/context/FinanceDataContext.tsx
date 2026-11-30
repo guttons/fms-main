@@ -1690,11 +1690,33 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     }
   }, [user]);
 
-  // Sync with Supabase when user logs in
+  // Sync with Supabase when user logs in + live Realtime subscriptions for Forecast & Commercial visibility
   useEffect(() => {
-    if (user) {
-      refreshData();
-    }
+    if (!user) return;
+    refreshData();
+
+    const financeChannel = supabase
+      .channel('public:finance_realtime_sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fin_customers' }, () => {
+        supabaseService.getFinCustomers().then(data => {
+          if (data && data.length > 0) setCustomers(enrichCustomersWithDefaultHoldings(data));
+        }).catch(() => {});
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fin_procurement_prs' }, () => {
+        supabaseService.getFinProcurementPRs().then(data => {
+          if (data && data.length > 0) setProcurementPRs(data);
+        }).catch(() => {});
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'fin_mpd_sales' }, () => {
+        supabaseService.getFinMpdSales().then(data => {
+          if (data && data.length > 0) setMpdSales(data);
+        }).catch(() => {});
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(financeChannel);
+    };
   }, [user, refreshData]);
 
   // Upload SWIFT Payment copies by a customer

@@ -3811,7 +3811,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-10 space-y-6 sm:space-y-10 animate-in fade-in duration-700 min-h-screen relative overflow-y-auto overflow-x-hidden custom-scrollbar transition-colors">
+    <div className="p-3 sm:p-6 lg:p-10 space-y-6 sm:space-y-10 animate-in fade-in duration-700 relative overflow-x-hidden transition-colors">
       
       {/* Dynamic Background Pulse */}
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[100px] -mr-64 -mt-64 pointer-events-none"></div>
@@ -4012,7 +4012,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
             })()}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 w-full">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 w-full">
             {/* International Flights Card */}
             <div className="card-premium p-5 sm:p-8 space-y-6 sm:space-y-8 group hover-glow-primary w-full">
               <div className="flex justify-between items-center">
@@ -4530,7 +4530,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           ></div>
           
           {/* Modal content */}
-          <div className="card-premium p-6 sm:p-8 max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col space-y-6 relative z-10 shadow-2xl border border-outline scale-in-center animate-in fade-in zoom-in duration-200">
+          <div className="card-premium p-6 sm:p-8 max-w-2xl w-full max-h-[85dvh] overflow-hidden flex flex-col space-y-6 relative z-10 shadow-2xl border border-outline scale-in-center animate-in fade-in zoom-in duration-200">
             
             {/* Modal Header */}
             <div className="flex justify-between items-start border-b border-outline pb-4 shrink-0">

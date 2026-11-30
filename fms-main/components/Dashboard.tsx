@@ -15,6 +15,7 @@ import { equipmentBadgeClass, equipmentDotClass, equipmentBadgeSoftClass } from 
 import { TankStatusGrid } from './TankStatusGrid';
 import { StockIcon } from './StockIcon';
 import { serverTimeService } from '../services/serverTimeService';
+import { useServerClock } from '../hooks/useServerClock';
 import { cleanAircraftTypeName } from '../services/aircraftLookupService';
 
 const fmtVol = (n: number) => {
@@ -30,25 +31,26 @@ const formatRequestedDateTime = (raw?: string): string => {
     const d = new Date(raw);
     if (!isNaN(d.getTime())) {
       const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-      const day = String(d.getDate()).padStart(2, '0');
-      const month = months[d.getMonth()];
-      const year = d.getFullYear();
-      const hours = String(d.getHours()).padStart(2, '0');
-      const minutes = String(d.getMinutes()).padStart(2, '0');
-      if (!raw.includes('T') && !raw.includes(':')) return `${day}-${month}-${year}`;
-      return `${day}-${month}-${year} • ${hours}:${minutes}`;
+      const p = serverTimeService.getMaldivesParts(d.getTime());
+      const day = String(p.day).padStart(2, '0');
+      const month = months[p.month - 1];
+      const hours = String(p.hour).padStart(2, '0');
+      const minutes = String(p.minute).padStart(2, '0');
+      if (!raw.includes('T') && !raw.includes(':')) return `${day}-${month}-${p.year}`;
+      return `${day}-${month}-${p.year} • ${hours}:${minutes}`;
     }
   } catch {}
   return raw;
 };
 
-// Helper functions for real-time chart calculations
+// Helper functions for real-time chart calculations (pinned to Indian/Maldives UTC+5)
 const parseToLocalMinutes = (timeVal?: string): number | null => {
   if (!timeVal || timeVal === '--:--' || timeVal === 'N/A' || timeVal === '-') return null;
   if (typeof timeVal === 'string' && timeVal.includes('T')) {
     const d = new Date(timeVal);
     if (!isNaN(d.getTime())) {
-      return d.getHours() * 60 + d.getMinutes();
+      const p = serverTimeService.getMaldivesParts(d.getTime());
+      return p.hour * 60 + p.minute;
     }
   }
   const match = String(timeVal).trim().match(/^(\d{1,2}):(\d{2})/);
@@ -113,24 +115,75 @@ interface DashboardProps {
 }
 
 const ServerClockPill: React.FC = React.memo(() => {
-  const [time, setTime] = useState<Date>(() => serverTimeService.getServerTime());
+  const { mvtDisplayDate, mvtTimeWithSeconds, syncStatus } = useServerClock(1000);
+
+  return (
+    <div
+      className="bg-primary/10 text-primary px-3.5 py-2 rounded-xl font-black border border-primary/20 flex items-center text-[10px] uppercase tracking-widest gap-2"
+      title={`Synchronized with MACL FMS Master Server Time (${syncStatus.source.toUpperCase()} • RTT ${syncStatus.rttMs}ms • Offset ${syncStatus.offsetMs}ms)`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${syncStatus.synchronized ? 'bg-success animate-pulse' : 'bg-warning'}`} />
+      <Calendar className="w-3.5 h-3.5 shrink-0" />
+      <span>{mvtDisplayDate}</span>
+      <span className="opacity-40">|</span>
+      <Clock className="w-3.5 h-3.5 shrink-0" />
+      <span className="font-mono">{mvtTimeWithSeconds}</span>
+      <span className="text-[8px] font-bold opacity-70 hidden sm:inline">MVT</span>
+    </div>
+  );
+});
+
+const RotatingAirfieldCards: React.FC<{ serviceTankName: string }> = React.memo(({ serviceTankName }) => {
+  const [rotationIndex, setRotationIndex] = useState(0);
 
   useEffect(() => {
-    const timer = setInterval(() => {
+    const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setTime(serverTimeService.getServerTime());
-    }, 1000);
-    return () => clearInterval(timer);
+      setRotationIndex(prev => (prev + 1) % 2);
+    }, 5000);
+    return () => clearInterval(interval);
   }, []);
 
   return (
-    <div className="bg-primary/10 text-primary px-4 py-2 rounded-xl font-black border border-primary/20 flex items-center text-[10px] uppercase tracking-widest gap-2" title="Synchronized with MACL FMS Master Server Time">
-      <Calendar className="w-3.5 h-3.5" />
-      <span>{time.toLocaleDateString([], { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}</span>
-      <span className="opacity-40">|</span>
-      <Clock className="w-3.5 h-3.5" />
-      <span>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span>
-    </div>
+    <>
+      {/* Rotating Weather/Wind Card */}
+      <div className="card-premium p-6 border-outline flex flex-col justify-center items-center text-center group hover:bg-warning/5 transition-all duration-500 overflow-hidden relative min-h-[104px]">
+        <div className={`transition-all duration-500 transform ${rotationIndex === 0 ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 absolute'}`}>
+          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Wind Velocity</span>
+          <div className="flex items-baseline justify-center space-x-1">
+            <span className="text-2xl font-black text-on-surface">08</span>
+            <span className="text-xs font-bold text-warning italic">KTS</span>
+          </div>
+        </div>
+        <div className={`transition-all duration-500 transform ${rotationIndex === 1 ? 'translate-y-0 opacity-100' : '-translate-y-12 opacity-0 absolute'}`}>
+          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Weather</span>
+          <div className="flex items-center space-x-2">
+            <CloudSun className="w-5 h-5 text-warning" />
+            <span className="text-sm font-black text-on-surface uppercase">29°C / Clear</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Rotating Tank/Density Card */}
+      <div className="card-premium p-6 border-outline flex flex-col justify-center items-center text-center group hover:bg-primary/5 transition-all duration-500 overflow-hidden relative min-h-[104px]">
+        <div className={`transition-all duration-500 transform ${rotationIndex === 0 ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 absolute'}`}>
+          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Service Tank</span>
+          <div className="flex items-center space-x-2">
+            <Droplet className="w-4 h-4 text-primary" />
+            <span className="text-sm font-black text-on-surface uppercase tracking-tight">
+              {serviceTankName}
+            </span>
+          </div>
+        </div>
+        <div className={`transition-all duration-500 transform ${rotationIndex === 1 ? 'translate-y-0 opacity-100' : '-translate-y-12 opacity-0 absolute'}`}>
+          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Density</span>
+          <div className="flex items-center space-x-2">
+            <Activity className="w-4 h-4 text-success" />
+            <span className="text-sm font-black text-on-surface uppercase tracking-tight">0.801 kg/m³</span>
+          </div>
+        </div>
+      </div>
+    </>
   );
 });
 
@@ -185,7 +238,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   const [showWelcome, setShowWelcome] = useState(true);
   const [allEquipmentAssignments, setAllEquipmentAssignments] = useState<any[]>([]);
   const [allDomesticAssignments, setAllDomesticAssignments] = useState<any[]>([]);
-  const [rotationIndex, setRotationIndex] = useState(0);
   const [selectedEquipments, setSelectedEquipments] = useState<Record<string, string>>({});
   const [equipPickerJob, setEquipPickerJob] = useState<FlightJob | null>(null);
   const [equipPickerSelected, setEquipPickerSelected] = useState<string>('');
@@ -210,14 +262,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     notify("Shift allocation marked as completed.", "success");
   };
 
-  // Rotation timer for dashboard cards (5 categories for Uplift)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setRotationIndex(prev => (prev + 1) % 5);
-    }, 5000);
-    return () => clearInterval(interval);
-  }, []);
-
   const isDelayed = (sta?: string, eta?: string) => {
     if (!sta || !eta) return false;
     return eta > sta;
@@ -233,10 +277,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
       try {
         const todayDate = serverTimeService.getServerDate();
         
-        // Fetch ALL assignments for Manager/Admin oversight
-        const domesticData = await supabaseService.getDomesticAssignments(todayDate);
-        const dailyEq = await supabaseService.getEquipmentAssignments(todayDate, 'DAILY');
-        const dieselEq = await supabaseService.getEquipmentAssignments(todayDate, 'DIESEL');
+        // Parallel fetch of ALL assignments for Manager/Admin oversight
+        const [domesticData, dailyEq, dieselEq] = await Promise.all([
+          supabaseService.getDomesticAssignments(todayDate),
+          supabaseService.getEquipmentAssignments(todayDate, 'DAILY'),
+          supabaseService.getEquipmentAssignments(todayDate, 'DIESEL'),
+        ]);
         
         setAllDomesticAssignments(domesticData || []);
         setAllEquipmentAssignments([...(dailyEq || []), ...(dieselEq || [])]);
@@ -735,43 +781,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                 <span className="text-[10px] font-black text-success mt-2 uppercase">65% DONE</span>
             </div>
             
-            {/* Rotating Weather/Wind Card */}
-            <div className="card-premium p-6 border-outline flex flex-col justify-center items-center text-center group hover:bg-warning/5 transition-all duration-500 overflow-hidden relative">
-                <div className={`transition-all duration-500 transform ${rotationIndex % 2 === 0 ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 absolute'}`}>
-                  <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Wind Velocity</span>
-                  <div className="flex items-baseline space-x-1">
-                      <span className="text-2xl font-black text-on-surface">08</span>
-                      <span className="text-xs font-bold text-warning italic">KTS</span>
-                  </div>
-                </div>
-                <div className={`transition-all duration-500 transform ${rotationIndex % 2 === 1 ? 'translate-y-0 opacity-100' : '-translate-y-12 opacity-0 absolute'}`}>
-                  <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Weather</span>
-                  <div className="flex items-center space-x-2">
-                      <CloudSun className="w-5 h-5 text-warning" />
-                      <span className="text-sm font-black text-on-surface uppercase">29°C / Clear</span>
-                  </div>
-                </div>
-            </div>
-
-            {/* Rotating Tank/Density Card */}
-            <div className="card-premium p-6 border-outline flex flex-col justify-center items-center text-center group hover:bg-primary/5 transition-all duration-500 overflow-hidden relative">
-                <div className={`transition-all duration-500 transform ${rotationIndex % 2 === 0 ? 'translate-y-0 opacity-100' : 'translate-y-12 opacity-0 absolute'}`}>
-                  <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Service Tank</span>
-                  <div className="flex items-center space-x-2">
-                      <Droplet className="w-4 h-4 text-primary" />
-                      <span className="text-sm font-black text-on-surface uppercase tracking-tight">
-                        {tanks.find(t => t.id === serviceTankId)?.name?.replace(/\s\((NFF|OFF)\)/i, '') || 'TK-101'}
-                      </span>
-                  </div>
-                </div>
-                <div className={`transition-all duration-500 transform ${rotationIndex % 2 === 1 ? 'translate-y-0 opacity-100' : '-translate-y-12 opacity-0 absolute'}`}>
-                  <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2 opacity-60">Density</span>
-                  <div className="flex items-center space-x-2">
-                      <Activity className="w-4 h-4 text-success" />
-                      <span className="text-sm font-black text-on-surface uppercase tracking-tight">0.801 kg/m³</span>
-                  </div>
-                </div>
-            </div>
+            <RotatingAirfieldCards
+              serviceTankName={tanks.find(t => t.id === serviceTankId)?.name?.replace(/\s\((NFF|OFF)\)/i, '') || 'TK-101'}
+            />
         </div>
 
         {/* Available Equipment Section - categorized RF / HD */}
@@ -1604,7 +1616,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
         </div>
 
         {/* ITP Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 lg:gap-8">
           {/* Card 1: Scheduled Flights with INT / DOM / AD-HOC breakdown */}
           <div className="card-premium p-8 group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-1">
              <div className="flex justify-between items-start">
@@ -1860,7 +1872,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                  <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={intlHourlyData}>
                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
-                       <XAxis dataKey="hour" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
+                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={20} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
                        <YAxis yAxisId="left" axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
                        <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 10000)]} tick={{fill: 'var(--color-primary)', fontSize: 10, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
                        <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)'}} />
@@ -1887,7 +1899,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                  <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={domHourlyData}>
                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
-                       <XAxis dataKey="hour" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
+                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={20} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
                        <YAxis yAxisId="left" axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
                        <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5000)]} tick={{fill: 'var(--color-success)', fontSize: 10, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
                        <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)'}} />
@@ -2203,11 +2215,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
           onClick={() => setEquipPickerJob(null)}
         >
           <div
-            className="bg-surface border border-outline rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300"
+            className="bg-surface border border-outline rounded-3xl shadow-2xl w-full max-w-sm max-h-[90dvh] flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300"
             onClick={e => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between p-6 border-b border-outline">
+            <div className="flex items-center justify-between p-5 sm:p-6 border-b border-outline shrink-0">
               <div>
                 <p className="text-[10px] font-black text-primary uppercase tracking-[0.2em] opacity-70 mb-1">Select Equipment</p>
                 <h3 className="text-lg font-black text-on-surface tracking-tight">{equipPickerJob.flightNumber}</h3>
@@ -2215,9 +2227,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
               </div>
               <button
                 onClick={() => setEquipPickerJob(null)}
-                className="w-9 h-9 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
+                className="w-11 h-11 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 

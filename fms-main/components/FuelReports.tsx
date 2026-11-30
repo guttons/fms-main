@@ -2045,7 +2045,7 @@ const emptyGroundData = {
         <tbody>
           ${spfData.map(s => `
             <tr>
-              <td style="width: 50%;">${s.name}</td>
+              <td style="width: 50%;">${escapeHtml(s.name)}</td>
               <td class="right font-mono" style="width: 50%; padding-right: 4px;">${s.volume.toLocaleString()}</td>
             </tr>
           `).join('')}
@@ -2071,7 +2071,7 @@ const emptyGroundData = {
         <tbody>
           ${nffData.map(n => `
             <tr>
-              <td>${n.name}</td>
+              <td>${escapeHtml(n.name)}</td>
               <td class="center font-mono">${n.dip !== null && n.dip > 0 ? n.dip.toLocaleString() : 'NIL'}</td>
               <td class="right font-mono" style="padding-right: 4px;">${n.volume.toLocaleString()}</td>
             </tr>
@@ -2961,7 +2961,7 @@ const emptyGroundData = {
             <div className="space-y-8 animate-in fade-in duration-300">
               
               {/* KPI Cards (7 cards row) */}
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
                 <div className="card-premium p-4 border-l-4 border-l-primary bg-primary/[0.03] flex flex-col justify-between">
                   <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60">Total Volume</span>
                   <div className="mt-2">
@@ -3370,7 +3370,7 @@ const emptyGroundData = {
             <div className="space-y-8 animate-in fade-in duration-300">
               
               {/* KPI Cards (7 cards row) */}
-              <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3 sm:gap-4">
                 <div className="card-premium p-4 border-l-4 border-l-primary bg-primary/[0.03] flex flex-col justify-between">
                   <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60">Total volume</span>
                   <div className="mt-2">
@@ -3422,7 +3422,7 @@ const emptyGroundData = {
                     Ground Operations Comparison <span className="text-on-surface-dim font-bold font-mono">({startDateGround} to {endDateGround} vs Previous Period)</span>
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
                   {renderKpiCard("Volume Growth", groundData.growth.volume, groundData.growth.currentVol.toLocaleString(), groundData.growth.prevVol.toLocaleString(), " L")}
                   {renderKpiCard("Fill Count", groundData.growth.transactions, groundData.growth.currentTransactions.toLocaleString(), groundData.growth.prevTransactions.toLocaleString())}
                   {renderKpiCard("Avg Fill Volume", groundData.growth.avgVol, groundData.growth.currentAvg.toLocaleString(), groundData.growth.prevAvg.toLocaleString(), " L")}
@@ -3998,23 +3998,16 @@ const emptyGroundData = {
                 <p className="text-[10px] text-on-surface-dim uppercase mt-1 opacity-50 tracking-wider">Derived from Stock Management and Equipment Status</p>
               </div>
               
-              {/* Facility Navigation Switcher */}
-              <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline overflow-hidden w-full max-w-[650px] shadow-inner shrink-0">
-                <div 
-                  className={`absolute top-1.5 bottom-1.5 w-[calc(20%-4px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
-                    ${selectedFacility === 'NFF' ? 'left-1.5 translate-x-[0%]' : ''}
-                    ${selectedFacility === 'OFF' ? 'left-1.5 translate-x-[100%]' : ''}
-                    ${selectedFacility === 'SP' ? 'left-1.5 translate-x-[200%]' : ''}
-                    ${selectedFacility === 'FS' ? 'left-1.5 translate-x-[300%]' : ''}
-                    ${selectedFacility === 'MOBILE' ? 'left-1.5 translate-x-[400%]' : ''}
-                  `}
-                />
+              {/* Facility Navigation Switcher (Horizontally scrollable on narrow mobile/tablet screens) */}
+              <div className="flex items-center gap-1.5 bg-surface-dim p-1.5 rounded-2xl border border-outline overflow-x-auto custom-scrollbar w-full max-w-[650px] shadow-inner shrink-0">
                 {(['NFF', 'OFF', 'SP', 'FS', 'MOBILE'] as const).map(fac => (
                   <button
                     key={fac}
                     onClick={() => setSelectedFacility(fac)}
-                    className={`flex-1 flex items-center justify-center py-2.5 text-[9px] font-black uppercase tracking-widest transition-all relative z-10 overflow-hidden ${
-                      selectedFacility === fac ? 'text-white font-black' : 'text-on-surface-dim opacity-50 hover:opacity-85'
+                    className={`min-h-[40px] shrink-0 flex-1 flex items-center justify-center px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
+                      selectedFacility === fac
+                        ? 'kinetic-gradient text-white shadow-premium'
+                        : 'text-on-surface-dim opacity-65 hover:opacity-100'
                     }`}
                   >
                     {fac === 'SP' ? 'SEAPLANE FUEL' : fac === 'FS' ? 'FILLING STATIONS' : fac === 'MOBILE' ? 'MOBILE EQ' : fac}
@@ -4099,7 +4092,7 @@ const emptyGroundData = {
       {/* ── HIGH FIDELITY MACL Figure 1.5 TEMPLATE POPUP MODAL ── */}
       {selectedShipment && createPortal(
         <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[999] flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-surface text-on-surface border border-outline w-full max-w-5xl lg:max-w-6xl xl:max-w-7xl rounded-2xl shadow-premium overflow-hidden flex flex-col my-8 relative max-h-[90vh]">
+          <div className="bg-surface text-on-surface border border-outline w-full max-w-5xl lg:max-w-6xl xl:max-w-7xl rounded-2xl shadow-premium overflow-hidden flex flex-col my-8 relative max-h-[90dvh]">
             
             {/* Modal Header */}
             <div className="receipt-modal-header-footer px-8 py-4 border-b border-outline flex justify-between items-center text-on-surface shrink-0">

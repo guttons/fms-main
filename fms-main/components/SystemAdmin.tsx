@@ -151,7 +151,7 @@ const Modal: React.FC<{ title: string; onClose: () => void; children: React.Reac
 
   return createPortal(
     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto" onClick={onClose}>
-      <div className="bg-surface border border-outline rounded-3xl w-full max-w-lg shadow-premium max-h-[90vh] overflow-y-auto my-auto" onClick={e => e.stopPropagation()}>
+      <div className="bg-surface border border-outline rounded-3xl w-full max-w-lg shadow-premium max-h-[90dvh] overflow-y-auto my-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-8 py-6 border-b border-outline/55">
           <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.2em]">{title}</h3>
           <button onClick={onClose} className="p-2 rounded-xl hover:bg-surface-container-low transition-all active:scale-90"><X className="w-5 h-5 text-on-surface-dim" /></button>
@@ -233,26 +233,36 @@ const StaffTab: React.FC<{
   };
   const [form, setForm] = useState<Omit<StaffMember, 'id'>>(emptyForm);
 
-  // Password Reset Modal state for System Admin
+  // Password Reset Modal state for System Admin (generates strong random temporary password)
+  const generateTempPwd = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
+    const bytes = new Uint8Array(12);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => chars[b % chars.length]).join('');
+  };
   const [resetTarget, setResetTarget] = useState<StaffMember | null>(null);
   const [showResetModal, setShowResetModal] = useState(false);
-  const [tempPassword, setTempPassword] = useState('macl2026');
+  const [tempPassword, setTempPassword] = useState(() => generateTempPwd());
   const [isResetting, setIsResetting] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
 
   const handleOpenReset = (s: StaffMember) => {
     setResetTarget(s);
-    setTempPassword('macl2026');
+    setTempPassword(generateTempPwd());
     setResetSuccess(false);
     setShowResetModal(true);
   };
 
   const handleConfirmReset = async () => {
-    if (!resetTarget || !tempPassword.trim()) return;
+    if (!resetTarget || tempPassword.trim().length < 8) {
+      push('Temporary password must be at least 8 characters long.', 'error');
+      return;
+    }
     setIsResetting(true);
     try {
-      const res = await staffAuthService.setPassword(resetTarget.id, tempPassword.trim(), true);
+      const res = await staffAuthService.resetStaffPassword(resetTarget.id, tempPassword.trim());
       if (res.success) {
+        if (res.temporaryPassword) setTempPassword(res.temporaryPassword);
         setResetSuccess(true);
         activityLogService.logAction(currentUser, {
           module: LogModule.STAFF,
@@ -659,13 +669,14 @@ const StaffTab: React.FC<{
               </div>
             ) : (
               <>
-                <Field label="Temporary Password" required>
+                <Field label="Temporary Password (min 8 chars)" required>
                   <input
                     type="text"
                     className={inputCls}
                     value={tempPassword}
                     onChange={e => setTempPassword(e.target.value)}
-                    placeholder="e.g. macl2026"
+                    placeholder="Auto-generated strong password"
+                    minLength={8}
                   />
                 </Field>
 
@@ -1439,12 +1450,6 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
     setConfirm({ open: true, message, onConfirm });
   }, []);
 
-  // Heartbeat to show Supabase is connected
-  useEffect(() => {
-    const interval = setInterval(() => setIsLive(v => !v), 2000);
-    return () => clearInterval(interval);
-  }, []);
-
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'staff', label: 'Staff Management', icon: <Users className="w-4 h-4" /> },
     { key: 'role-manager', label: 'Role Manager', icon: <ShieldCheck className="w-4 h-4" /> },
@@ -1458,70 +1463,56 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
   ];
 
   return (
-    <div className="p-6 lg:p-10 space-y-10">
+    <div className="p-3 sm:p-6 lg:p-10 space-y-6 lg:space-y-10">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-outline pb-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-8 border-b border-outline pb-6 lg:pb-10">
         <div>
           <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
             SYSTEM <span className="text-primary italic font-medium ml-3">SETTINGS</span>
           </h1>
-          <div className="flex items-center space-x-3">
-            <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Platform Administration Center</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.2em] font-mono">Platform Administration Center</span>
             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20" />
-            <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em] flex items-center gap-1.5">
-              <span className={`w-1.5 h-1.5 rounded-full bg-primary transition-opacity duration-500 ${isLive ? 'opacity-100' : 'opacity-20'}`} />
+            <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
               Supabase Live
             </span>
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <div className="flex items-center space-x-3 bg-success/10 text-success px-6 py-3 rounded-2xl border border-success/20 font-black text-[10px] uppercase tracking-widest shadow-[0_0_20px_rgba(34,197,94,0.05)]">
+          <div className="flex items-center space-x-3 bg-success/10 text-success px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl border border-success/20 font-black text-[10px] uppercase tracking-widest">
             <Activity className="w-4 h-4 animate-pulse" />
             <span>System Status: OPERATIONAL</span>
           </div>
         </div>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="bg-surface-container-lowest rounded-3xl border-transparent overflow-visible shadow-sm">
-        <div className="border-b border-outline p-2 sm:p-4 bg-surface-container-low/30 flex justify-center w-full">
-          <div 
-            className="bg-surface-container-low p-1.5 rounded-2xl border-transparent relative grid w-full shadow-inner"
-            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
-          >
-            <div 
-              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform"
-              style={{
-                left: `calc(6px + ${tabs.findIndex(t => t.key === activeTab)} * (100% - 12px) / ${tabs.length})`,
-                width: `calc((100% - 12px) / ${tabs.length})`
-              }}
-            />
-            {tabs.map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => {
-                  setActiveTab(tab.key);
-                  triggerTooltip(tab.key);
-                }}
-                className={`flex items-center justify-center gap-1.5 sm:gap-2 px-1 sm:px-2 lg:px-3 py-2.5 sm:py-3 text-[9px] sm:text-[9.5px] lg:text-[10px] xl:text-[11px] font-black uppercase tracking-wider sm:tracking-[0.05em] lg:tracking-[0.1em] transition-all relative z-10 overflow-visible text-center w-full rounded-xl min-w-0
-                  ${activeTab === tab.key ? 'text-white' : 'text-on-surface-dim opacity-50 hover:opacity-100'}`}
-              >
-                {activeTooltip === tab.key && (
-                  <div className="absolute bottom-full mb-3 bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 sm:hidden">
-                    {tab.label}
-                    <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container" />
-                    <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]" />
-                  </div>
-                )}
-                <span className="flex items-center justify-center shrink-0">{tab.icon}</span>
-                <span className="hidden sm:inline truncate">{tab.label}</span>
-              </button>
-            ))}
+      {/* Responsive Horizontally Scrollable Tab Navigation (Mobile & Tablet Ergonomic) */}
+      <div className="bg-surface-container-lowest rounded-2xl border border-outline/40 overflow-hidden shadow-sm">
+        <div className="border-b border-outline p-2 sm:p-3 bg-surface-container-low/40 w-full">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5">
+            {tabs.map(tab => {
+              const isSelected = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={`snap-start shrink-0 min-h-[44px] flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap ${
+                    isSelected
+                      ? 'kinetic-gradient text-white shadow-premium'
+                      : 'text-on-surface-dim hover:bg-surface-dim hover:text-on-surface'
+                  }`}
+                >
+                  <span className="flex items-center justify-center shrink-0">{tab.icon}</span>
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Dynamic Content */}
-        <div className="p-6 lg:p-8 overflow-hidden">
+        <div className="p-3 sm:p-6 lg:p-8 overflow-x-hidden">
           {activeTab === 'staff' && (
             <div key="staff" className="animate-in fade-in slide-in-from-left-4 duration-500">
               <StaffTab push={notify} confirm={confirmAction} currentUser={currentUser} />

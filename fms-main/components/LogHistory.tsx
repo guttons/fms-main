@@ -10,6 +10,7 @@ import { supabaseService } from '../services/supabaseService';
 import { supabase } from '../supabase';
 import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { openPrintInvoice, shareInvoice } from '../services/invoicePdfService';
+import { serverTimeService } from '../services/serverTimeService';
 
 const parseGroundLog = (log: FlightLog) => {
   const parts = (log.flightNumber || '').split('-');
@@ -1418,7 +1419,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                      e.stopPropagation();
                                      setEditingLog(log);
                                      const logType = resolveLogType(log);
-                                     const primaryDate = getLocalDatePart(log.timestampStart || log.timestampArrived || log.timestampPosition || log.timestampInitialEnd || log.operationalDate) || new Date().toISOString().split('T')[0];
+                                     const primaryDate = getLocalDatePart(log.timestampStart || log.timestampArrived || log.timestampPosition || log.timestampInitialEnd || log.operationalDate) || serverTimeService.getServerDate();
                                      
                                      // Parse ground and marine fields
                                      const groundData = parseGroundLog(log);
@@ -1859,7 +1860,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
       {/* Edit Modal */}
       {editingLog && createPortal(
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[9999] flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-[24px] sm:rounded-[32px] border border-outline shadow-2xl relative max-w-2xl w-full max-h-[95vh] sm:max-h-[90vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-300">
+          <div className="bg-surface-container rounded-[24px] sm:rounded-[32px] border border-outline shadow-2xl relative max-w-2xl w-full max-h-[95vh] sm:max-h-[90dvh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-300">
             {/* Header: fixed/sticky */}
             <div className="p-5 sm:p-8 pb-4 border-b border-outline relative shrink-0">
               <button 
@@ -2160,7 +2161,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   {/* Seaplane Details */}
                   <div>
                     <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-3">Seaplane & Dock Details</h4>
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Operator</label>
                         <select 
@@ -2297,7 +2298,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   {/* Volumetrics */}
                   <div>
                     <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-3">Delivery & Metering</h4>
-                    <div className="grid grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Ticket Number</label>
                         <input 
@@ -2440,7 +2441,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   {/* Station & Product */}
                   <div>
                     <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-3">Station & Product Details</h4>
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Station</label>
                         <select 
@@ -2480,7 +2481,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   {/* Transaction Details */}
                   <div>
                     <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-3">Transaction Details</h4>
-                    <div className="grid grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Invoice Number</label>
                         <input 
@@ -2517,7 +2518,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   {/* Logistics & Accounting */}
                   <div>
                     <h4 className="text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-3">Logistics & Accounting</h4>
-                    <div className="grid grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                       <div>
                         <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Payment Mode</label>
                         <select 

@@ -1,5 +1,6 @@
 
 import { UserRole, User, Tank, FlightLog, ForecastScenario, Alert, FuelType, FlightJob, Equipment, EquipmentType, EquipmentStatus } from './types';
+import { serverTimeService } from './services/serverTimeService';
 
 export const MOCK_USERS: User[] = [
   { id: 'u1', name: 'System Admin', role: UserRole.ADMIN, avatar: 'https://picsum.photos/100/100?random=1' },
@@ -38,36 +39,36 @@ export const MOCK_ADHOC_FLIGHTS: FlightJob[] = [];
 
 export const TANKS: Tank[] = [
   // OLD FUEL FARM
-  { id: 'tk4', name: 'TK-4 (OFF)', type: FuelType.JET_A1, capacity: 2200000, currentLevel: 450000, safeMinLevel: 100000, lastUpdated: new Date().toISOString() },
-  { id: 'tk6', name: 'TK-6 (OFF)', type: FuelType.JET_A1, capacity: 2200000, currentLevel: 620000, safeMinLevel: 100000, lastUpdated: new Date().toISOString() },
-  { id: 'tk7', name: 'TK-7 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 380000, safeMinLevel: 100000, lastUpdated: new Date().toISOString() },
-  { id: 'tk8', name: 'TK-8 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 710000, safeMinLevel: 100000, lastUpdated: new Date().toISOString() },
-  { id: 'tk9', name: 'TK-9 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 540000, safeMinLevel: 100000, lastUpdated: new Date().toISOString() },
-  { id: 'off-diesel', name: 'Diesel Tank (OFF)', type: FuelType.DIESEL, capacity: 50000, currentLevel: 32000, safeMinLevel: 5000, lastUpdated: new Date().toISOString() },
-  { id: 'off-petrol', name: 'Petrol Tank (OFF)', type: FuelType.PETROL, capacity: 20000, currentLevel: 15000, safeMinLevel: 2000, lastUpdated: new Date().toISOString() },
+  { id: 'tk4', name: 'TK-4 (OFF)', type: FuelType.JET_A1, capacity: 2200000, currentLevel: 450000, safeMinLevel: 100000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk6', name: 'TK-6 (OFF)', type: FuelType.JET_A1, capacity: 2200000, currentLevel: 620000, safeMinLevel: 100000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk7', name: 'TK-7 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 380000, safeMinLevel: 100000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk8', name: 'TK-8 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 710000, safeMinLevel: 100000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk9', name: 'TK-9 (OFF)', type: FuelType.JET_A1, capacity: 3300000, currentLevel: 540000, safeMinLevel: 100000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'off-diesel', name: 'Diesel Tank (OFF)', type: FuelType.DIESEL, capacity: 50000, currentLevel: 32000, safeMinLevel: 5000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'off-petrol', name: 'Petrol Tank (OFF)', type: FuelType.PETROL, capacity: 20000, currentLevel: 15000, safeMinLevel: 2000, lastUpdated: serverTimeService.getServerIso() },
   
   // NEW FUEL FARM
-  { id: 'tk101', name: 'TK-101 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 3200000, safeMinLevel: 500000, lastUpdated: new Date().toISOString() },
-  { id: 'tk102', name: 'TK-102 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 4100000, safeMinLevel: 500000, lastUpdated: new Date().toISOString() },
-  { id: 'tk103', name: 'TK-103 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 2800000, safeMinLevel: 500000, lastUpdated: new Date().toISOString() },
-  { id: 'tk106', name: 'Recovery Tank TK-106 (NFF)', type: FuelType.JET_A1, capacity: 100000, currentLevel: 12000, safeMinLevel: 5000, lastUpdated: new Date().toISOString() },
-  { id: 'tk201', name: 'Diesel TK-201 (NFF)', type: FuelType.DIESEL, capacity: 500000, currentLevel: 75000, safeMinLevel: 10000, lastUpdated: new Date().toISOString() },
-  { id: 'tk202', name: 'Diesel TK-202 (NFF)', type: FuelType.DIESEL, capacity: 500000, currentLevel: 68000, safeMinLevel: 10000, lastUpdated: new Date().toISOString() },
-  { id: 'tk301', name: 'Petrol TK-301 (NFF)', type: FuelType.PETROL, capacity: 50000, currentLevel: 42000, safeMinLevel: 5000, lastUpdated: new Date().toISOString() },
-  { id: 'tk302', name: 'Petrol TK-302 (NFF)', type: FuelType.PETROL, capacity: 50000, currentLevel: 38000, safeMinLevel: 5000, lastUpdated: new Date().toISOString() },
+  { id: 'tk101', name: 'TK-101 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 3200000, safeMinLevel: 500000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk102', name: 'TK-102 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 4100000, safeMinLevel: 500000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk103', name: 'TK-103 (NFF)', type: FuelType.JET_A1, capacity: 14500000, currentLevel: 2800000, safeMinLevel: 500000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk106', name: 'Recovery Tank TK-106 (NFF)', type: FuelType.JET_A1, capacity: 100000, currentLevel: 12000, safeMinLevel: 5000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk201', name: 'Diesel TK-201 (NFF)', type: FuelType.DIESEL, capacity: 500000, currentLevel: 75000, safeMinLevel: 10000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk202', name: 'Diesel TK-202 (NFF)', type: FuelType.DIESEL, capacity: 500000, currentLevel: 68000, safeMinLevel: 10000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk301', name: 'Petrol TK-301 (NFF)', type: FuelType.PETROL, capacity: 50000, currentLevel: 42000, safeMinLevel: 5000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'tk302', name: 'Petrol TK-302 (NFF)', type: FuelType.PETROL, capacity: 50000, currentLevel: 38000, safeMinLevel: 5000, lastUpdated: serverTimeService.getServerIso() },
 
   // Seaplane Fuel Tanks
-  { id: 'spf-e1', name: 'SPF-E-1', type: FuelType.JET_A1, capacity: 100000, currentLevel: 82000, safeMinLevel: 10000, lastUpdated: new Date().toISOString() },
-  { id: 'spf-e2', name: 'SPF-E-2', type: FuelType.JET_A1, capacity: 100000, currentLevel: 75000, safeMinLevel: 10000, lastUpdated: new Date().toISOString() },
-  { id: 'spf-e3', name: 'SPF-E-3', type: FuelType.JET_A1, capacity: 100000, currentLevel: 61000, safeMinLevel: 10000, lastUpdated: new Date().toISOString() },
+  { id: 'spf-e1', name: 'SPF-E-1', type: FuelType.JET_A1, capacity: 100000, currentLevel: 82000, safeMinLevel: 10000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'spf-e2', name: 'SPF-E-2', type: FuelType.JET_A1, capacity: 100000, currentLevel: 75000, safeMinLevel: 10000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'spf-e3', name: 'SPF-E-3', type: FuelType.JET_A1, capacity: 100000, currentLevel: 61000, safeMinLevel: 10000, lastUpdated: serverTimeService.getServerIso() },
 
   // Landside filling station (LFS)
-  { id: 'lfs-diesel', name: 'Diesel Tank (LFS)', type: FuelType.DIESEL, capacity: 30000, currentLevel: 22000, safeMinLevel: 3000, lastUpdated: new Date().toISOString() },
-  { id: 'lfs-petrol', name: 'Petrol Tank (LFS)', type: FuelType.PETROL, capacity: 20000, currentLevel: 14000, safeMinLevel: 2000, lastUpdated: new Date().toISOString() },
+  { id: 'lfs-diesel', name: 'Diesel Tank (LFS)', type: FuelType.DIESEL, capacity: 30000, currentLevel: 22000, safeMinLevel: 3000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'lfs-petrol', name: 'Petrol Tank (LFS)', type: FuelType.PETROL, capacity: 20000, currentLevel: 14000, safeMinLevel: 2000, lastUpdated: serverTimeService.getServerIso() },
 
   // Airside filling Station (AFS)
-  { id: 'afs-diesel', name: 'Diesel Tank (AFS)', type: FuelType.DIESEL, capacity: 30000, currentLevel: 18000, safeMinLevel: 3000, lastUpdated: new Date().toISOString() },
-  { id: 'afs-petrol', name: 'Petrol Tank (AFS)', type: FuelType.PETROL, capacity: 20000, currentLevel: 11000, safeMinLevel: 2000, lastUpdated: new Date().toISOString() },
+  { id: 'afs-diesel', name: 'Diesel Tank (AFS)', type: FuelType.DIESEL, capacity: 30000, currentLevel: 18000, safeMinLevel: 3000, lastUpdated: serverTimeService.getServerIso() },
+  { id: 'afs-petrol', name: 'Petrol Tank (AFS)', type: FuelType.PETROL, capacity: 20000, currentLevel: 11000, safeMinLevel: 2000, lastUpdated: serverTimeService.getServerIso() },
 ];
 
 export const EQUIPMENT: Equipment[] = [
@@ -77,19 +78,19 @@ export const EQUIPMENT: Equipment[] = [
     'RF-11': 58000, 'RF-12': 16400, 'RF-14': 20000, 'RF-15': 20000, 'RF-16': 19000, 'RF-17': 19000
   }).map(([id, maxCapacity], idx) => ({
     id, name: id, type: EquipmentType.REFUELLER, status: EquipmentStatus.AVAILABLE, 
-    currentVolume: Math.floor(maxCapacity * (0.2 + (idx * 0.07) % 0.6)), maxCapacity, lastUpdated: new Date().toISOString()
+    currentVolume: Math.floor(maxCapacity * (0.2 + (idx * 0.07) % 0.6)), maxCapacity, lastUpdated: serverTimeService.getServerIso()
   })),
   // Hydrant dispensers
   ...['HD-01', 'HD-02', 'HD-03', 'HD-04'].map(id => ({
-    id, name: id, type: EquipmentType.HYDRANT_DISPENSER, status: EquipmentStatus.AVAILABLE, currentVolume: 0, maxCapacity: 0, lastUpdated: new Date().toISOString()
+    id, name: id, type: EquipmentType.HYDRANT_DISPENSER, status: EquipmentStatus.AVAILABLE, currentVolume: 0, maxCapacity: 0, lastUpdated: serverTimeService.getServerIso()
   })),
   // Diesel truck
   ...['DT-01', 'DT-02'].map(id => ({
-    id, name: id, type: EquipmentType.DIESEL_TRUCK, status: EquipmentStatus.AVAILABLE, currentVolume: 5000, maxCapacity: 10000, lastUpdated: new Date().toISOString()
+    id, name: id, type: EquipmentType.DIESEL_TRUCK, status: EquipmentStatus.AVAILABLE, currentVolume: 5000, maxCapacity: 10000, lastUpdated: serverTimeService.getServerIso()
   })),
   // Hydrant Service
   ...['HS-01', 'HS-02'].map(id => ({
-    id, name: id, type: EquipmentType.HYDRANT_SERVICE, status: EquipmentStatus.AVAILABLE, currentVolume: 0, maxCapacity: 0, lastUpdated: new Date().toISOString()
+    id, name: id, type: EquipmentType.HYDRANT_SERVICE, status: EquipmentStatus.AVAILABLE, currentVolume: 0, maxCapacity: 0, lastUpdated: serverTimeService.getServerIso()
   })),
 ];
 

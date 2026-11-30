@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
 
@@ -106,7 +106,7 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
 });
 
 // DELETE /delay-logs/:id
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', requireAuth, requireRole('ADMIN', 'ITP_MANAGER', 'ITP_SUPERVISOR', 'FUEL_MANAGEMENT'), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('delay_logs').delete().eq('id', id);

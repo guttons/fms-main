@@ -809,7 +809,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
             {/* Review Filling Station Transaction Log Modal */}
             {showConfirmModal && typeof document !== 'undefined' && createPortal(
               <div className="fixed inset-0 z-[9999] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-                <div className="bg-surface rounded-3xl border border-outline shadow-premium w-full max-w-2xl p-6 sm:p-8 animate-in fade-in zoom-in duration-300 my-auto max-h-[90vh] flex flex-col">
+                <div className="bg-surface rounded-3xl border border-outline shadow-premium w-full max-w-2xl p-6 sm:p-8 animate-in fade-in zoom-in duration-300 my-auto max-h-[90dvh] flex flex-col">
                   <div className="flex items-center justify-between pb-4 border-b border-outline/30 shrink-0">
                     <div>
                       <span className="block text-[10px] font-black text-primary uppercase tracking-[0.3em] mb-1">Confirm Authorization</span>

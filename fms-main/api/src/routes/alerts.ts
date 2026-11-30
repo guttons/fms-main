@@ -1,8 +1,24 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+
+const MALDIVES_OFFSET_MS = 5 * 3600 * 1000;
+
+function getMaldivesDateStr(epochMs: number = Date.now()): string {
+  return new Date(epochMs + MALDIVES_OFFSET_MS).toISOString().split('T')[0];
+}
+
+function safeParseMetadata(raw: any) {
+  if (!raw) return null;
+  if (typeof raw !== 'string') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
 
 function mapRowToAlert(row: any) {
   return {
@@ -18,30 +34,27 @@ function mapRowToAlert(row: any) {
     flightNumber: row.flight_number || null,
     flightDate: row.flight_date || null,
     assignedStaffId: row.assigned_staff_id || null,
-    metadata: row.metadata ? (typeof row.metadata === 'string' ? JSON.parse(row.metadata) : row.metadata) : null,
+    metadata: safeParseMetadata(row.metadata),
     senderId: row.sender_id || null,
     senderName: row.sender_name || null
   };
 }
 
-// GET /alerts — returns last 2 days worth of alerts (handles night-shift midnight overlap)
+// GET /alerts — returns last 2 days worth of alerts in Maldives Operational Time (UTC+5)
 router.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const { limit = '200', unacknowledgedOnly } = req.query;
+    const clampedLimit = Math.min(Math.max(1, parseInt(String(limit), 10) || 200), 500);
 
-    // Rolling 2-day window: today + yesterday to handle overnight/night-shift
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split('T')[0];
+    // Rolling 2-day window anchored to Maldives Standard Time (UTC+5)
+    const twoDaysAgo = getMaldivesDateStr(Date.now() - 2 * 24 * 60 * 60 * 1000);
 
     let query = supabase
       .from('alerts')
       .select('*')
       .order('timestamp', { ascending: false })
-      .limit(Number(limit));
+      .limit(clampedLimit);
 
-    // Prefer date-column filtering when flight_date is present; fall back gracefully
-    // (rows inserted before the migration have flight_date = NULL; those come through unfiltered)
     query = query.or(`flight_date.gte.${twoDaysAgo},flight_date.is.null`);
 
     if (unacknowledgedOnly === 'true') {
@@ -51,131 +64,134 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
     const { data, error } = await query;
     if (error) {
       console.error('[API] GET /alerts error:', error);
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to retrieve alerts' });
     }
 
     const alerts = (data || []).map(mapRowToAlert);
     return res.json({ alerts });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// POST /alerts
+// POST /alerts — Uses authoritative main server time & Maldives operational date
 router.post('/', requireAuth, async (req: Request, res: Response) => {
   try {
-    const alert = req.body;
+    const alert = req.body || {};
+    const caller = (req as any).user || {};
     if (!alert.message) {
       return res.status(400).json({ error: 'Message is required' });
     }
 
-    // Normalize timestamp to valid ISO string without throwing on partial time strings like "09:13"
-    let validTimestamp = new Date().toISOString();
-    if (alert.timestamp) {
-      const parsed = new Date(alert.timestamp);
-      if (!isNaN(parsed.getTime())) {
-        validTimestamp = parsed.toISOString();
-      } else if (typeof alert.timestamp === 'string' && /^\d{1,2}:\d{2}/.test(alert.timestamp)) {
-        const today = new Date().toISOString().split('T')[0];
-        const combined = new Date(`${today}T${alert.timestamp.padStart(5, '0')}:00Z`);
-        if (!isNaN(combined.getTime())) {
-          validTimestamp = combined.toISOString();
-        }
-      }
-    }
+    const serverNow = new Date();
+    const serverIso = serverNow.toISOString();
+    const mvtToday = getMaldivesDateStr(serverNow.getTime());
 
-    // Determine operational date: prefer explicit flightDate, fall back to timestamp date or today
-    const flightDate = alert.flightDate
-      || validTimestamp.split('T')[0]
-      || new Date().toISOString().split('T')[0];
+    // Authoritative server timestamp (only accept explicit flightDate if valid YYYY-MM-DD)
+    const validFlightDate = (typeof alert.flightDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(alert.flightDate))
+      ? alert.flightDate
+      : mvtToday;
+
+    const safeDeepLink = (typeof alert.deep_link === 'string' && alert.deep_link.startsWith('/') && !alert.deep_link.startsWith('//'))
+      ? alert.deep_link.slice(0, 500)
+      : null;
 
     const row: Record<string, any> = {
       severity: alert.severity || 'low',
-      message: alert.message,
-      timestamp: validTimestamp,
+      message: String(alert.message).slice(0, 1000),
+      timestamp: serverIso,
       acknowledged: false,
       target_role: alert.targetRole || null,
       alert_type: alert.alertType || null,
       flight_number: alert.flightNumber || null,
-      flight_date: flightDate,
+      flight_date: validFlightDate,
       assigned_staff_id: alert.assignedStaffId || null,
       metadata: alert.metadata ? JSON.stringify(alert.metadata) : null,
-      sender_id: alert.senderId || null,
-      sender_name: alert.senderName || null
+      sender_id: caller.sub || alert.senderId || null,
+      sender_name: caller.name || alert.senderName || null,
+      ...(safeDeepLink ? { deep_link: safeDeepLink } : {}),
+      ...(typeof alert.requires_fullscreen === 'boolean' ? { requires_fullscreen: alert.requires_fullscreen } : {}),
     };
 
-    const { data, error } = await supabase.from('alerts').insert([row]).select().maybeSingle();
+    let { data, error } = await supabase.from('alerts').insert([row]).select().maybeSingle();
+    if (error && (error.code === 'PGRST204' || error.message?.includes('deep_link') || error.message?.includes('requires_fullscreen'))) {
+      delete row.deep_link;
+      delete row.requires_fullscreen;
+      const retry = await supabase.from('alerts').insert([row]).select().maybeSingle();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
-      // If flight_date column doesn't exist yet (pre-migration), strip it and retry
       if (error.code === 'PGRST204' || error.message?.includes('column') || error.message?.includes('flight_date')) {
         const { flight_date: _fd, ...rowWithoutDate } = row;
         const fallbackRes = await supabase.from('alerts').insert([rowWithoutDate]).select().maybeSingle();
         if (fallbackRes.error) {
-          // Last-resort: minimal columns only
           const minimalRow = {
             severity: alert.severity || 'low',
-            message: alert.message,
-            timestamp: new Date().toISOString(),
+            message: String(alert.message).slice(0, 1000),
+            timestamp: serverIso,
             acknowledged: false,
             target_role: alert.targetRole || null
           };
           const minimalRes = await supabase.from('alerts').insert([minimalRow]).select().maybeSingle();
           if (minimalRes.error) {
-            return res.status(500).json({ error: minimalRes.error.message });
+            return res.status(500).json({ error: 'Failed to create alert' });
           }
           return res.status(201).json({ alert: mapRowToAlert(minimalRes.data || minimalRow) });
         }
         return res.status(201).json({ alert: mapRowToAlert(fallbackRes.data || rowWithoutDate) });
       }
-      return res.status(500).json({ error: error.message });
+      return res.status(500).json({ error: 'Failed to create alert' });
     }
 
     return res.status(201).json({ alert: mapRowToAlert(data || row) });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// PATCH /alerts/:id/acknowledge
+// PATCH /alerts/:id/acknowledge — Always stamps authoritative main server time
 router.patch('/:id/acknowledge', requireAuth, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { acknowledgedBy, acknowledgedAt } = req.body;
+    const caller = (req as any).user || {};
+    const acknowledgedBy = caller.name || req.body?.acknowledgedBy || caller.sub;
 
     const payload: Record<string, any> = {
       acknowledged: true,
-      acknowledged_at: acknowledgedAt || new Date().toISOString()
+      acknowledged_at: new Date().toISOString()
     };
     if (acknowledgedBy) {
-      payload.acknowledged_by = acknowledgedBy;
+      payload.acknowledged_by = String(acknowledgedBy).slice(0, 120);
     }
 
     const { error } = await supabase.from('alerts').update(payload).eq('id', id);
     if (error) {
-      // Fallback if acknowledged_at column doesn't exist
       await supabase.from('alerts').update({ acknowledged: true }).eq('id', id);
     }
 
-    return res.json({ success: true, id });
+    return res.json({ success: true, id, acknowledgedAt: payload.acknowledged_at });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// POST /alerts/acknowledge-bulk
+// POST /alerts/acknowledge-bulk — Authoritative server timestamp
 router.post('/acknowledge-bulk', requireAuth, async (req: Request, res: Response) => {
   try {
-    const { ids, acknowledgedBy, acknowledgedAt } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) {
-      return res.status(400).json({ error: 'ids array is required' });
+    const { ids } = req.body;
+    const caller = (req as any).user || {};
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500) {
+      return res.status(400).json({ error: 'ids array (1..500 items) is required' });
     }
 
+    const acknowledgedBy = caller.name || req.body?.acknowledgedBy || caller.sub;
     const payload: Record<string, any> = {
       acknowledged: true,
-      acknowledged_at: acknowledgedAt || new Date().toISOString()
+      acknowledged_at: new Date().toISOString()
     };
     if (acknowledgedBy) {
-      payload.acknowledged_by = acknowledgedBy;
+      payload.acknowledged_by = String(acknowledgedBy).slice(0, 120);
     }
 
     const { error } = await supabase.from('alerts').update(payload).in('id', ids);
@@ -183,29 +199,34 @@ router.post('/acknowledge-bulk', requireAuth, async (req: Request, res: Response
       await supabase.from('alerts').update({ acknowledged: true }).in('id', ids);
     }
 
-    return res.json({ success: true, count: ids.length });
+    return res.json({ success: true, count: ids.length, acknowledgedAt: payload.acknowledged_at });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// POST /alerts/delete-bulk
-router.post('/delete-bulk', requireAuth, async (req: Request, res: Response) => {
-  try {
-    const { ids } = req.body;
-    if (!Array.isArray(ids) || ids.length === 0) {
-      return res.status(400).json({ error: 'ids array is required' });
-    }
+// POST /alerts/delete-bulk — Restricted to management/supervisors
+router.post(
+  '/delete-bulk',
+  requireAuth,
+  requireRole('ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'ITP_SUPERVISOR', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'),
+  async (req: Request, res: Response) => {
+    try {
+      const { ids } = req.body;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > 500) {
+        return res.status(400).json({ error: 'ids array (1..500 items) is required' });
+      }
 
-    const { error } = await supabase.from('alerts').delete().in('id', ids);
-    if (error) {
-      return res.status(500).json({ error: error.message });
-    }
+      const { error } = await supabase.from('alerts').delete().in('id', ids);
+      if (error) {
+        return res.status(500).json({ error: 'Failed to delete alerts' });
+      }
 
-    return res.json({ success: true, count: ids.length });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+      return res.json({ success: true, count: ids.length });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Internal server error' });
+    }
   }
-});
+);
 
 export default router;

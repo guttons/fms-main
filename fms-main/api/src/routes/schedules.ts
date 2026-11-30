@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const SCHEDULE_ADMIN_ROLES = ['ADMIN', 'ITP_MANAGER', 'DEPOT_MANAGER', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION'];
 
 function mapRowToSchedule(row: any) {
   return {
@@ -144,25 +145,25 @@ router.patch('/:id/toggle', requireAuth, async (req: Request, res: Response) => 
 });
 
 // DELETE /schedules/:id
-router.delete('/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/:id', requireAuth, requireRole(...SCHEDULE_ADMIN_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('international_schedules').delete().eq('id', id);
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return res.status(500).json({ error: 'Failed to delete schedule' });
     return res.json({ success: true, id });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// DELETE /schedules - Clear all
-router.delete('/', requireAuth, async (_req: Request, res: Response) => {
+// DELETE /schedules - Clear all (ADMIN / ITP_MANAGER only)
+router.delete('/', requireAuth, requireRole('ADMIN', 'ITP_MANAGER'), async (_req: Request, res: Response) => {
   try {
     const { error } = await supabase.from('international_schedules').delete().neq('id', '');
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return res.status(500).json({ error: 'Failed to clear schedules' });
     return res.json({ success: true, message: 'All schedules cleared' });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 

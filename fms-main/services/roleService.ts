@@ -1,6 +1,7 @@
 import { supabase } from '../supabase';
 import { ALL_MODULES } from '../constants/moduleRegistry';
 import { UserRole } from '../types';
+import { serverTimeService } from './serverTimeService';
 
 export interface CustomRole {
   id: string;
@@ -33,7 +34,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-error/10 text-error border-error/20',
     description: 'Full unrestricted platform access, user administration, security controls, fleet and system settings',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-itp-manager',
@@ -42,7 +43,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-primary/10 text-primary border-primary/20',
     description: 'Into-plane operations management, staff allocation, schedule oversight and performance metrics',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-depot-manager',
@@ -51,7 +52,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-primary/10 text-primary border-primary/20',
     description: 'Fuel farm oversight, tank inventory reconciliation, vessel receipt and bridging supervision',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-itp-supervisor',
@@ -60,7 +61,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-success/10 text-success border-success/20',
     description: 'Airside shift supervision, job dispatch verification, safety checks and team coordination',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-itp-officer',
@@ -69,7 +70,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-warning/10 text-warning border-warning/20',
     description: 'Refueling operations coordination, delivery ticket issuance and flight schedule monitoring',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-itp-operator',
@@ -78,7 +79,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-success/10 text-success border-success/20',
     description: 'Refueller vehicle driver and fueling technician for commercial and ad-hoc aircraft',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-itp-hd-operator',
@@ -87,7 +88,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-success/10 text-success border-success/20',
     description: 'Hydrant Dispenser pit connection specialist and high-flow widebody aircraft refueling technician',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-depot-operator',
@@ -96,7 +97,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-success/10 text-success border-success/20',
     description: 'Fuel storage technician, tank dipping, pump manifold operation, filtration and bridging loading',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-fuel-mgmt',
@@ -105,7 +106,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-warning/10 text-warning border-warning/20',
     description: 'Overall fuel supply chain analytics, daily reconciliation, performance KPIs and forecasting',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-executive',
@@ -114,7 +115,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-purple-500/10 text-purple-400 border-purple-500/20',
     description: 'Airport executive leadership dashboard, revenue insights, route consumption and high-level trends',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-commercial',
@@ -123,7 +124,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20',
     description: 'Airline contract pricing, uplift volumes, commercial route analytics and airline accounts',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-finance',
@@ -132,7 +133,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-primary/10 text-primary border-primary/20',
     description: 'Billing statements, customer credit limits, monthly invoice consolidation and payment auditing',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-customer',
@@ -141,7 +142,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-success/10 text-success border-success/20',
     description: 'Airline representative access to view delivery tickets, fuel receipts and sign-off records',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-macl-mgmt',
@@ -150,7 +151,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-primary/10 text-primary border-primary/20',
     description: 'Airport management executive oversight, flight schedules, commercial reporting and high-level fuel data',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   },
   {
     id: 'role-fuel-admin',
@@ -159,7 +160,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
     color: 'bg-warning/10 text-warning border-warning/20',
     description: 'Fuel section operational coordinator with access to schedules, into-plane ops, equipment, stock and reports',
     isSystemRole: true,
-    createdAt: new Date().toISOString()
+    createdAt: serverTimeService.getServerIso()
   }
 ];
 
@@ -451,15 +452,16 @@ class RoleService {
     const existingRoles = this.getLocalRoles();
     const existingIndex = existingRoles.findIndex(r => r.name === formattedName || (roleData.id && r.id === roleData.id));
 
+    const nowIso = serverTimeService.getServerIso();
     const roleRecord: CustomRole = {
-      id: roleData.id || `cr-${Date.now()}`,
+      id: roleData.id || `cr-${serverTimeService.getServerEpochMs()}`,
       name: formattedName,
       displayName: roleData.displayName.trim(),
       color: roleData.color || 'bg-primary/10 text-primary border-primary/20',
       description: roleData.description?.trim() || '',
       createdBy: authorName,
-      updatedAt: new Date().toISOString(),
-      createdAt: existingIndex !== -1 ? existingRoles[existingIndex].createdAt : new Date().toISOString(),
+      updatedAt: nowIso,
+      createdAt: existingIndex !== -1 ? existingRoles[existingIndex].createdAt : nowIso,
       isSystemRole: Object.values(UserRole).includes(formattedName as UserRole)
     };
 
@@ -478,7 +480,7 @@ class RoleService {
     // Broadcast permission change immediately across the window & other tabs
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('fms_permissions_last_updated', Date.now().toString());
+        localStorage.setItem('fms_permissions_last_updated', serverTimeService.getServerEpochMs().toString());
       } catch {}
       window.dispatchEvent(new CustomEvent('fms:role-permissions-changed', {
         detail: { roleName: formattedName, permissions }
@@ -493,7 +495,7 @@ class RoleService {
         color: roleRecord.color,
         description: roleRecord.description,
         created_by: authorName,
-        updated_at: new Date().toISOString()
+        updated_at: serverTimeService.getServerIso()
       };
       await supabase.from('custom_roles').upsert([payloadRole], { onConflict: 'name' });
 
@@ -503,7 +505,7 @@ class RoleService {
         module_key: moduleKey,
         can_view: perm.canView,
         can_edit: perm.canEdit,
-        updated_at: new Date().toISOString()
+        updated_at: serverTimeService.getServerIso()
       }));
 
       if (permRows.length > 0) {
@@ -529,7 +531,7 @@ class RoleService {
 
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('fms_permissions_last_updated', Date.now().toString());
+        localStorage.setItem('fms_permissions_last_updated', serverTimeService.getServerEpochMs().toString());
       } catch {}
       window.dispatchEvent(new CustomEvent('fms:role-permissions-changed', {
         detail: { roleName, permissions: {} }

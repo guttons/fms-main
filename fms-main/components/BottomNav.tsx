@@ -81,7 +81,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
 
   return (
     <>
-      <div className={`fixed left-0 right-0 mx-auto w-[calc(100%-48px)] bg-surface border border-slate-300/40 dark:border-[rgba(255,255,255,0.08)] lg:hidden z-50 px-4 rounded-[32px] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.6),0_0_20px_rgba(0,0,0,0.2)] transition-[transform,opacity,visibility] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
+      <div className={`fms-bottom-nav fixed left-0 right-0 mx-auto w-[calc(100%-32px)] sm:w-[calc(100%-48px)] max-w-lg bg-surface border border-slate-300/40 dark:border-[rgba(255,255,255,0.08)] lg:hidden z-50 px-3 sm:px-4 rounded-[32px] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.6),0_0_20px_rgba(0,0,0,0.2)] transition-[transform,opacity,visibility] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] ${
         isVisible ? 'translate-y-0 opacity-100 scale-100 visible' : 'translate-y-32 opacity-0 scale-90 invisible pointer-events-none'
       }`}
       style={{ bottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
@@ -119,8 +119,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     </span>
                   )}
                 </div>
-                <span className={`text-[8.5px] font-black uppercase tracking-wider truncate max-w-[60px] mt-0.5 leading-none transition-colors ${
-                  isActive ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-70'
+                <span className={`text-[9.5px] font-black uppercase tracking-wider truncate max-w-[68px] mt-0.5 leading-none transition-colors ${
+                  isActive ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-75'
                 }`}>
                   {item.label}
                 </span>
@@ -142,8 +142,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               }`}>
                 <SlidersHorizontal className={`w-5 h-5 transition-transform duration-500 ${isSheetOpen ? 'rotate-90 text-primary' : ''}`} />
               </div>
-              <span className={`text-[8.5px] font-black uppercase tracking-wider truncate max-w-[60px] mt-0.5 leading-none transition-colors ${
-                isOverflowActive || isSheetOpen ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-70'
+              <span className={`text-[9.5px] font-black uppercase tracking-wider truncate max-w-[68px] mt-0.5 leading-none transition-colors ${
+                isOverflowActive || isSheetOpen ? 'text-primary font-[900]' : 'text-on-surface-dim opacity-75'
               }`}>
                 More
               </span>

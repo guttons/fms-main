@@ -1,8 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { supabase } from '../lib/supabaseClient';
-import { requireAuth } from '../middleware/auth';
+import { requireAuth, requireRole } from '../middleware/auth';
 
 const router = Router();
+const FINANCE_WRITE_ROLES = ['ADMIN', 'FINANCE', 'COMMERCIAL', 'EXECUTIVE', 'FUEL_MANAGEMENT', 'FUEL_ADMINISTRATION', 'DEPOT_MANAGER'];
+const FINANCE_DELETE_ROLES = ['ADMIN', 'FINANCE'];
 
 // ── Customers ────────────────────────────────────────────────────────────────
 router.get('/customers', requireAuth, async (_req: Request, res: Response) => {
@@ -35,7 +37,7 @@ router.get('/customers', requireAuth, async (_req: Request, res: Response) => {
   }
 });
 
-router.post('/customers/upsert', requireAuth, async (req: Request, res: Response) => {
+router.post('/customers/upsert', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const { customers } = req.body;
     if (!Array.isArray(customers) || customers.length === 0) {
@@ -79,7 +81,7 @@ router.post('/customers/upsert', requireAuth, async (req: Request, res: Response
   }
 });
 
-router.delete('/customers/:id', requireAuth, async (req: Request, res: Response) => {
+router.delete('/customers/:id', requireAuth, requireRole(...FINANCE_DELETE_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { error } = await supabase.from('fin_customers').delete().eq('id', id);
@@ -114,25 +116,29 @@ router.get('/upcoming-payments', requireAuth, async (_req: Request, res: Respons
 router.post('/upcoming-payments', requireAuth, async (req: Request, res: Response) => {
   try {
     const payment = req.body;
+    const numericAmount = Number(payment?.amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return res.status(400).json({ error: 'Payment amount must be a positive number' });
+    }
     const row = {
       id: payment.id,
       customer_id: payment.customerId,
       customer_name: payment.customerName,
       reference_number: payment.referenceNumber,
-      amount: payment.amount,
+      amount: numericAmount,
       upload_date: payment.uploadDate,
-      status: payment.status,
+      status: payment.status || 'PENDING_REVIEW',
       swift_copy_url: payment.swiftCopyUrl || null
     };
     const { error } = await supabase.from('fin_upcoming_payments').insert([row]);
-    if (error) return res.status(500).json({ error: error.message });
+    if (error) return res.status(500).json({ error: 'Failed to submit payment' });
     return res.status(201).json({ success: true, payment });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-router.patch('/upcoming-payments/:id', requireAuth, async (req: Request, res: Response) => {
+router.patch('/upcoming-payments/:id', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const updates = req.body;
@@ -171,7 +177,7 @@ router.get('/invoices', requireAuth, async (_req: Request, res: Response) => {
   }
 });
 
-router.post('/invoices', requireAuth, async (req: Request, res: Response) => {
+router.post('/invoices', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const invoice = req.body;
     const row = {
@@ -194,7 +200,7 @@ router.post('/invoices', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/invoices/upsert-bulk', requireAuth, async (req: Request, res: Response) => {
+router.post('/invoices/upsert-bulk', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const { invoices } = req.body;
     if (!Array.isArray(invoices) || invoices.length === 0) {
@@ -241,7 +247,7 @@ router.get('/receipts', requireAuth, async (_req: Request, res: Response) => {
   }
 });
 
-router.post('/receipts', requireAuth, async (req: Request, res: Response) => {
+router.post('/receipts', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const receipt = req.body;
     const row = {
@@ -262,7 +268,7 @@ router.post('/receipts', requireAuth, async (req: Request, res: Response) => {
   }
 });
 
-router.post('/receipts/upsert-bulk', requireAuth, async (req: Request, res: Response) => {
+router.post('/receipts/upsert-bulk', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const { receipts } = req.body;
     if (!Array.isArray(receipts) || receipts.length === 0) {
@@ -367,15 +373,20 @@ router.get('/fuel-requests', requireAuth, async (_req: Request, res: Response) =
 router.post('/fuel-requests', requireAuth, async (req: Request, res: Response) => {
   try {
     const request = req.body;
+    const qty = Number(request?.quantityLiters);
+    const amt = Number(request?.amount);
+    if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(amt) || amt < 0) {
+      return res.status(400).json({ error: 'Fuel request quantityLiters must be positive and amount non-negative' });
+    }
     const row = {
       id: request.id,
       delivery_number: request.deliveryNumber,
       customer_id: request.customerId,
       customer_name: request.customerName,
       date: request.date,
-      quantity_liters: request.quantityLiters,
+      quantity_liters: qty,
       price_per_liter: request.pricePerLiter,
-      amount: request.amount,
+      amount: amt,
       aircraft_reg: request.aircraftReg,
       status: request.status,
       category_sector: request.categorySector,
@@ -505,7 +516,7 @@ router.get('/procurement', requireAuth, async (_req: Request, res: Response) => 
   }
 });
 
-router.post('/procurement', requireAuth, async (req: Request, res: Response) => {
+router.post('/procurement', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const pr = req.body;
     const row = {
@@ -529,7 +540,7 @@ router.post('/procurement', requireAuth, async (req: Request, res: Response) => 
   }
 });
 
-router.patch('/procurement/:id', requireAuth, async (req: Request, res: Response) => {
+router.patch('/procurement/:id', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const updates = req.body;

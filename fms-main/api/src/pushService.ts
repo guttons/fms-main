@@ -22,6 +22,37 @@ export interface StoredSubscription {
   device_info?: string;
 }
 
+// Strict SSRF allowlist of official Web Push service domains
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'push.services.mozilla.com',
+  'web.push.apple.com',
+  '.push.apple.com',
+  '.notify.windows.com',
+  'notify.windows.com',
+  '.wns.windows.com',
+];
+
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  if (!endpoint || typeof endpoint !== 'string' || endpoint.length > 2048) return false;
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    // Explicitly reject IP literals & localhost
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+      return false;
+    }
+    return ALLOWED_PUSH_HOST_SUFFIXES.some(suffix =>
+      suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix
+    );
+  } catch {
+    return false;
+  }
+}
+
 class PushService {
   private initialized = false;
 
@@ -47,6 +78,16 @@ class PushService {
       return { success: false, error: 'Push service not initialized with VAPID keys' };
     }
 
+    if (!isAllowedPushEndpoint(subscription.endpoint)) {
+      console.warn('[PushService] Rejected disallowed push endpoint (SSRF protection)');
+      return { success: false, error: 'Disallowed push subscription endpoint', shouldRemove: true };
+    }
+
+    // Ensure url in payload is strictly a relative same-origin path
+    const safeUrl = (typeof payload.url === 'string' && payload.url.startsWith('/') && !payload.url.startsWith('//'))
+      ? payload.url
+      : '/';
+
     const pushSubscription: WebPushSubscription = {
       endpoint: subscription.endpoint,
       keys: {
@@ -55,7 +96,7 @@ class PushService {
       }
     };
 
-    const notificationPayload = JSON.stringify(payload);
+    const notificationPayload = JSON.stringify({ ...payload, url: safeUrl });
     const options: webpush.RequestOptions = {
       TTL: 60 * 60 * 24, // 24 hours
       urgency: payload.urgency || 'high'
