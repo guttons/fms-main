@@ -1,18 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Beaker,
   Bell,
   Calendar,
   CheckCircle2,
   ClipboardCheck,
   Clock,
-  Droplets,
   FileText,
+  FlaskConical,
   LayoutGrid,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Trash2,
   Truck,
   UserCheck,
 } from 'lucide-react';
@@ -42,12 +41,15 @@ import { haptic } from '../utils/haptics';
 
 export type QcModuleTab =
   | 'my-tasks'
+  | 'equipment-check'
+  | 'fuel-sampling'
+  | 'review'
+  | 'matrix'
+  // Legacy deep-link aliases normalized automatically:
   | 'rf-daily'
   | 'hd-daily'
   | 'rf-sampling'
-  | 'hd-sampling'
-  | 'review'
-  | 'matrix';
+  | 'hd-sampling';
 
 interface QualityControlProps {
   user: User;
@@ -77,10 +79,14 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     qcSamplingLogs,
     saveQcEquipmentCheck,
     saveQcSamplingLog,
+    deleteQcEquipmentCheck,
+    deleteQcSamplingLog,
     refreshQcData,
     getDailyQcStatus,
     createAlert,
   } = useOperationalData();
+
+  const isAdmin = user.role === UserRole.ADMIN;
 
   const activeStaff = staff && staff.length > 0 ? staff : MOCK_USERS.map((u) => ({ ...u, employeeId: '', status: 'active' as const, joinDate: '' }));
 
@@ -120,20 +126,23 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     return roleEligible || inShiftIncharges || inDutySupervisors;
   }, [user.role, user.id, briefingInfo]);
 
-  // Default smart tab based on role
-  const normalizeTab = (raw?: QcModuleTab | string | null): QcModuleTab | null => {
+  // Default smart tab based on role (normalizing legacy rf-daily/hd-daily/rf-sampling/hd-sampling aliases)
+  type ActiveQcTab = 'my-tasks' | 'equipment-check' | 'fuel-sampling' | 'review' | 'matrix';
+  const normalizeTab = (raw?: QcModuleTab | string | null): ActiveQcTab | null => {
     if (!raw) return null;
     if (raw === 'overview') return 'matrix';
-    const valid: QcModuleTab[] = ['my-tasks', 'rf-daily', 'hd-daily', 'rf-sampling', 'hd-sampling', 'review', 'matrix'];
-    return valid.includes(raw as QcModuleTab) ? (raw as QcModuleTab) : null;
+    if (raw === 'rf-daily' || raw === 'hd-daily' || raw === 'equipment-check') return 'equipment-check';
+    if (raw === 'rf-sampling' || raw === 'hd-sampling' || raw === 'fuel-sampling') return 'fuel-sampling';
+    const valid: ActiveQcTab[] = ['my-tasks', 'equipment-check', 'fuel-sampling', 'review', 'matrix'];
+    return valid.includes(raw as ActiveQcTab) ? (raw as ActiveQcTab) : null;
   };
   const resolvedInitialTab = normalizeTab(initialTab || initialForm);
-  const getDefaultTab = (): QcModuleTab => {
+  const getDefaultTab = (): ActiveQcTab => {
     if (resolvedInitialTab) return resolvedInitialTab;
     if (initialVehicleId) {
       const upper = initialVehicleId.toUpperCase();
-      if (upper.startsWith('HD')) return user.role === UserRole.ITP_HD_OPERATOR ? 'hd-daily' : 'hd-daily';
-      return user.role === UserRole.ITP_OFFICER ? 'rf-sampling' : 'rf-daily';
+      if (upper.startsWith('HD')) return 'equipment-check';
+      return user.role === UserRole.ITP_OFFICER ? 'fuel-sampling' : 'equipment-check';
     }
     if (canReview && ![UserRole.ITP_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_HD_OPERATOR].includes(user.role)) {
       return 'review';
@@ -141,31 +150,30 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     return 'my-tasks';
   };
 
-  const [activeTab, setActiveTab] = useState<QcModuleTab>(getDefaultTab);
-  const [selectedRfId, setSelectedRfId] = useState<string>(
-    initialVehicleId?.toUpperCase().startsWith('RF') ? initialVehicleId.toUpperCase() : rfVehicles[0]?.id || 'RF-02'
+  const [activeTab, setActiveTab] = useState<ActiveQcTab>(getDefaultTab);
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState<string>(
+    initialVehicleId ? initialVehicleId.toUpperCase() : ''
   );
-  const [selectedHdId, setSelectedHdId] = useState<string>(
-    initialVehicleId?.toUpperCase().startsWith('HD') ? initialVehicleId.toUpperCase() : hdVehicles[0]?.id || 'HD-01'
-  );
+  const [matrixConfirmDeleteId, setMatrixConfirmDeleteId] = useState<string | null>(null);
+  const [mobileTooltipTab, setMobileTooltipTab] = useState<ActiveQcTab | null>(null);
   const [reviewInitialQueue, setReviewInitialQueue] = useState<ReviewQueueTab>('rf-daily');
   const [dbDailyAssignments, setDbDailyAssignments] = useState<Record<string, { op1: string; op2: string }>>({});
   const [isNotifyingAll, setIsNotifyingAll] = useState(false);
+
+  const isSelectedHd = selectedEquipmentId.toUpperCase().startsWith('HD');
 
   // Sync deep-link intent when arriving from notification, Shift Briefing, Equipment Status, or Dashboard
   useEffect(() => {
     if (initialVehicleId || resolvedInitialTab) {
       if (initialVehicleId) {
-        const up = initialVehicleId.toUpperCase();
-        if (up.startsWith('HD')) setSelectedHdId(up);
-        else if (up.startsWith('RF')) setSelectedRfId(up);
+        setSelectedEquipmentId(initialVehicleId.toUpperCase());
       }
       if (resolvedInitialTab) {
         setActiveTab(resolvedInitialTab);
       } else if (initialVehicleId) {
         const up = initialVehicleId.toUpperCase();
-        if (up.startsWith('HD')) setActiveTab('hd-daily');
-        else setActiveTab(user.role === UserRole.ITP_OFFICER ? 'rf-sampling' : 'rf-daily');
+        if (up.startsWith('HD')) setActiveTab('equipment-check');
+        else setActiveTab(user.role === UserRole.ITP_OFFICER ? 'fuel-sampling' : 'equipment-check');
       }
       onClearInitialIntent?.();
       onClearInitialTarget?.();
@@ -208,13 +216,28 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     return activeStaff.find((s) => s.id === id)?.name || id;
   };
 
+  // Current user identity tokens (matches by user.id, RC employeeId, or name)
+  const myIdentityTokens = useMemo(() => {
+    const rec = activeStaff.find(
+      (s) => s.id === user.id || s.name.toLowerCase() === (user.name || '').toLowerCase()
+    );
+    return new Set(
+      [user.id, rec?.id, rec?.employeeId, user.name]
+        .filter(Boolean)
+        .map((t) => String(t).trim().toLowerCase())
+    );
+  }, [activeStaff, user.id, user.name]);
+
+  const matchesCurrentUser = (val?: string | null) =>
+    Boolean(val && myIdentityTokens.has(String(val).trim().toLowerCase()));
+
   // Compute user's assigned daily units
   const myAssignedUnits = useMemo(() => {
     return allRfHdVehicles
       .map((eq) => {
         const assign = dbDailyAssignments[eq.id.toUpperCase()];
-        const isOp1 = assign?.op1 === user.id;
-        const isOp2 = assign?.op2 === user.id;
+        const isOp1 = matchesCurrentUser(assign?.op1);
+        const isOp2 = matchesCurrentUser(assign?.op2);
         if (!isOp1 && !isOp2) return null;
         return {
           equipment: eq,
@@ -231,7 +254,54 @@ export const QualityControl: React.FC<QualityControlProps> = ({
       isOfficerSlot: boolean;
       summary: ReturnType<typeof getDailyQcStatus>;
     }>;
-  }, [allRfHdVehicles, dbDailyAssignments, user.id, getDailyQcStatus, operationalDate]);
+  }, [allRfHdVehicles, dbDailyAssignments, myIdentityTokens, getDailyQcStatus, operationalDate]);
+
+  const myAssignedEquipmentIds = useMemo(
+    () => myAssignedUnits.map((u) => u.equipment.id),
+    [myAssignedUnits]
+  );
+
+  // Enforce assigned-staff-only editing among normal ITP staff (Admins & Supervisors/Managers can always assist)
+  const getEditPermission = (
+    eqId: string,
+    mode: 'equipment' | 'sampling'
+  ): { canEdit: boolean; reason?: string } => {
+    if (!eqId) return { canEdit: true };
+    if (isAdmin || canReview) return { canEdit: true };
+
+    const up = eqId.toUpperCase();
+    const isHdEq = up.startsWith('HD');
+    const assign = dbDailyAssignments[up];
+
+    if (mode === 'equipment') {
+      if (matchesCurrentUser(assign?.op1)) return { canEdit: true };
+      const assignedName = assign?.op1 ? getStaffName(assign.op1) : 'Unassigned';
+      return {
+        canEdit: false,
+        reason: `Read-Only: Only the assigned ${isHdEq ? 'HD Operator' : 'RF Operator'} (${assignedName}) can edit OM-001 for ${up}.`,
+      };
+    }
+
+    // Sampling mode: RF -> op2 (RF Officer); HD -> op1 or op2 (HD Operator)
+    if (isHdEq) {
+      if (matchesCurrentUser(assign?.op1) || matchesCurrentUser(assign?.op2)) return { canEdit: true };
+      const assignedName = assign?.op1 ? getStaffName(assign.op1) : 'Unassigned';
+      return {
+        canEdit: false,
+        reason: `Read-Only: Only the assigned HD Operator (${assignedName}) can edit O-003 sampling for ${up}.`,
+      };
+    }
+
+    if (matchesCurrentUser(assign?.op2)) return { canEdit: true };
+    const assignedName = assign?.op2 ? getStaffName(assign.op2) : 'Unassigned';
+    return {
+      canEdit: false,
+      reason: `Read-Only: Only the assigned RF Officer (${assignedName}) can edit O-003-I sampling for ${up}.`,
+    };
+  };
+
+  const eqCheckPerm = getEditPermission(selectedEquipmentId, 'equipment');
+  const samplingPerm = getEditPermission(selectedEquipmentId, 'sampling');
 
   // Fleet-wide daily metrics
   const metrics = useMemo(() => {
@@ -265,43 +335,30 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     };
   }, [rfVehicles, hdVehicles, allRfHdVehicles, qcEquipmentChecks, qcSamplingLogs, operationalDate, getDailyQcStatus]);
 
-  // Existing records for active selected RF / HD units
-  const existingRfCheck = useMemo(
+  // Existing records for active selected unit (RF or HD)
+  const existingEquipmentCheck = useMemo(
     () =>
-      qcEquipmentChecks.find(
-        (c) => c.operationalDate === operationalDate && c.equipmentId.toUpperCase() === selectedRfId.toUpperCase()
-      ),
-    [qcEquipmentChecks, operationalDate, selectedRfId]
+      selectedEquipmentId
+        ? qcEquipmentChecks.find(
+            (c) =>
+              c.operationalDate === operationalDate &&
+              c.equipmentId.toUpperCase() === selectedEquipmentId.toUpperCase()
+          )
+        : undefined,
+    [qcEquipmentChecks, operationalDate, selectedEquipmentId]
   );
 
-  const existingHdCheck = useMemo(
+  const existingSamplingLog = useMemo(
     () =>
-      qcEquipmentChecks.find(
-        (c) => c.operationalDate === operationalDate && c.equipmentId.toUpperCase() === selectedHdId.toUpperCase()
-      ),
-    [qcEquipmentChecks, operationalDate, selectedHdId]
-  );
-
-  const existingRfSampling = useMemo(
-    () =>
-      qcSamplingLogs.find(
-        (l) =>
-          l.formType === 'RF_OFFICER_O003I' &&
-          l.operationalDate === operationalDate &&
-          l.equipmentId.toUpperCase() === selectedRfId.toUpperCase()
-      ),
-    [qcSamplingLogs, operationalDate, selectedRfId]
-  );
-
-  const existingHdSampling = useMemo(
-    () =>
-      qcSamplingLogs.find(
-        (l) =>
-          l.formType === 'HD_OPERATOR_O003' &&
-          l.operationalDate === operationalDate &&
-          l.equipmentId.toUpperCase() === selectedHdId.toUpperCase()
-      ),
-    [qcSamplingLogs, operationalDate, selectedHdId]
+      selectedEquipmentId
+        ? qcSamplingLogs.find(
+            (l) =>
+              l.formType === (isSelectedHd ? 'HD_OPERATOR_O003' : 'RF_OFFICER_O003I') &&
+              l.operationalDate === operationalDate &&
+              l.equipmentId.toUpperCase() === selectedEquipmentId.toUpperCase()
+          )
+        : undefined,
+    [qcSamplingLogs, operationalDate, selectedEquipmentId, isSelectedHd]
   );
 
   // Handlers
@@ -434,6 +491,30 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     );
   };
 
+  const handleDeleteEqCheck = async (check: QcEquipmentCheck) => {
+    if (!isAdmin) return;
+    await deleteQcEquipmentCheck(check.id);
+    notify(`Deleted OM-001 QC record for ${check.equipmentId} (${check.operationalDate}).`, 'success');
+  };
+
+  const handleDeleteSampling = async (log: QcSamplingLog) => {
+    if (!isAdmin) return;
+    await deleteQcSamplingLog(log.id);
+    notify(`Deleted ${log.formNumber} sampling QC record for ${log.equipmentId} (${log.operationalDate}).`, 'success');
+  };
+
+  const handleAdminEditEq = (check: QcEquipmentCheck) => {
+    setSelectedEquipmentId(check.equipmentId.toUpperCase());
+    setActiveTab('equipment-check');
+    notify(`Opened ${check.equipmentId} OM-001 form. Click "Admin Edit" if record is certified.`, 'info');
+  };
+
+  const handleAdminEditSampling = (log: QcSamplingLog) => {
+    setSelectedEquipmentId(log.equipmentId.toUpperCase());
+    setActiveTab('fuel-sampling');
+    notify(`Opened ${log.equipmentId} ${log.formNumber} form. Click "Admin Edit" if record is certified.`, 'info');
+  };
+
   const handleNotifyAllPending = async () => {
     setIsNotifyingAll(true);
     try {
@@ -512,12 +593,10 @@ export const QualityControl: React.FC<QualityControlProps> = ({
     }
   };
 
-  const tabs: Array<{ id: QcModuleTab; label: string; icon: React.ElementType; badge?: number }> = [
+  const tabs: Array<{ id: ActiveQcTab; label: string; icon: React.ElementType; badge?: number }> = [
     { id: 'my-tasks', label: 'My QC Tasks', icon: UserCheck, badge: myAssignedUnits.filter((u) => !u.summary.isFullyCompleted).length },
-    { id: 'rf-daily', label: 'RF Check (OM-001)', icon: Truck },
-    { id: 'hd-daily', label: 'HD Check (OM-001)', icon: Droplets },
-    { id: 'rf-sampling', label: 'Officer Sampling (O-003-I)', icon: Beaker },
-    { id: 'hd-sampling', label: 'HD Sampling (O-003)', icon: Sparkles },
+    { id: 'equipment-check', label: 'Equipment Check', icon: Truck },
+    { id: 'fuel-sampling', label: 'Fuel Sampling', icon: FlaskConical },
     { id: 'review', label: 'Supervisor Review', icon: ShieldCheck, badge: metrics.pendingReviews },
     { id: 'matrix', label: 'Fleet QC Matrix', icon: LayoutGrid },
   ];
@@ -525,7 +604,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
   return (
     <div className="p-3 sm:p-6 lg:p-10 space-y-6 animate-in fade-in duration-500 max-w-[1600px] mx-auto">
       {/* Module Header */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-5 border-b border-outline pb-6">
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-outline pb-5">
         <div className="space-y-2">
           <div className="flex items-center gap-3">
             <div className="p-3 rounded-2xl kinetic-gradient text-white shadow-premium shrink-0">
@@ -542,14 +621,15 @@ export const QualityControl: React.FC<QualityControlProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex items-center bg-surface-dim border border-outline rounded-xl px-3 py-2 gap-2">
+        {/* Date + Refresh + Resend Reminder on ONE single row on mobile & desktop */}
+        <div className="flex flex-nowrap items-center gap-2 w-full xl:w-auto">
+          <div className="relative flex items-center bg-surface-dim border border-outline rounded-xl px-2.5 sm:px-3 py-2 gap-1.5 sm:gap-2 flex-1 xl:flex-none min-w-0">
             <Calendar className="w-4 h-4 text-primary shrink-0" />
             <input
               type="date"
               value={operationalDate}
               onChange={(e) => setOperationalDate(e.target.value)}
-              className="bg-transparent text-xs font-black text-on-surface outline-none cursor-pointer"
+              className="bg-transparent text-xs font-black text-on-surface outline-none cursor-pointer w-full min-w-0"
             />
           </div>
 
@@ -560,7 +640,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
               void refreshQcData();
               notify('QC records synchronized.', 'info');
             }}
-            className="p-2.5 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary transition-all cursor-pointer"
+            className="p-2.5 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary transition-all cursor-pointer shrink-0"
             title="Sync QC Data"
           >
             <RefreshCw className="w-4 h-4" />
@@ -571,10 +651,12 @@ export const QualityControl: React.FC<QualityControlProps> = ({
               type="button"
               disabled={isNotifyingAll}
               onClick={handleNotifyAllPending}
-              className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-2 shadow-sm transition-all active:scale-95 cursor-pointer"
+              title="Resend QC reminder notifications to pending assigned staff (notifications are already sent automatically on assignment)"
+              className="px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Bell className={`w-3.5 h-3.5 ${isNotifyingAll ? 'animate-bounce' : ''}`} />
-              <span>{isNotifyingAll ? 'Notifying...' : 'Notify Assigned Staff'}</span>
+              <span className="hidden sm:inline">{isNotifyingAll ? 'Sending...' : 'Remind Staff'}</span>
+              <span className="sm:hidden">{isNotifyingAll ? '...' : 'Remind'}</span>
             </button>
           )}
         </div>
@@ -594,7 +676,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
           <div className="text-2xl font-[900] text-on-surface mt-1">
             {metrics.rfEqApproved} <span className="text-xs font-bold text-on-surface-dim">/ {metrics.activeRfCount}</span>
           </div>
-          <div className="text-[9px] font-bold text-on-surface-dim opacity-60 uppercase mt-0.5">EN / Faruma Dhivehi</div>
+          <div className="text-[9px] font-bold text-on-surface-dim opacity-60 uppercase mt-0.5">Refuellers</div>
         </div>
         <div className="card-premium p-4 border border-outline">
           <div className="text-[9px] font-black uppercase tracking-widest text-amber-400">HD Checks (OM-001)</div>
@@ -624,31 +706,43 @@ export const QualityControl: React.FC<QualityControlProps> = ({
         </button>
       </div>
 
-      {/* Sub-Navigation Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      {/* Sub-Navigation Tabs — Icon-only on mobile (5-col fit) with tap tooltip, Icon + Label on sm+ */}
+      <div className="grid grid-cols-5 sm:flex sm:items-center gap-1.5 sm:gap-2 pb-1">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
+          const showMobileTip = mobileTooltipTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
+              title={tab.label}
+              aria-label={tab.label}
               onClick={() => {
                 haptic('TAP');
                 setActiveTab(tab.id);
+                setMobileTooltipTab(tab.id);
+                window.setTimeout(() => {
+                  setMobileTooltipTab((prev) => (prev === tab.id ? null : prev));
+                }, 1800);
               }}
-              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
+              className={`relative flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
                 active
                   ? 'kinetic-gradient text-white border-transparent shadow-premium'
                   : 'bg-surface-dim/70 text-on-surface-dim border-outline hover:text-on-surface hover:border-primary/30'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span>{tab.label}</span>
+              {showMobileTip && (
+                <span className="sm:hidden absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[9px] font-black uppercase tracking-wider shadow-lg border border-white/15 whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                  {tab.label}
+                </span>
+              )}
+              <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <span className="hidden sm:inline">{tab.label}</span>
               {tab.badge !== undefined && tab.badge > 0 && (
                 <span
-                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-black ${
-                    active ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'
+                  className={`sm:static absolute -top-1 -right-1 px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none ${
+                    active ? 'bg-white/25 text-white' : 'bg-amber-500 text-white'
                   }`}
                 >
                   {tab.badge}
@@ -695,31 +789,17 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                 <div className="flex flex-wrap justify-center gap-2 pt-2">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('rf-daily')}
+                    onClick={() => setActiveTab('equipment-check')}
                     className="px-4 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
                   >
-                    Open RF Check (OM-001)
+                    Open Equipment Check
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('hd-daily')}
-                    className="px-4 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
-                  >
-                    Open HD Check (OM-001)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('rf-sampling')}
+                    onClick={() => setActiveTab('fuel-sampling')}
                     className="px-4 py-2 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
                   >
-                    Open Officer Sampling (O-003-I)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('hd-sampling')}
-                    className="px-4 py-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
-                  >
-                    Open HD Sampling (O-003)
+                    Open Fuel Sampling
                   </button>
                 </div>
               </div>
@@ -765,40 +845,24 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              if (isHd) {
-                                setSelectedHdId(eq.id);
-                                setActiveTab('hd-daily');
-                              } else {
-                                setSelectedRfId(eq.id);
-                                setActiveTab('rf-daily');
-                              }
+                              setSelectedEquipmentId(eq.id);
+                              setActiveTab('equipment-check');
                             }}
                             className="flex-1 py-2.5 px-3 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-wider cursor-pointer text-center"
                           >
-                            {summary.equipmentCheck?.status === 'APPROVED' ? 'View OM-001' : 'Fill OM-001'}
+                            {summary.equipmentCheck?.status === 'APPROVED' ? 'View Check' : 'Fill Check'}
                           </button>
                         )}
                         {(isHd || isOfficerSlot) && (
                           <button
                             type="button"
                             onClick={() => {
-                              if (isHd) {
-                                setSelectedHdId(eq.id);
-                                setActiveTab('hd-sampling');
-                              } else {
-                                setSelectedRfId(eq.id);
-                                setActiveTab('rf-sampling');
-                              }
+                              setSelectedEquipmentId(eq.id);
+                              setActiveTab('fuel-sampling');
                             }}
                             className="flex-1 py-2.5 px-3 rounded-xl bg-primary/15 text-primary border border-primary/30 hover:bg-primary hover:text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer text-center"
                           >
-                            {summary.samplingLog?.status === 'APPROVED'
-                              ? isHd
-                                ? 'View O-003'
-                                : 'View O-003-I'
-                              : isHd
-                              ? 'Fill O-003'
-                              : 'Fill O-003-I'}
+                            {summary.samplingLog?.status === 'APPROVED' ? 'View Sampling' : 'Fill Sampling'}
                           </button>
                         )}
                       </div>
@@ -811,72 +875,54 @@ export const QualityControl: React.FC<QualityControlProps> = ({
         </div>
       )}
 
-      {activeTab === 'rf-daily' && (
+      {activeTab === 'equipment-check' && (
         <EquipmentCheckForm
-          category="RF"
-          vehicles={rfVehicles}
-          selectedEquipmentId={selectedRfId}
-          onSelectEquipmentId={setSelectedRfId}
+          category={isSelectedHd ? 'HD' : 'RF'}
+          vehicles={allRfHdVehicles}
+          selectedEquipmentId={selectedEquipmentId}
+          onSelectEquipmentId={setSelectedEquipmentId}
           operationalDate={operationalDate}
           shift={activeShift}
           user={user}
           staffList={activeStaff}
-          existingCheck={existingRfCheck}
-          assignedOperatorId={dbDailyAssignments[selectedRfId.toUpperCase()]?.op1}
+          existingCheck={existingEquipmentCheck}
+          assignedOperatorId={selectedEquipmentId ? dbDailyAssignments[selectedEquipmentId.toUpperCase()]?.op1 : undefined}
+          assignedEquipmentIds={myAssignedEquipmentIds}
+          isAdmin={isAdmin}
+          canEditForm={eqCheckPerm.canEdit}
+          readOnlyReason={eqCheckPerm.reason}
           onSaveCheck={handleSaveEqCheck}
+          onDeleteCheck={handleDeleteEqCheck}
           notify={notify}
         />
       )}
 
-      {activeTab === 'hd-daily' && (
-        <EquipmentCheckForm
-          category="HD"
-          vehicles={hdVehicles}
-          selectedEquipmentId={selectedHdId}
-          onSelectEquipmentId={setSelectedHdId}
-          operationalDate={operationalDate}
-          shift={activeShift}
-          user={user}
-          staffList={activeStaff}
-          existingCheck={existingHdCheck}
-          assignedOperatorId={dbDailyAssignments[selectedHdId.toUpperCase()]?.op1}
-          onSaveCheck={handleSaveEqCheck}
-          notify={notify}
-        />
-      )}
-
-      {activeTab === 'rf-sampling' && (
+      {activeTab === 'fuel-sampling' && (
         <SamplingQcForm
-          formType="RF_OFFICER_O003I"
-          vehicles={rfVehicles}
-          selectedEquipmentId={selectedRfId}
-          onSelectEquipmentId={setSelectedRfId}
+          formType={isSelectedHd ? 'HD_OPERATOR_O003' : 'RF_OFFICER_O003I'}
+          vehicles={allRfHdVehicles}
+          selectedEquipmentId={selectedEquipmentId}
+          onSelectEquipmentId={setSelectedEquipmentId}
           operationalDate={operationalDate}
           shift={activeShift}
           user={user}
           staffList={activeStaff}
-          existingLog={existingRfSampling}
+          existingLog={existingSamplingLog}
           allSamplingLogs={qcSamplingLogs}
-          assignedStaffId={dbDailyAssignments[selectedRfId.toUpperCase()]?.op2}
+          assignedStaffId={
+            selectedEquipmentId
+              ? isSelectedHd
+                ? dbDailyAssignments[selectedEquipmentId.toUpperCase()]?.op1
+                : dbDailyAssignments[selectedEquipmentId.toUpperCase()]?.op2
+              : undefined
+          }
+          assignedEquipmentIds={myAssignedEquipmentIds}
+          isAdmin={isAdmin}
+          canToggleRequired={isAdmin || canReview}
+          canEditForm={samplingPerm.canEdit}
+          readOnlyReason={samplingPerm.reason}
           onSaveLog={handleSaveSampling}
-          notify={notify}
-        />
-      )}
-
-      {activeTab === 'hd-sampling' && (
-        <SamplingQcForm
-          formType="HD_OPERATOR_O003"
-          vehicles={hdVehicles}
-          selectedEquipmentId={selectedHdId}
-          onSelectEquipmentId={setSelectedHdId}
-          operationalDate={operationalDate}
-          shift={activeShift}
-          user={user}
-          staffList={activeStaff}
-          existingLog={existingHdSampling}
-          allSamplingLogs={qcSamplingLogs}
-          assignedStaffId={dbDailyAssignments[selectedHdId.toUpperCase()]?.op1}
-          onSaveLog={handleSaveSampling}
+          onDeleteLog={handleDeleteSampling}
           notify={notify}
         />
       )}
@@ -887,11 +933,16 @@ export const QualityControl: React.FC<QualityControlProps> = ({
           user={user}
           staffList={activeStaff}
           canReview={canReview}
+          isAdmin={isAdmin}
           equipmentChecks={qcEquipmentChecks}
           samplingLogs={qcSamplingLogs}
           initialQueue={reviewInitialQueue}
           onReviewEquipmentCheck={handleReviewEqCheck}
           onReviewSamplingLog={handleReviewSampling}
+          onAdminEditEquipment={handleAdminEditEq}
+          onAdminEditSampling={handleAdminEditSampling}
+          onAdminDeleteEquipment={handleDeleteEqCheck}
+          onAdminDeleteSampling={handleDeleteSampling}
           onStampQcUnitEquipment={async (check) => {
             await saveQcEquipmentCheck({
               ...check,
@@ -932,7 +983,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                 const ok = qcPdfService.printO003I(dayRfLogs, operationalDate);
                 if (!ok) notify('Allow pop-ups to print O-003-I consolidated daily sheet.', 'warning');
               }}
-              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export Consolidated O-003-I PDF</span>
@@ -970,13 +1021,20 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                           >
                             {isHd ? 'HD' : 'RF'}
                           </span>
-                          {['RF-16', 'RF-17'].includes(eq.id.toUpperCase()) && (
-                            <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase bg-cyan-500/10 text-cyan-400">
-                              AdBlue
-                            </span>
-                          )}
                         </div>
-                        <div className="text-[9.5px] font-mono opacity-60">{eq.status}</div>
+                        <div
+                          className={`text-[9.5px] font-mono mt-0.5 ${
+                            eq.status === EqStatus.OUT_OF_SERVICE || eq.status === EqStatus.MAINTENANCE
+                              ? 'text-error font-black uppercase'
+                              : eq.status === EqStatus.REFUELLING || eq.status === EqStatus.IN_USE
+                              ? 'text-amber-400 font-bold'
+                              : eq.status === EqStatus.AVAILABLE
+                              ? 'text-success font-bold'
+                              : 'opacity-60'
+                          }`}
+                        >
+                          {eq.status}
+                        </div>
                       </td>
 
                       <td className="p-3 text-[11px] font-semibold text-on-surface-dim">
@@ -994,13 +1052,8 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (isHd) {
-                              setSelectedHdId(eq.id);
-                              setActiveTab('hd-daily');
-                            } else {
-                              setSelectedRfId(eq.id);
-                              setActiveTab('rf-daily');
-                            }
+                            setSelectedEquipmentId(eq.id);
+                            setActiveTab('equipment-check');
                           }}
                           className="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg border border-outline bg-surface-lowest hover:border-primary cursor-pointer"
                         >
@@ -1012,13 +1065,8 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            if (isHd) {
-                              setSelectedHdId(eq.id);
-                              setActiveTab('hd-sampling');
-                            } else {
-                              setSelectedRfId(eq.id);
-                              setActiveTab('rf-sampling');
-                            }
+                            setSelectedEquipmentId(eq.id);
+                            setActiveTab('fuel-sampling');
                           }}
                           className="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg border border-outline bg-surface-lowest hover:border-primary cursor-pointer"
                         >
@@ -1065,6 +1113,40 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                             >
                               O-003 PDF
                             </button>
+                          )}
+                          {isAdmin && (summary.equipmentCheck || summary.samplingLog) && (
+                            matrixConfirmDeleteId === eq.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    if (summary.equipmentCheck) await deleteQcEquipmentCheck(summary.equipmentCheck.id);
+                                    if (summary.samplingLog) await deleteQcSamplingLog(summary.samplingLog.id);
+                                    setMatrixConfirmDeleteId(null);
+                                    notify(`Deleted all QC results for ${eq.id} (${operationalDate}).`, 'success');
+                                  }}
+                                  className="px-2 py-1 rounded-lg bg-error text-white text-[9px] font-black uppercase cursor-pointer"
+                                >
+                                  Delete All
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setMatrixConfirmDeleteId(null)}
+                                  className="px-2 py-1 rounded-lg bg-surface-dim border border-outline text-[9px] font-black uppercase text-on-surface-dim cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setMatrixConfirmDeleteId(eq.id)}
+                                className="p-1.5 rounded-lg bg-error/10 text-error border border-error/20 hover:bg-error hover:text-white transition-all cursor-pointer"
+                                title={`Admin: Delete QC records for ${eq.id}`}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </div>
                       </td>

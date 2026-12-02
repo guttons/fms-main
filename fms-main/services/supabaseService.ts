@@ -3,6 +3,7 @@ import { User, Tank, FlightLog, BridgingLog, Alert, FlightJob, Equipment, StaffM
 import { CustomerAccount, UpcomingPayment, Invoice, Receipt, ProformaRecord, FuelRequest, MonthEndVariance, ProcurementPR, SurchargeRecord, MpdSale, CustomsShipment } from '../context/FinanceDataContext';
 import { TANKS, MOCK_USERS, EQUIPMENT } from '../constants';
 import { INITIAL_STAFF_LIST } from '../constants/staffList';
+import { getItpDesignationByRc, resolveStaffDesignation } from '../constants/itpDesignations';
 import { fmsDb } from './db';
 import { syncEngine } from './syncEngine';
 import { INITIAL_MOCK_SCHEDULES, scheduleImportService } from './scheduleImportService';
@@ -2070,7 +2071,11 @@ export const supabaseService = {
               employeeId: row.employee_id,
               phone: row.phone,
               email: row.email,
-              designation: row.designation || undefined,
+              designation: resolveStaffDesignation({
+                employeeId: row.employee_id,
+                designation: row.designation,
+                role: row.role as UserRole,
+              }),
               status: row.status as 'active' | 'inactive',
               joinDate: row.join_date || serverTimeService.getServerIso(),
               avatar: row.avatar,
@@ -2102,6 +2107,14 @@ export const supabaseService = {
       }
     });
 
+    // Step 4: Final designation hydration (strictly by RC number; never alters role or status)
+    mergedMap.forEach((member, id) => {
+      const resolved = resolveStaffDesignation(member);
+      if (resolved && resolved !== member.designation) {
+        mergedMap.set(id, { ...member, designation: resolved });
+      }
+    });
+
     localStaff = Array.from(mergedMap.values());
     await fmsDb.bulkPut('staff', localStaff);
     try { localStorage.setItem('fms_staff_list_v3', JSON.stringify(localStaff)); } catch (e) {}
@@ -2112,6 +2125,45 @@ export const supabaseService = {
   async syncStaffWithCode(): Promise<StaffMember[]> {
     console.log('[Supabase] Synchronizing staff list with database and user edits...');
     return this.getStaff(true);
+  },
+
+  /**
+   * Updates ONLY the `designation` field in Supabase `public.staff` for ITP personnel
+   * matched strictly by normalized RC Number (`employee_id`).
+   * NEVER modifies `role`, `status`, or any other staff column.
+   */
+  async syncItpDesignationsOnly(): Promise<{ updated: number; matched: number }> {
+    let updated = 0;
+    let matched = 0;
+
+    try {
+      const { data, error } = await supabase.from('staff').select('id, employee_id, designation');
+      if (!error && data && data.length > 0) {
+        for (const row of data) {
+          const officialTitle = getItpDesignationByRc(row.employee_id);
+          if (!officialTitle) continue;
+          matched += 1;
+          if ((row.designation || '').trim() !== officialTitle) {
+            const { error: updErr } = await supabase
+              .from('staff')
+              .update({ designation: officialTitle })
+              .eq('id', row.id);
+            if (!updErr) {
+              updated += 1;
+              saveUserEdit(row.id, { designation: officialTitle });
+            } else {
+              console.warn(`[Supabase] Failed to update designation for ${row.employee_id}:`, updErr);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('[Supabase] syncItpDesignationsOnly error:', e);
+    }
+
+    await this.getStaff(true);
+    triggerStaffCallbacks();
+    return { updated, matched };
   },
 
   async findStaffByEmailOrRc(identifier: string): Promise<StaffMember | null> {

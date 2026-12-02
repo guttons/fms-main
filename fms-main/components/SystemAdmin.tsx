@@ -9,6 +9,7 @@ import {
 import { UserRole, EquipmentType, EquipmentStatus, FuelType } from '../types';
 import type { StaffMember, Equipment, Tank, Vessel } from '../types';
 import { MOCK_USERS } from '../constants';
+import { OFFICIAL_ITP_DESIGNATION_OPTIONS } from '../constants/itpDesignations';
 import { Logo } from './Logo';
 import { useNotification, NotificationType } from '../context/NotificationContext';
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -199,6 +200,7 @@ const StaffTab: React.FC<{
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [syncingDesignations, setSyncingDesignations] = useState(false);
   const [filterRole, setFilterRole] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
@@ -213,13 +215,36 @@ const StaffTab: React.FC<{
       activityLogService.logAction(currentUser, {
         module: LogModule.STAFF,
         action: LogAction.SYNC,
-        description: 'Synchronized staff roles and definitions with codebase registry'
+        description: 'Synchronized staff list with database definitions'
       });
-      push('Staff list & roles successfully synchronized with latest system definitions!', 'success');
+      push('Staff list successfully refreshed from database!', 'success');
     } catch (e) {
-      push('Failed to sync staff roles.', 'error');
+      push('Failed to sync staff list.', 'error');
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const handleSyncItpDesignations = async () => {
+    setSyncingDesignations(true);
+    try {
+      const { updated, matched } = await supabaseService.syncItpDesignationsOnly();
+      await refreshData();
+      activityLogService.logAction(currentUser, {
+        module: LogModule.STAFF,
+        action: LogAction.SYNC,
+        description: `Synchronized official ITP staff designations by RC Number (${updated} updated out of ${matched} matched; RBAC roles unchanged)`
+      });
+      push(
+        updated > 0
+          ? `Updated ${updated} ITP staff designation(s) (${matched} matched by RC No; assigned roles unchanged).`
+          : `All ${matched} matched ITP staff already have the latest official designations (assigned roles unchanged).`,
+        'success'
+      );
+    } catch (e) {
+      push('Failed to sync ITP designations.', 'error');
+    } finally {
+      setSyncingDesignations(false);
     }
   };
 
@@ -454,6 +479,7 @@ const StaffTab: React.FC<{
       s.name.toLowerCase().includes(q) ||
       s.employeeId.toLowerCase().includes(q) ||
       (s.email || '').toLowerCase().includes(q) ||
+      (s.designation || '').toLowerCase().includes(q) ||
       s.role.toLowerCase().includes(q)
     );
     return matchesRole && matchesStatus && matchesSearch;
@@ -490,11 +516,20 @@ const StaffTab: React.FC<{
             <ChevronDown className="w-3 h-3 text-on-surface-dim absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <button onClick={handleSyncStaff} disabled={syncing} title="Force sync staff list & roles with latest system definitions" className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container border border-outline rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 whitespace-nowrap">
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} /> Sync Roles
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            onClick={handleSyncItpDesignations}
+            disabled={syncingDesignations}
+            title="Apply official MACL ITP designations matched by RC Number (never modifies assigned RBAC roles)"
+            className="flex items-center gap-2 px-4 py-2.5 bg-primary/10 hover:bg-primary/20 border border-primary/30 rounded-xl text-[10px] font-black uppercase tracking-widest text-primary transition-all active:scale-95 whitespace-nowrap cursor-pointer"
+          >
+            <IdCard className={`w-3.5 h-3.5 ${syncingDesignations ? 'animate-pulse' : ''}`} />
+            {syncingDesignations ? 'Syncing...' : 'Sync ITP Designations'}
           </button>
-          <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap">
+          <button onClick={handleSyncStaff} disabled={syncing} title="Refresh staff list from database" className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container border border-outline rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 whitespace-nowrap cursor-pointer">
+            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} /> Refresh Staff
+          </button>
+          <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
             <Plus className="w-4 h-4" /> Add Staff
           </button>
         </div>
@@ -657,19 +692,26 @@ const StaffTab: React.FC<{
                 <Field label="Email Address">
                   <input className={inputCls} placeholder="name@macl.aero" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} />
                 </Field>
-                <Field label="Designation (Delivery Receipt & PDF Title)">
-                  <input 
-                    className={inputCls} 
-                    placeholder="e.g. Fueling Officer, HD Operator, Senior Supervisor..." 
-                    value={form.designation || ''} 
-                    onChange={e => setForm(p => ({ ...p, designation: e.target.value }))} 
-                  />
-                  <span className="text-[9.5px] text-on-surface-dim/70 mt-1 block">
-                    This formal job title prints under DELIVERED BY on fuel delivery tickets (Form G-001) instead of the system role code.
-                  </span>
-                </Field>
               </>
             )}
+
+            <Field label="Designation (Job Title Across App, QC Forms & PDFs)">
+              <input
+                list="official-itp-designations"
+                className={inputCls}
+                placeholder="e.g. Operator, Refueller / Assistant Officer, Fueling / Senior Executive, Into-Plane"
+                value={form.designation || ''}
+                onChange={e => setForm(p => ({ ...p, designation: e.target.value }))}
+              />
+              <datalist id="official-itp-designations">
+                {OFFICIAL_ITP_DESIGNATION_OPTIONS.map((title) => (
+                  <option key={title} value={title} />
+                ))}
+              </datalist>
+              <span className="text-[9.5px] text-on-surface-dim/70 mt-1 block">
+                Modifying Designation updates the staff member&apos;s official job title across QC forms, Delivery Tickets (Form G-001), and PDFs without changing their assigned RBAC role.
+              </span>
+            </Field>
 
             <Field label="System Access Role (RBAC)" required>
               <div className="relative">

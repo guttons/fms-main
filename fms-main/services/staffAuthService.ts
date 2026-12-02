@@ -1,5 +1,6 @@
 import { supabase } from '../supabase';
 import { StaffMember, UserRole } from '../types';
+import { resolveStaffDesignation } from '../constants/itpDesignations';
 
 export interface StaffPasswordStatus {
   hasPassword: boolean;
@@ -40,14 +41,16 @@ const SESSION_TOKEN_KEY = 'fms_session_token';
 
 function mapStaffPayload(raw: any): StaffMember | undefined {
   if (!raw || !raw.id) return undefined;
+  const employeeId = String(raw.employeeId || raw.employee_id || '');
+  const role = (raw.role || UserRole.ITP_OPERATOR) as UserRole;
   return {
     id: String(raw.id),
     name: String(raw.name || ''),
-    role: (raw.role || UserRole.ITP_OPERATOR) as UserRole,
-    employeeId: String(raw.employeeId || raw.employee_id || ''),
+    role,
+    employeeId,
     email: raw.email || '',
     phone: raw.phone || '',
-    designation: raw.designation || undefined,
+    designation: resolveStaffDesignation({ employeeId, designation: raw.designation, role }),
     status: (String(raw.status || 'active').toLowerCase() === 'inactive' ? 'inactive' : 'active'),
     joinDate: raw.joinDate || raw.join_date || '',
     avatar: raw.avatar || '',

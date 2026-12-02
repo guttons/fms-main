@@ -8,10 +8,13 @@ import {
   FileText,
   Gauge,
   Lock,
+  Pencil,
   Save,
   Send,
   ShieldAlert,
   Thermometer,
+  Trash2,
+  Unlock,
   Zap,
 } from 'lucide-react';
 import {
@@ -50,7 +53,13 @@ interface SamplingQcFormProps {
   existingLog?: QcSamplingLog;
   allSamplingLogs: QcSamplingLog[];
   assignedStaffId?: string;
+  assignedEquipmentIds?: string[];
+  isAdmin?: boolean;
+  canToggleRequired?: boolean;
+  canEditForm?: boolean;
+  readOnlyReason?: string;
   onSaveLog: (log: QcSamplingLog, isSubmit: boolean) => Promise<void>;
+  onDeleteLog?: (log: QcSamplingLog) => Promise<void>;
   notify: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
@@ -87,12 +96,29 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
   existingLog,
   allSamplingLogs,
   assignedStaffId,
+  assignedEquipmentIds = [],
+  isAdmin = false,
+  canToggleRequired = false,
+  canEditForm = true,
+  readOnlyReason,
   onSaveLog,
+  onDeleteLog,
   notify,
 }) => {
   const isOfficerForm = formType === 'RF_OFFICER_O003I';
   const formNumber = isOfficerForm ? 'O-003-I' : 'O-003';
   const checkCodes = isOfficerForm ? O003I_CHECK_CODES : O003_HD_CHECK_CODES;
+  const hasSelection = Boolean(selectedEquipmentId);
+  const selectedVehicle = useMemo(
+    () => vehicles.find((v) => v.id.toUpperCase() === selectedEquipmentId.toUpperCase()),
+    [vehicles, selectedEquipmentId]
+  );
+  const assignedSet = useMemo(
+    () => new Set(assignedEquipmentIds.map((id) => id.toUpperCase())),
+    [assignedEquipmentIds]
+  );
+  const rfOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('RF')), [vehicles]);
+  const hdOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('HD')), [vehicles]);
 
   const [checkCode, setCheckCode] = useState(existingLog?.checkCode || (isOfficerForm ? '1' : '10'));
   const [checkTime, setCheckTime] = useState(existingLog?.checkTime || serverTimeService.getServerTimeString().slice(0, 5));
@@ -139,13 +165,19 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
   const [signerName, setSignerName] = useState(existingLog?.doneByName || user.name || '');
   const [signerRc, setSignerRc] = useState(existingLog?.doneByRc || currentStaffRecord?.employeeId || '');
   const [signerDesignation, setSignerDesignation] = useState(
-    existingLog?.doneByDesignation || user.designation || (isOfficerForm ? 'ITP Officer' : 'HD Operator')
+    existingLog?.doneByDesignation || user.designation || currentStaffRecord?.designation || (isOfficerForm ? 'Assistant Officer, Fueling' : 'Operator, Refueller')
   );
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(existingLog?.doneBySignature || null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [adminEditUnlocked, setAdminEditUnlocked] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Sync on vehicle/existingLog switch
   useEffect(() => {
+    setAdminEditUnlocked(false);
+    setConfirmDelete(false);
+    if (!selectedEquipmentId) return;
     if (existingLog && existingLog.equipmentId.toUpperCase() === selectedEquipmentId.toUpperCase()) {
       setCheckCode(existingLog.checkCode || (isOfficerForm ? '1' : '10'));
       setCheckTime(existingLog.checkTime || serverTimeService.getServerTimeString().slice(0, 5));
@@ -160,7 +192,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
       setSignerName(existingLog.doneByName || user.name || '');
       setSignerRc(existingLog.doneByRc || currentStaffRecord?.employeeId || '');
       setSignerDesignation(
-        existingLog.doneByDesignation || user.designation || (isOfficerForm ? 'ITP Officer' : 'HD Operator')
+        existingLog.doneByDesignation || user.designation || currentStaffRecord?.designation || (isOfficerForm ? 'Assistant Officer, Fueling' : 'Operator, Refueller')
       );
       setSignatureDataUrl(existingLog.doneBySignature || null);
     } else {
@@ -176,12 +208,13 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
       setRemarks('');
       setSignerName(user.name || '');
       setSignerRc(currentStaffRecord?.employeeId || '');
-      setSignerDesignation(user.designation || (isOfficerForm ? 'ITP Officer' : 'HD Operator'));
+      setSignerDesignation(user.designation || currentStaffRecord?.designation || (isOfficerForm ? 'Assistant Officer, Fueling' : 'Operator, Refueller'));
       setSignatureDataUrl(null);
     }
   }, [existingLog?.id, existingLog?.updatedAt, selectedEquipmentId, isOfficerForm]);
 
-  const isLocked = existingLog?.status === 'APPROVED';
+  const isApprovedLocked = existingLog?.status === 'APPROVED' && !(isAdmin && adminEditUnlocked);
+  const isLocked = !canEditForm || isApprovedLocked;
 
   // Auto-toggle Tank/Filter applicability when Officer changes Check Code
   const handleCheckCodeChange = (newCode: string) => {
@@ -259,7 +292,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
     return { issues, needsReflush, isFailedHold, overallResult };
   }, [isOfficerForm, tankDrain, filterDrain, hdSample, densitySpec, conductivitySpec]);
 
-  const buildPayload = (isSubmit: boolean): QcSamplingLog => {
+  const buildPayload = (isSubmit: boolean, preserveStatus = false): QcSamplingLog => {
     const docId =
       existingLog?.id ||
       `${isOfficerForm ? 'o003i' : 'o003'}_${operationalDate}_${selectedEquipmentId.toUpperCase()}`;
@@ -286,19 +319,25 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
       conductivityCu: !isOfficerForm ? parsedConductivity : null,
       overallResult: qcAnalysis.overallResult,
       remarks: remarks.trim() || undefined,
-      status: isSubmit ? 'SUBMITTED' : existingLog?.status === 'REJECTED' ? 'DRAFT' : existingLog?.status || 'DRAFT',
+      status: preserveStatus && existingLog?.status
+        ? existingLog.status
+        : isSubmit
+        ? 'SUBMITTED'
+        : existingLog?.status === 'REJECTED'
+        ? 'DRAFT'
+        : existingLog?.status || 'DRAFT',
       assignedStaffId: assignedStaffId || existingLog?.assignedStaffId || user.id,
-      doneById: user.id,
+      doneById: existingLog?.doneById || user.id,
       doneByName: signerName.trim() || user.name,
       doneByRc: signerRc.trim() || currentStaffRecord?.employeeId || '',
-      doneByDesignation: signerDesignation.trim() || (isOfficerForm ? 'ITP Officer' : 'HD Operator'),
+      doneByDesignation: signerDesignation.trim() || currentStaffRecord?.designation || (isOfficerForm ? 'Assistant Officer, Fueling' : 'Operator, Refueller'),
       doneBySignature: signatureDataUrl || undefined,
-      doneAt: isSubmit ? serverTimeService.getServerIso() : existingLog?.doneAt,
+      doneAt: isSubmit ? (existingLog?.doneAt || serverTimeService.getServerIso()) : existingLog?.doneAt,
     };
   };
 
-  const handleSaveOrSubmit = async (isSubmit: boolean) => {
-    if (isLocked) return;
+  const handleSaveOrSubmit = async (isSubmit: boolean, preserveStatus = false) => {
+    if (isLocked || !hasSelection) return;
 
     if (isSubmit) {
       if (isOfficerForm) {
@@ -344,9 +383,26 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
 
     setIsSaving(true);
     try {
-      await onSaveLog(buildPayload(isSubmit), isSubmit);
+      const payload = buildPayload(isSubmit, preserveStatus);
+      await onSaveLog(payload, isSubmit && !preserveStatus);
+      if (preserveStatus) {
+        setAdminEditUnlocked(false);
+        notify(`${payload.equipmentId} ${formNumber} record updated by Admin.`, 'success');
+      }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!existingLog || !onDeleteLog) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteLog(existingLog);
+      setConfirmDelete(false);
+      setAdminEditUnlocked(false);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -396,10 +452,10 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           const active = current === opt.value;
           const activeStyle =
             opt.tone === 'ok'
-              ? 'bg-success text-white border-success'
+              ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
               : opt.tone === 'warn'
-              ? 'bg-amber-500 text-white border-amber-500'
-              : 'bg-error text-white border-error';
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-400/50 shadow-sm'
+              : 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm';
           return (
             <button
               key={opt.value}
@@ -442,16 +498,18 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 cursor-pointer text-[10px] font-black uppercase tracking-wider text-on-surface-dim">
-            <input
-              type="checkbox"
-              disabled={isLocked}
-              checked={drain.applicable}
-              onChange={(e) => setDrain((prev) => ({ ...prev, applicable: e.target.checked }))}
-              className="rounded accent-primary w-4 h-4"
-            />
-            <span>Required</span>
-          </label>
+          {canToggleRequired && (
+            <label className="inline-flex items-center gap-2 cursor-pointer text-[10px] font-black uppercase tracking-wider text-on-surface-dim">
+              <input
+                type="checkbox"
+                disabled={isLocked}
+                checked={drain.applicable}
+                onChange={(e) => setDrain((prev) => ({ ...prev, applicable: e.target.checked }))}
+                className="rounded accent-primary w-4 h-4"
+              />
+              <span>Required</span>
+            </label>
+          )}
         </div>
 
         {drain.applicable && (
@@ -555,9 +613,9 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                     type="button"
                     disabled={isLocked}
                     onClick={() => setDrain((prev) => ({ ...prev, finalSampleCB: 'OK' }))}
-                    className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer ${
+                    className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                       drain.finalSampleCB === 'OK'
-                        ? 'bg-success text-white border-success'
+                        ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
                         : 'bg-surface-lowest text-on-surface-dim border-outline'
                     }`}
                   >
@@ -567,9 +625,9 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                     type="button"
                     disabled={isLocked}
                     onClick={() => setDrain((prev) => ({ ...prev, finalSampleCB: 'NOT_OK' }))}
-                    className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer ${
+                    className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                       drain.finalSampleCB === 'NOT_OK'
-                        ? 'bg-error text-white border-error'
+                        ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
                         : 'bg-surface-lowest text-on-surface-dim border-outline'
                     }`}
                   >
@@ -586,64 +644,103 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header Controls */}
+      {/* Header Controls: Equipment + Time side-by-side, Widened Check Code on Mobile & Desktop */}
       <div className="card-premium p-4 sm:p-6 border border-outline space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
-              <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
-                {isOfficerForm ? 'Refueller Equipment' : 'Hydrant Dispenser (JET A-1)'}
-              </label>
-              <select
-                value={selectedEquipmentId}
-                onChange={(e) => onSelectEquipmentId(e.target.value)}
-                className="bg-surface-dim border border-outline rounded-xl px-4 py-2.5 text-sm font-black text-on-surface outline-none focus:border-primary cursor-pointer min-w-[150px]"
-              >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
-                    {v.id} — {v.status}
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-end gap-3 flex-1 min-w-0">
+            {/* Row/Group 1: Equipment + Time (MVT) right next to each other */}
+            <div className="flex items-end gap-2.5 shrink-0">
+              <div className="flex-1 sm:flex-none min-w-[145px] sm:min-w-[175px]">
+                <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
+                  Equipment (RF / HD)
+                </label>
+                <select
+                  value={selectedEquipmentId}
+                  onChange={(e) => onSelectEquipmentId(e.target.value)}
+                  className="w-full bg-surface-dim border border-outline rounded-xl px-3.5 py-2.5 text-sm font-black text-on-surface outline-none focus:border-primary cursor-pointer"
+                >
+                  <option value="" className="bg-surface-dim text-on-surface-dim">
+                    -- Select Equipment --
                   </option>
-                ))}
-              </select>
+                  {rfOptions.length > 0 && (
+                    <optgroup label="Refuellers (RF) — O-003-I">
+                      {rfOptions.map((v) => (
+                        <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                          {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {hdOptions.length > 0 && (
+                    <optgroup label="Hydrant Dispensers (HD) — O-003">
+                      {hdOptions.map((v) => (
+                        <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                          {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </div>
+
+              {hasSelection && (
+                <div className="w-[125px] sm:w-[138px] shrink-0">
+                  <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
+                    Time (MVT)
+                  </label>
+                  <input
+                    type="time"
+                    disabled={isLocked}
+                    value={checkTime}
+                    onChange={(e) => setCheckTime(e.target.value)}
+                    className="w-full bg-surface-dim border border-outline rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-on-surface outline-none focus:border-primary disabled:opacity-60"
+                  />
+                </div>
+              )}
             </div>
 
-            <div>
-              <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
-                Check Code
-              </label>
-              <select
-                value={checkCode}
-                disabled={isLocked}
-                onChange={(e) => handleCheckCodeChange(e.target.value)}
-                className="bg-surface-dim border border-outline rounded-xl px-3.5 py-2.5 text-xs font-black text-on-surface outline-none focus:border-primary cursor-pointer max-w-[280px]"
-              >
-                {checkCodes.map((c) => (
-                  <option key={c.code} value={c.code} className="bg-surface-dim text-on-surface">
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
-                Time (MVT)
-              </label>
-              <input
-                type="time"
-                disabled={isLocked}
-                value={checkTime}
-                onChange={(e) => setCheckTime(e.target.value)}
-                className="bg-surface-dim border border-outline rounded-xl px-3 py-2 text-xs font-black text-on-surface outline-none focus:border-primary"
-              />
-            </div>
+            {/* Widened Check Code Field (full width on mobile, generous flex-1 on desktop) */}
+            {hasSelection && (
+              <div className="flex-1 min-w-0 lg:min-w-[340px]">
+                <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
+                  Check Code
+                </label>
+                <select
+                  value={checkCode}
+                  disabled={isLocked}
+                  onChange={(e) => handleCheckCodeChange(e.target.value)}
+                  className="w-full bg-surface-dim border border-outline rounded-xl px-3.5 py-2.5 text-xs font-black text-on-surface outline-none focus:border-primary cursor-pointer disabled:opacity-60"
+                >
+                  {checkCodes.map((c) => (
+                    <option key={c.code} value={c.code} className="bg-surface-dim text-on-surface">
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-900 text-white border border-white/15">
-              JET A-1 • {formNumber}
-            </span>
-            {existingLog && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasSelection && (
+              <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-slate-900 text-white border border-white/15">
+                JET A-1 • {formNumber}
+              </span>
+            )}
+            {hasSelection && selectedVehicle && (
+              <span
+                className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
+                  selectedVehicle.status === 'Available'
+                    ? 'bg-success/15 text-success border-success/30'
+                    : selectedVehicle.status === 'Maintenance' || selectedVehicle.status === 'Out of Service'
+                    ? 'bg-error/15 text-error border-error/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                }`}
+              >
+                {selectedVehicle.status}
+              </span>
+            )}
+            {hasSelection && existingLog && (
               <span
                 className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
                   existingLog.status === 'APPROVED'
@@ -655,21 +752,109 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                     : 'bg-surface-dim text-on-surface-dim border-outline'
                 }`}
               >
-                {existingLog.status}
+                QC: {existingLog.status}
               </span>
             )}
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>{isOfficerForm ? 'Daily O-003-I PDF' : 'Monthly O-003 PDF'}</span>
-            </button>
+            {hasSelection && (
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>{isOfficerForm ? 'O-003-I PDF' : 'O-003 PDF'}</span>
+              </button>
+            )}
+            {hasSelection && isAdmin && existingLog && (
+              <>
+                {existingLog.status === 'APPROVED' && !adminEditUnlocked ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic('TAP');
+                      setAdminEditUnlocked(true);
+                      notify('Admin Edit Mode unlocked. Make edits and click "Save Admin Changes".', 'info');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>Admin Edit</span>
+                  </button>
+                ) : adminEditUnlocked ? (
+                  <button
+                    type="button"
+                    onClick={() => setAdminEditUnlocked(false)}
+                    className="px-3 py-1.5 rounded-xl bg-surface-dim text-on-surface-dim border border-outline hover:text-on-surface text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Cancel</span>
+                  </button>
+                ) : null}
+
+                {onDeleteLog && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="px-3 py-1.5 rounded-xl bg-error/10 text-error border border-error/30 hover:bg-error hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
 
-        {existingLog?.status === 'REJECTED' && (
+        {/* Read-Only Notice for Non-Assigned Normal ITP Staff */}
+        {hasSelection && !canEditForm && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs font-bold text-amber-400">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              {readOnlyReason || `Read-Only: Only the assigned ${isOfficerForm ? 'RF Officer' : 'HD Operator'} for ${selectedEquipmentId} can edit this sampling form.`}
+            </span>
+          </div>
+        )}
+
+        {/* Admin Delete Confirmation */}
+        {confirmDelete && existingLog && isAdmin && (
+          <div className="p-4 rounded-2xl bg-error/10 border border-error/40 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs font-bold text-error">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Permanently delete {formNumber} sampling QC record for <strong>{existingLog.equipmentId}</strong> ({existingLog.operationalDate})?
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setConfirmDelete(false)}
+                className="px-3 py-1.5 rounded-xl bg-surface-lowest border border-outline text-[10px] font-black uppercase text-on-surface cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="px-3.5 py-1.5 rounded-xl bg-error text-white text-[10px] font-black uppercase flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isAdmin && adminEditUnlocked && existingLog && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex items-center gap-2.5 text-xs font-bold text-amber-400">
+            <Unlock className="w-4 h-4 shrink-0" />
+            <span>Admin Edit Override active on certified sampling record ({existingLog.equipmentId}). Save below to update.</span>
+          </div>
+        )}
+
+        {hasSelection && existingLog?.status === 'REJECTED' && (
           <div className="p-4 rounded-2xl bg-error/10 border border-error/30 flex items-start gap-3">
             <ShieldAlert className="w-5 h-5 text-error shrink-0 mt-0.5" />
             <div>
@@ -683,7 +868,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           </div>
         )}
 
-        {isLocked && (
+        {hasSelection && isApprovedLocked && (
           <div className="p-4 rounded-2xl bg-success/10 border border-success/30 flex items-center gap-3">
             <Lock className="w-5 h-5 text-success shrink-0" />
             <div>
@@ -697,6 +882,19 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           </div>
         )}
       </div>
+
+      {!hasSelection ? (
+        <div className="card-premium p-10 text-center border border-dashed border-outline space-y-2">
+          <Beaker className="w-10 h-10 text-primary/40 mx-auto" />
+          <div className="text-sm font-black uppercase tracking-wider text-on-surface">
+            Select an Equipment (RF or HD) above
+          </div>
+          <p className="text-xs text-on-surface-dim opacity-70 max-w-md mx-auto">
+            The daily Jet A-1 sampling form automatically switches between RF Sampling (O-003-I) and HD Sampling (O-003) based on the selected unit.
+          </p>
+        </div>
+      ) : (
+        <>
 
       {/* FORM BODY: Officer O-003-I (Tank Drain + Filter Drain) vs HD Operator O-003 */}
       {isOfficerForm ? (
@@ -823,9 +1021,9 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   type="button"
                   disabled={isLocked}
                   onClick={() => setHdSample((prev) => ({ ...prev, finalSampleCB: 'OK' }))}
-                  className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer ${
+                  className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                     hdSample.finalSampleCB === 'OK'
-                      ? 'bg-success text-white border-success'
+                      ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
                       : 'bg-surface-lowest text-on-surface-dim border-outline'
                   }`}
                 >
@@ -835,9 +1033,9 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   type="button"
                   disabled={isLocked}
                   onClick={() => setHdSample((prev) => ({ ...prev, finalSampleCB: 'NOT_OK' }))}
-                  className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer ${
+                  className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                     hdSample.finalSampleCB === 'NOT_OK'
-                      ? 'bg-error text-white border-error'
+                      ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
                       : 'bg-surface-lowest text-on-surface-dim border-outline'
                   }`}
                 >
@@ -1058,36 +1256,53 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           onSignerNameChange={setSignerName}
           signerDesignation={signerDesignation}
           onSignerDesignationChange={setSignerDesignation}
-          designationPresets={isOfficerForm ? ['ITP Officer', 'Senior ITP Officer', 'Apron Officer'] : ['HD Operator', 'Hydrant Ops Officer']}
+          designationPresets={[]}
           signatureDataUrl={signatureDataUrl}
           onSignatureChange={setSignatureDataUrl}
           disabled={isLocked}
+          lockSignerInfo
           required
         />
 
         {!isLocked && (
           <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => handleSaveOrSubmit(false)}
-              className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>Save Draft</span>
-            </button>
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => handleSaveOrSubmit(true)}
-              className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span>{isSaving ? 'Submitting...' : 'Submit for Duty Incharge Review'}</span>
-            </button>
+            {isAdmin && adminEditUnlocked && existingLog ? (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => handleSaveOrSubmit(false, true)}
+                className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSaving ? 'Saving...' : 'Save Admin Changes'}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleSaveOrSubmit(false)}
+                  className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>Save Draft</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleSaveOrSubmit(true)}
+                  className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{isSaving ? 'Submitting...' : 'Submit for Duty Incharge Review'}</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

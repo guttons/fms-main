@@ -1,4 +1,5 @@
 import { StaffMember, UserRole } from '../types';
+import { getItpDesignationByRc } from './itpDesignations';
 
 export const INITIAL_STAFF_LIST: StaffMember[] = [
   { id: 'st-3046', employeeId: 'A-3046', email: 'mohamed.ashhad@macl.aero', name: 'Mohamed Ashhad', role: UserRole.FUEL_MANAGEMENT, status: 'active', joinDate: '2021-03-15' },
@@ -169,9 +170,13 @@ const ROLE_DEFAULT_DESIGNATIONS: Record<UserRole, string> = {
   [UserRole.FUEL_ADMINISTRATION]: 'Fuel Administration',
 };
 
-// Ensure all staff have default designation populated
+// Ensure all staff have official ITP designation (strictly matched by RC Number, never changing role)
+// or fall back to default role designation if non-ITP.
 INITIAL_STAFF_LIST.forEach(s => {
-  if (!s.designation) {
+  const officialItpDesignation = getItpDesignationByRc(s.employeeId);
+  if (officialItpDesignation) {
+    s.designation = officialItpDesignation;
+  } else if (!s.designation) {
     s.designation = ROLE_DEFAULT_DESIGNATIONS[s.role] || s.role.replace(/_/g, ' ');
   }
 });

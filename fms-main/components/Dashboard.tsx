@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
@@ -291,40 +291,263 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   useEffect(() => {
     const fetchAssignments = async () => {
       try {
-        const todayDate = serverTimeService.getServerDate();
+        const targetDate = selectedBriefingDate || serverTimeService.getServerDate();
         
-        // Parallel fetch of ALL assignments for Manager/Admin oversight
+        // Parallel fetch of ALL assignments for Manager/Admin oversight and staff tasks
         const [domesticData, dailyEq, dieselEq] = await Promise.all([
-          supabaseService.getDomesticAssignments(todayDate),
-          supabaseService.getEquipmentAssignments(todayDate, 'DAILY'),
-          supabaseService.getEquipmentAssignments(todayDate, 'DIESEL'),
+          supabaseService.getDomesticAssignments(targetDate),
+          supabaseService.getEquipmentAssignments(targetDate, 'DAILY'),
+          supabaseService.getEquipmentAssignments(targetDate, 'DIESEL'),
         ]);
         
         setAllDomesticAssignments(domesticData || []);
-        setAllEquipmentAssignments([...(dailyEq || []), ...(dieselEq || [])]);
+        const combinedEq = [...(dailyEq || []), ...(dieselEq || [])];
+        setAllEquipmentAssignments(combinedEq);
 
         if (domesticData && domesticData.length > 0) {
           localStorage.setItem('fms_domestic_assignments', JSON.stringify(domesticData));
         }
 
+        const myStaffRec = (staff || []).find(
+          (s) => s.id === user.id || s.name.toLowerCase() === (user.name || '').toLowerCase()
+        );
+        const myTokens = new Set(
+          [user.id, myStaffRec?.id, myStaffRec?.employeeId, user.name]
+            .filter(Boolean)
+            .map((t) => String(t).trim().toLowerCase())
+        );
+        const matchesMe = (val?: string | null) =>
+          Boolean(val && myTokens.has(String(val).trim().toLowerCase()));
+
         if (isItpOperator) {
-          // Filter for current user specific tasks
-          const myTeam = domesticData?.find(d => d.operator1_id === user.id || d.operator2_id === user.id);
+          const myTeam = domesticData?.find((d) => matchesMe(d.operator1_id) || matchesMe(d.operator2_id));
           if (myTeam) {
             setMyDomesticTeam(myTeam);
             localStorage.setItem('fms_my_domestic_team', JSON.stringify(myTeam));
+          } else {
+            setMyDomesticTeam(null);
           }
-
-          const allEq = [...(dailyEq || []), ...(dieselEq || [])];
-          const myEqs = allEq.filter(d => d.operator1_id === user.id || d.operator2_id === user.id);
-          if (myEqs.length > 0) setMyEquipment(myEqs);
         }
+
+        const myEqs = combinedEq.filter((d) => matchesMe(d.operator1_id) || matchesMe(d.operator2_id));
+        setMyEquipment(myEqs.length > 0 ? myEqs : null);
       } catch (error) {
         console.error("Error fetching assignments", error);
       }
     };
     fetchAssignments();
-  }, [isItpOperator, user.id, viewMode, briefingInfo]);
+  }, [isItpOperator, user.id, user.name, viewMode, briefingInfo, selectedBriefingDate, staff]);
+
+  // Unified Daily QC Tasks assigned to the logged-in staff member (merges DB equipment_assignments + Shift Briefing JSON)
+  const myAssignedQcTasks = useMemo(() => {
+    const qcDate = selectedBriefingDate || serverTimeService.getServerDate();
+    const myStaffRec = (staff || []).find(
+      (s) => s.id === user.id || s.name.toLowerCase() === (user.name || '').toLowerCase()
+    );
+    const myTokens = new Set(
+      [user.id, myStaffRec?.id, myStaffRec?.employeeId, user.name]
+        .filter(Boolean)
+        .map((t) => String(t).trim().toLowerCase())
+    );
+    const matchesMe = (val?: string | null) =>
+      Boolean(val && myTokens.has(String(val).trim().toLowerCase()));
+
+    const byEq = new Map<string, { equipmentId: string; isOp1: boolean; isOp2: boolean }>();
+
+    // 1. From Shift Briefing staffAssignments.equipmentAssignments
+    const briefingEq = briefingInfo?.staffAssignments?.equipmentAssignments || {};
+    Object.entries(briefingEq).forEach(([eqId, val]: [string, any]) => {
+      if (!val || eqId.toUpperCase().startsWith('DT')) return;
+      const isOp1 = matchesMe(val.op1);
+      const isOp2 = matchesMe(val.op2);
+      if (isOp1 || isOp2) {
+        const key = eqId.toUpperCase();
+        const prev = byEq.get(key);
+        byEq.set(key, {
+          equipmentId: key,
+          isOp1: Boolean(prev?.isOp1 || isOp1),
+          isOp2: Boolean(prev?.isOp2 || isOp2),
+        });
+      }
+    });
+
+    // 2. From equipment_assignments table (DAILY shift_type)
+    (allEquipmentAssignments || []).forEach((row: any) => {
+      const shiftType = String(row.shift_type || '').toUpperCase();
+      const eqId = String(row.equipment_id || '').toUpperCase();
+      if (!eqId || eqId.startsWith('DT') || shiftType === 'DIESEL') return;
+      const isOp1 = matchesMe(row.operator1_id);
+      const isOp2 = matchesMe(row.operator2_id);
+      if (isOp1 || isOp2) {
+        const prev = byEq.get(eqId);
+        byEq.set(eqId, {
+          equipmentId: eqId,
+          isOp1: Boolean(prev?.isOp1 || isOp1),
+          isOp2: Boolean(prev?.isOp2 || isOp2),
+        });
+      }
+    });
+
+    return Array.from(byEq.values())
+      .sort((a, b) => a.equipmentId.localeCompare(b.equipmentId, undefined, { numeric: true }))
+      .map((item) => {
+        const isHd = item.equipmentId.startsWith('HD');
+        const summary = getDailyQcStatus(item.equipmentId, qcDate);
+        return { ...item, isHd, summary, qcDate };
+      });
+  }, [allEquipmentAssignments, briefingInfo, staff, user.id, user.name, selectedBriefingDate, getDailyQcStatus]);
+
+  const renderMyAssignedQcTasksSection = () => {
+    if (!myAssignedQcTasks || myAssignedQcTasks.length === 0) return null;
+    const pendingCount = myAssignedQcTasks.filter((t) => !t.summary.isFullyCompleted).length;
+
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-[10px] font-black text-on-surface-dim uppercase tracking-[0.28em] flex items-center gap-2">
+            <span className="w-4 h-[1px] bg-primary/50" />
+            <span>My Assigned Daily QC Tasks</span>
+            {pendingCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[9px] font-black tracking-wider">
+                {pendingCount} Pending
+              </span>
+            )}
+          </h3>
+          <button
+            type="button"
+            onClick={() => (onOpenQcForm ? onOpenQcForm(undefined, 'my-tasks') : setActiveView('qc-checks'))}
+            className="text-[10px] font-black uppercase tracking-wider text-primary hover:underline cursor-pointer"
+          >
+            Open QC Hub →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {myAssignedQcTasks.map(({ equipmentId, isHd, isOp1, isOp2, summary }) => {
+            const eqStatus = summary.equipmentCheck?.status || 'PENDING';
+            const sampStatus = summary.samplingLog?.status || 'PENDING';
+            const isComplete = summary.isFullyCompleted;
+
+            return (
+              <div
+                key={equipmentId}
+                className={`card-premium p-4 sm:p-5 border-l-4 transition-all ${
+                  isComplete
+                    ? 'border-l-success bg-success/[0.03]'
+                    : summary.stage === 'DEFECT_HOLD' || summary.stage === 'REJECTED'
+                    ? 'border-l-error bg-error/[0.03]'
+                    : 'border-l-primary bg-primary/[0.03]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xl font-[900] text-on-surface italic">{equipmentId}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[9px] font-black uppercase border ${
+                          isComplete
+                            ? 'bg-success/15 text-success border-success/30'
+                            : summary.stage === 'AWAITING_REVIEW'
+                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                            : summary.stage === 'DEFECT_HOLD' || summary.stage === 'REJECTED'
+                            ? 'bg-error/15 text-error border-error/30'
+                            : 'bg-primary/10 text-primary border-primary/25'
+                        }`}
+                      >
+                        {isComplete
+                          ? 'DAILY QC COMPLETED ✓'
+                          : summary.stage === 'AWAITING_REVIEW'
+                          ? 'AWAITING REVIEW'
+                          : summary.stage === 'DEFECT_HOLD'
+                          ? 'DEFECT / HOLD'
+                          : summary.stage === 'REJECTED'
+                          ? 'ACTION REQUIRED'
+                          : 'QC PENDING'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-bold text-on-surface-dim opacity-70 uppercase tracking-wider mt-1">
+                      {isHd
+                        ? 'Hydrant Dispenser • OM-001 & O-003'
+                        : isOp1 && isOp2
+                        ? 'Assigned Operator & Officer (OM-001 + O-003-I)'
+                        : isOp1
+                        ? 'Assigned RF Operator • Daily Check (OM-001)'
+                        : 'Assigned ITP Officer • Daily Sampling (O-003-I)'}
+                    </p>
+                  </div>
+
+                  <div className="p-2 rounded-xl bg-surface-dim border border-outline shrink-0">
+                    <ClipboardCheck className={`w-4 h-4 ${isComplete ? 'text-success' : 'text-primary'}`} />
+                  </div>
+                </div>
+
+                <div className="mt-3 pt-3 border-t border-outline/40 flex flex-wrap items-center gap-2">
+                  {(isOp1 || isHd) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenQcForm
+                          ? onOpenQcForm(equipmentId, isHd ? 'hd-daily' : 'rf-daily')
+                          : setActiveView('qc-checks')
+                      }
+                      className={`flex-1 min-w-[130px] py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                        eqStatus === 'APPROVED'
+                          ? 'bg-success/15 text-success border border-success/30'
+                          : 'kinetic-gradient text-white shadow-sm'
+                      }`}
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {eqStatus === 'APPROVED'
+                          ? 'OM-001 ✓'
+                          : eqStatus === 'SUBMITTED'
+                          ? 'OM-001 (In Review)'
+                          : eqStatus === 'REJECTED'
+                          ? 'Fix OM-001'
+                          : 'Fill OM-001'}
+                      </span>
+                    </button>
+                  )}
+                  {(isOp2 || isHd) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onOpenQcForm
+                          ? onOpenQcForm(equipmentId, isHd ? 'hd-sampling' : 'rf-sampling')
+                          : setActiveView('qc-checks')
+                      }
+                      className={`flex-1 min-w-[130px] py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
+                        sampStatus === 'APPROVED'
+                          ? 'bg-success/15 text-success border border-success/30'
+                          : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30'
+                      }`}
+                    >
+                      <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {sampStatus === 'APPROVED'
+                          ? isHd
+                            ? 'O-003 ✓'
+                            : 'O-003-I ✓'
+                          : sampStatus === 'SUBMITTED'
+                          ? 'Sampling (In Review)'
+                          : sampStatus === 'REJECTED'
+                          ? isHd
+                            ? 'Fix O-003'
+                            : 'Fix O-003-I'
+                          : isHd
+                          ? 'Fill O-003'
+                          : 'Fill O-003-I'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
 
 
 
@@ -762,10 +985,13 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
       : [];
 
     const visibleEquipment = myEquipment 
-      ? myEquipment.filter((eq: any) => !completedAllocationIds.includes(eq.id)) 
+      ? myEquipment.filter((eq: any) => {
+          const isDiesel = eq.shift_type === 'DIESEL' || String(eq.equipment_id || '').toUpperCase().startsWith('DT');
+          return isDiesel && !completedAllocationIds.includes(eq.id);
+        }) 
       : [];
     
-    const hasAnyTasks = myTasks.length > 0 || myDomesticTeam || visibleEquipment.length > 0;
+    const hasAnyTasks = myTasks.length > 0 || myDomesticTeam || visibleEquipment.length > 0 || myAssignedQcTasks.length > 0;
 
     return (
       <div className="space-y-4 lg:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300 max-w-4xl mx-auto p-4 lg:p-0">
@@ -801,6 +1027,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
               serviceTankName={tanks.find(t => t.id === serviceTankId)?.name?.replace(/\s\((NFF|OFF)\)/i, '') || 'TK-101'}
             />
         </div>
+
+        {/* Assigned Daily QC Tasks — Prominent on Staff Dashboard */}
+        {renderMyAssignedQcTasksSection()}
 
         {/* Available Equipment Section - categorized RF / HD */}
         {equipment && equipment.length > 0 && (() => {
@@ -1745,6 +1974,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                <span className="text-primary font-black">{formatDateDisplay(selectedBriefingDate)}</span>
             </div>
         </div>
+
+        {/* Assigned Daily QC Tasks for logged-in staff (if assigned in Shift Briefing) */}
+        {renderMyAssignedQcTasksSection()}
 
         {/* ITP Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 lg:gap-8">

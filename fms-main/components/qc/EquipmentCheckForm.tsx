@@ -6,13 +6,15 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileText,
-  Globe,
   Info,
+  Languages,
   Lock,
+  Pencil,
   Save,
   Send,
   ShieldAlert,
-  Sparkles,
+  Trash2,
+  Unlock,
   Wrench,
   X,
 } from 'lucide-react';
@@ -31,7 +33,6 @@ import {
   RF_DAILY_NOTES,
   RF_INTERLOCK_PRESETS,
   buildInitialQcItems,
-  getVehicleQcProfile,
 } from '../../constants/qcChecklists';
 import { SignatureAcknowledgment } from '../SignatureAcknowledgment';
 import { qcPdfService } from '../../services/qcPdfService';
@@ -49,7 +50,12 @@ interface EquipmentCheckFormProps {
   staffList: StaffMember[];
   existingCheck?: QcEquipmentCheck;
   assignedOperatorId?: string;
+  assignedEquipmentIds?: string[];
+  isAdmin?: boolean;
+  canEditForm?: boolean;
+  readOnlyReason?: string;
   onSaveCheck: (check: QcEquipmentCheck, isSubmit: boolean) => Promise<void>;
+  onDeleteCheck?: (check: QcEquipmentCheck) => Promise<void>;
   notify: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
@@ -64,19 +70,37 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   staffList,
   existingCheck,
   assignedOperatorId,
+  assignedEquipmentIds = [],
+  isAdmin = false,
+  canEditForm = true,
+  readOnlyReason,
   onSaveCheck,
+  onDeleteCheck,
   notify,
 }) => {
   const isHd = category === 'HD';
-  const profile = useMemo(() => getVehicleQcProfile(selectedEquipmentId), [selectedEquipmentId]);
-
-  const [languageMode, setLanguageMode] = useState<QcLanguageMode>(() =>
-    existingCheck?.languageMode || (isHd ? 'en' : 'bilingual')
+  const hasSelection = Boolean(selectedEquipmentId);
+  const selectedVehicle = useMemo(
+    () => vehicles.find((v) => v.id.toUpperCase() === selectedEquipmentId.toUpperCase()),
+    [vehicles, selectedEquipmentId]
   );
+  const assignedSet = useMemo(
+    () => new Set(assignedEquipmentIds.map((id) => id.toUpperCase())),
+    [assignedEquipmentIds]
+  );
+  const rfOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('RF')), [vehicles]);
+  const hdOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('HD')), [vehicles]);
+
+  const [languageMode, setLanguageMode] = useState<QcLanguageMode>(() => {
+    if (isHd) return 'en';
+    return existingCheck?.languageMode === 'dv' ? 'dv' : 'en';
+  });
   const [items, setItems] = useState<QcEquipmentCheckItem[]>(() =>
     existingCheck?.items && existingCheck.items.length > 0
       ? existingCheck.items
-      : buildInitialQcItems(selectedEquipmentId)
+      : selectedEquipmentId
+      ? buildInitialQcItems(selectedEquipmentId)
+      : []
   );
 
   const currentStaffRecord = useMemo(
@@ -87,35 +111,45 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   const [signerName, setSignerName] = useState(existingCheck?.checkedByName || user.name || '');
   const [signerRc, setSignerRc] = useState(existingCheck?.checkedByRc || currentStaffRecord?.employeeId || '');
   const [signerDesignation, setSignerDesignation] = useState(
-    existingCheck?.checkedByDesignation || user.designation || (isHd ? 'HD Operator' : 'ITP Operator')
+    existingCheck?.checkedByDesignation || user.designation || currentStaffRecord?.designation || (isHd ? 'HD Operator' : 'Operator, Refueller')
   );
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(
     existingCheck?.checkedBySignature || null
   );
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [adminEditUnlocked, setAdminEditUnlocked] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Sync form state whenever vehicle, date, or remote record updates
   useEffect(() => {
+    setAdminEditUnlocked(false);
+    setConfirmDelete(false);
+    if (!selectedEquipmentId) {
+      setItems([]);
+      return;
+    }
     if (existingCheck && existingCheck.equipmentId.toUpperCase() === selectedEquipmentId.toUpperCase()) {
       setItems(existingCheck.items?.length ? existingCheck.items : buildInitialQcItems(selectedEquipmentId));
-      setLanguageMode(existingCheck.languageMode || (isHd ? 'en' : 'bilingual'));
+      setLanguageMode(isHd ? 'en' : existingCheck.languageMode === 'dv' ? 'dv' : 'en');
       setSignerName(existingCheck.checkedByName || user.name || '');
       setSignerRc(existingCheck.checkedByRc || currentStaffRecord?.employeeId || '');
       setSignerDesignation(
-        existingCheck.checkedByDesignation || user.designation || (isHd ? 'HD Operator' : 'ITP Operator')
+        existingCheck.checkedByDesignation || user.designation || currentStaffRecord?.designation || (isHd ? 'HD Operator' : 'Operator, Refueller')
       );
       setSignatureDataUrl(existingCheck.checkedBySignature || null);
     } else {
       setItems(buildInitialQcItems(selectedEquipmentId));
-      setLanguageMode(isHd ? 'en' : 'bilingual');
+      if (isHd) setLanguageMode('en');
       setSignerName(user.name || '');
       setSignerRc(currentStaffRecord?.employeeId || '');
-      setSignerDesignation(user.designation || (isHd ? 'HD Operator' : 'ITP Operator'));
+      setSignerDesignation(user.designation || currentStaffRecord?.designation || (isHd ? 'HD Operator' : 'Operator, Refueller'));
       setSignatureDataUrl(null);
     }
   }, [existingCheck?.id, existingCheck?.updatedAt, selectedEquipmentId, isHd]);
 
-  const isLocked = existingCheck?.status === 'APPROVED';
+  const isApprovedLocked = existingCheck?.status === 'APPROVED' && !(isAdmin && adminEditUnlocked);
+  const isLocked = !canEditForm || isApprovedLocked;
 
   const autoItems = useMemo(() => items.filter((i) => i.section === 'A'), [items]);
   const refuelItems = useMemo(() => items.filter((i) => i.section === 'B'), [items]);
@@ -215,19 +249,30 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   const setInterlockTested = (key: string, value: string) => {
     if (isLocked) return;
     setItems((prev) =>
-      prev.map((it) =>
-        it.key === key
-          ? {
-              ...it,
-              meta: { ...it.meta, interlockTested: value },
-              remark: it.remark || (value ? `Tested: ${value}` : ''),
-            }
-          : it
-      )
+      prev.map((it) => {
+        if (it.key !== key) return it;
+        const currentRemark = (it.remark || '').trim();
+        const isAutoRemark = !currentRemark || currentRemark.startsWith('Tested:');
+        const nextRemark =
+          value === 'Other (see remarks)'
+            ? isAutoRemark
+              ? ''
+              : it.remark
+            : isAutoRemark
+            ? value
+              ? `Tested: ${value}`
+              : ''
+            : it.remark;
+        return {
+          ...it,
+          meta: { ...it.meta, interlockTested: value },
+          remark: nextRemark,
+        };
+      })
     );
   };
 
-  const buildPayload = (isSubmit: boolean): QcEquipmentCheck => {
+  const buildPayload = (isSubmit: boolean, preserveStatus = false): QcEquipmentCheck => {
     const defectiveItems = items.filter((i) => i.status === 'DEFECTIVE');
     const hasCritical = defectiveItems.some((i) => i.critical);
     const overallStatus: QcEquipmentCheck['overallStatus'] = hasCritical
@@ -253,20 +298,26 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
       overallStatus,
       defectCount: defectiveItems.length,
       defectSummary: defectSummary || undefined,
-      status: isSubmit ? 'SUBMITTED' : existingCheck?.status === 'REJECTED' ? 'DRAFT' : existingCheck?.status || 'DRAFT',
+      status: preserveStatus && existingCheck?.status
+        ? existingCheck.status
+        : isSubmit
+        ? 'SUBMITTED'
+        : existingCheck?.status === 'REJECTED'
+        ? 'DRAFT'
+        : existingCheck?.status || 'DRAFT',
       assignedOperatorId: assignedOperatorId || existingCheck?.assignedOperatorId || user.id,
       assignedOperatorName: assignedStaff?.name || existingCheck?.assignedOperatorName || user.name,
-      checkedById: user.id,
+      checkedById: existingCheck?.checkedById || user.id,
       checkedByName: signerName.trim() || user.name,
       checkedByRc: signerRc.trim() || currentStaffRecord?.employeeId || '',
-      checkedByDesignation: signerDesignation.trim() || (isHd ? 'HD Operator' : 'ITP Operator'),
+      checkedByDesignation: signerDesignation.trim() || currentStaffRecord?.designation || (isHd ? 'HD Operator' : 'Operator, Refueller'),
       checkedBySignature: signatureDataUrl || undefined,
-      checkedAt: isSubmit ? serverTimeService.getServerIso() : existingCheck?.checkedAt,
+      checkedAt: isSubmit ? (existingCheck?.checkedAt || serverTimeService.getServerIso()) : existingCheck?.checkedAt,
     };
   };
 
-  const handleSaveOrSubmit = async (isSubmit: boolean) => {
-    if (isLocked) return;
+  const handleSaveOrSubmit = async (isSubmit: boolean, preserveStatus = false) => {
+    if (isLocked || !hasSelection) return;
 
     if (isSubmit) {
       const unchecked = items.filter((i) => i.status === 'PENDING');
@@ -299,10 +350,26 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
 
     setIsSaving(true);
     try {
-      const payload = buildPayload(isSubmit);
-      await onSaveCheck(payload, isSubmit);
+      const payload = buildPayload(isSubmit, preserveStatus);
+      await onSaveCheck(payload, isSubmit && !preserveStatus);
+      if (preserveStatus) {
+        setAdminEditUnlocked(false);
+        notify(`${payload.equipmentId} OM-001 record updated by Admin.`, 'success');
+      }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!existingCheck || !onDeleteCheck) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteCheck(existingCheck);
+      setConfirmDelete(false);
+      setAdminEditUnlocked(false);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -317,9 +384,8 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   const notes = isHd ? HD_DAILY_NOTES : RF_DAILY_NOTES;
 
   const renderChecklistRow = (item: QcEquipmentCheckItem) => {
-    const showEn = isHd || languageMode === 'en' || languageMode === 'bilingual';
-    const showDv = !isHd && (languageMode === 'dv' || languageMode === 'bilingual') && Boolean(item.labelDv);
-    const isAdBlue = item.key === 'rf_auto_adblue';
+    const showEn = isHd || languageMode === 'en';
+    const showDv = !isHd && languageMode === 'dv' && Boolean(item.labelDv);
 
     return (
       <div
@@ -329,16 +395,17 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
             ? 'bg-error/5 border-error/40 shadow-sm'
             : item.status === 'OK'
             ? 'bg-surface-dim/60 border-success/20'
-            : isAdBlue
-            ? 'bg-sky-500/5 border-sky-400/40'
             : 'bg-surface-dim/40 border-outline/60 hover:border-outline'
         }`}
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Item Label */}
-          <div className="flex items-start gap-3 flex-1 min-w-0">
+          {/* Item Label — RTL aligned cleanly when Dhivehi is active */}
+          <div
+            dir={showDv ? 'rtl' : 'ltr'}
+            className="flex items-start gap-3 flex-1 min-w-0"
+          >
             <span
-              className={`w-7 h-7 rounded-xl text-[11px] font-black flex items-center justify-center shrink-0 border ${
+              className={`w-7 h-7 rounded-xl text-[11px] font-black flex items-center justify-center shrink-0 border mt-0.5 ${
                 item.status === 'OK'
                   ? 'bg-success/15 text-success border-success/30'
                   : item.status === 'DEFECTIVE'
@@ -348,178 +415,182 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
             >
               {item.srNo}
             </span>
-            <div className="flex-1 min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                {showEn && (
+            <div className={`flex-1 min-w-0 space-y-1.5 ${showDv ? 'text-right' : 'text-left'}`}>
+              {showEn && (
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs sm:text-[13px] font-extrabold text-on-surface leading-snug">
                     {item.labelEn}
                   </span>
-                )}
-                {isAdBlue && (
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-sky-500/15 text-sky-400 border border-sky-400/30">
-                    RF-16/17 AdBlue Point
-                  </span>
-                )}
-                {item.critical && (
-                  <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                    Safety Critical
-                  </span>
-                )}
-              </div>
-
-              {showDv && (
-                <div className="font-faruma text-sm sm:text-[15px] text-on-surface/90 pt-0.5">
-                  {item.labelDv}
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-on-surface-dim opacity-70">
-                {showEn && <span className="uppercase tracking-wider">Action: {item.actionEn}</span>}
-                {showDv && item.actionDv && (
-                  <span className="font-faruma text-xs text-primary/90">{item.actionDv}</span>
-                )}
-              </div>
+              {showDv && (
+                <div className="space-y-1">
+                  <div className="font-faruma text-lg sm:text-lg text-on-surface leading-[1.95]">
+                    {item.labelDv}
+                  </div>
+                  {item.actionDv && (
+                    <div className="font-faruma text-sm text-primary font-medium leading-relaxed">
+                      {item.actionDv}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showEn && (
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold text-on-surface-dim opacity-70">
+                  <span className="uppercase tracking-wider">Action: {item.actionEn}</span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* OK / DEFECTIVE / N/A Buttons */}
-          <div className="flex items-center gap-1.5 shrink-0 self-end lg:self-center">
-            <button
-              type="button"
-              disabled={isLocked}
-              onClick={() => setItemStatus(item.key, 'OK')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
-                item.status === 'OK'
-                  ? 'bg-success text-white border-success shadow-sm'
-                  : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-success/50 hover:text-success'
-              }`}
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>OK</span>
-            </button>
+          {/* Bottom Row on Mobile / Right Side on Desktop: Safety Critical badge (bottom-left) + OK / DEFECT / N/A */}
+          <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0 w-full lg:w-auto pt-1 lg:pt-0">
+            <div>
+              {item.critical && (
+                <span className="inline-flex px-2 py-0.5 rounded-md text-[8.5px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                  Safety Critical
+                </span>
+              )}
+            </div>
 
-            <button
-              type="button"
-              disabled={isLocked}
-              onClick={() => setItemStatus(item.key, 'DEFECTIVE')}
-              className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
-                item.status === 'DEFECTIVE'
-                  ? 'bg-error text-white border-error shadow-sm'
-                  : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-error/50 hover:text-error'
-              }`}
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Defect</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={() => setItemStatus(item.key, 'OK')}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                  item.status === 'OK'
+                    ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                    : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-success/50 hover:text-success'
+                }`}
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>OK</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={isLocked}
-              onClick={() => setItemStatus(item.key, 'NA')}
-              className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer active:scale-95 ${
-                item.status === 'NA'
-                  ? 'bg-slate-600 text-white border-slate-500'
-                  : 'bg-surface-lowest text-on-surface-dim border-outline hover:text-on-surface'
-              }`}
-            >
-              N/A
-            </button>
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={() => setItemStatus(item.key, 'DEFECTIVE')}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                  item.status === 'DEFECTIVE'
+                    ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                    : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-error/50 hover:text-error'
+                }`}
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Defect</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={() => setItemStatus(item.key, 'NA')}
+                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                  item.status === 'NA'
+                    ? 'bg-slate-600 text-white border-slate-500'
+                    : 'bg-surface-lowest text-on-surface-dim border-outline hover:text-on-surface'
+                }`}
+              >
+                N/A
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Special Widgets: Warning Lights / Bonding Reels / Random Interlock */}
         {item.meta?.warningLights && (
-          <div className="mt-3 pt-2.5 border-t border-outline/30 flex flex-wrap items-center gap-2">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60">
+          <div className="mt-3 pt-2.5 border-t border-outline/30 space-y-2">
+            <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60">
               Verify Indicator Lights:
             </span>
-            {Object.entries(item.meta.warningLights).map(([label, checked]) => (
-              <button
-                key={label}
-                type="button"
-                disabled={isLocked}
-                onClick={() => toggleMetaCheckbox(item.key, 'warningLights', label)}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1.5 transition-all cursor-pointer ${
-                  checked
-                    ? 'bg-primary/15 text-primary border-primary/40'
-                    : 'bg-surface-lowest text-on-surface-dim border-outline'
-                }`}
-              >
-                <span
-                  className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] ${
-                    checked ? 'bg-primary text-white border-primary' : 'border-outline'
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {Object.entries(item.meta.warningLights).map(([label, checked]) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => toggleMetaCheckbox(item.key, 'warningLights', label)}
+                  className={`px-3 py-2 rounded-xl text-[10.5px] font-black border flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+                    checked
+                      ? 'bg-primary/15 text-primary border-primary/40'
+                      : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-primary/30'
                   }`}
                 >
-                  {checked ? '✓' : ''}
-                </span>
-                {label}
-              </button>
-            ))}
+                  <span
+                    className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                      checked ? 'bg-primary text-white border-primary' : 'border-outline'
+                    }`}
+                  >
+                    {checked ? '✓' : ''}
+                  </span>
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
         {item.meta?.bondingReels && Object.keys(item.meta.bondingReels).length > 0 && (
-          <div className="mt-3 pt-2.5 border-t border-outline/30 flex flex-wrap items-center gap-2">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60">
+          <div className="mt-3 pt-2.5 border-t border-outline/30 space-y-2">
+            <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60">
               Bonding Cable Reels ({selectedEquipmentId}):
             </span>
-            {Object.entries(item.meta.bondingReels).map(([reel, checked]) => (
-              <button
-                key={reel}
-                type="button"
-                disabled={isLocked}
-                onClick={() => toggleMetaCheckbox(item.key, 'bondingReels', reel)}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-black border flex items-center gap-1.5 transition-all cursor-pointer ${
-                  checked
-                    ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
-                    : 'bg-surface-lowest text-on-surface-dim border-outline'
-                }`}
-              >
-                <span
-                  className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[9px] ${
-                    checked ? 'bg-emerald-500 text-white border-emerald-500' : 'border-outline'
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(item.meta.bondingReels).map(([reel, checked]) => (
+                <button
+                  key={reel}
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => toggleMetaCheckbox(item.key, 'bondingReels', reel)}
+                  className={`px-3 py-2 rounded-xl text-[10.5px] font-black border flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60 ${
+                    checked
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                      : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-emerald-500/30'
                   }`}
                 >
-                  {checked ? '✓' : ''}
-                </span>
-                {reel}
-              </button>
-            ))}
+                  <span
+                    className={`w-4 h-4 rounded flex items-center justify-center border text-[10px] shrink-0 ${
+                      checked ? 'bg-emerald-500 text-white border-emerald-500' : 'border-outline'
+                    }`}
+                  >
+                    {checked ? '✓' : ''}
+                  </span>
+                  <span>{reel}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
         {item.key.includes('random_interlock') && (
           <div className="mt-3 pt-2.5 border-t border-outline/30 space-y-2">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <span className="text-[9px] font-black uppercase tracking-wider text-primary">
-                JIG Mandatory — Select Random Interlock Tested:
-              </span>
-              {item.meta?.interlockTested && (
-                <span className="text-[10px] font-black text-success">
-                  Selected: {item.meta.interlockTested}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {interlockPresets.map((preset) => {
-                const active = item.meta?.interlockTested === preset;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    disabled={isLocked}
-                    onClick={() => setInterlockTested(item.key, preset)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all cursor-pointer ${
-                      active
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
-                    }`}
-                  >
-                    {preset}
-                  </button>
-                );
-              })}
-            </div>
+            <label className="block text-[9px] font-black uppercase tracking-wider text-primary">
+              JIG Mandatory — Random Interlock Point Tested:
+            </label>
+            <select
+              disabled={isLocked}
+              value={item.meta?.interlockTested || ''}
+              onChange={(e) => {
+                haptic('TAP');
+                setInterlockTested(item.key, e.target.value);
+              }}
+              className="w-full sm:max-w-md bg-surface-lowest border border-outline rounded-xl px-3.5 py-2.5 text-xs font-bold text-on-surface outline-none focus:border-primary cursor-pointer disabled:opacity-60"
+            >
+              <option value="" className="bg-surface-dim text-on-surface-dim">
+                -- Select Interlock Point Tested --
+              </option>
+              {interlockPresets.map((preset) => (
+                <option key={preset} value={preset} className="bg-surface-dim text-on-surface">
+                  {preset}
+                </option>
+              ))}
+              <option value="Other (see remarks)" className="bg-surface-dim text-on-surface">
+                Other (specify in remarks)
+              </option>
+            </select>
           </div>
         )}
 
@@ -548,66 +619,148 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
     );
   };
 
+  const isDvOnly = !isHd && languageMode === 'dv';
+
   return (
     <div className="space-y-6">
-      {/* Top Bar: Vehicle Picker + Language Switcher (RF) + Status */}
+      {/* Top Bar: Unified Equipment Picker + EQ Status on Left; 2-Option Language Toggle on Far Right */}
       <div className="card-premium p-4 sm:p-6 space-y-4 border border-outline">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
-              <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
-                {isHd ? 'Select Hydrant Dispenser' : 'Select Refueller'}
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+          {/* Left Side: Equipment Dropdown + Equipment Status (only when selected) */}
+          <div className="flex flex-wrap items-end gap-2.5 sm:gap-3">
+            <div className="min-w-[155px] sm:min-w-[190px]">
+              <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1 truncate">
+                Select Equipment (RF / HD)
               </label>
               <select
                 value={selectedEquipmentId}
                 onChange={(e) => onSelectEquipmentId(e.target.value)}
-                className="bg-surface-dim border border-outline rounded-xl px-4 py-2.5 text-sm font-black text-on-surface outline-none focus:border-primary cursor-pointer min-w-[160px]"
+                className="w-full bg-surface-dim border border-outline rounded-xl px-3.5 py-2 text-xs sm:text-sm font-black text-on-surface outline-none focus:border-primary cursor-pointer"
               >
-                {vehicles.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
-                    {v.id} {['RF-16', 'RF-17'].includes(v.id.toUpperCase()) ? '(+ AdBlue)' : ''} — {v.status}
-                  </option>
-                ))}
+                <option value="" className="bg-surface-dim text-on-surface-dim">
+                  -- Select Equipment --
+                </option>
+                {rfOptions.length > 0 && (
+                  <optgroup label="Refuellers (RF)">
+                    {rfOptions.map((v) => (
+                      <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                        {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {hdOptions.length > 0 && (
+                  <optgroup label="Hydrant Dispensers (HD)">
+                    {hdOptions.map((v) => (
+                      <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                        {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-4">
-              <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
-                FORM NO: OM-001
+            {/* Equipment Status & QC Status right next to dropdown (only when selected) */}
+            {hasSelection && selectedVehicle && (
+              <span
+                className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
+                  selectedVehicle.status === 'Available'
+                    ? 'bg-success/15 text-success border-success/30'
+                    : selectedVehicle.status === 'Maintenance' || selectedVehicle.status === 'Out of Service'
+                    ? 'bg-error/15 text-error border-error/30'
+                    : 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                }`}
+              >
+                {selectedVehicle.status}
               </span>
-              {!isHd && profile.hasAdBlue && (
-                <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-sky-500/15 text-sky-400 border border-sky-400/30 flex items-center gap-1.5">
-                  <Sparkles className="w-3 h-3" /> AdBlue Level Enabled
-                </span>
-              )}
-              {existingCheck && (
-                <span
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
-                    existingCheck.status === 'APPROVED'
-                      ? 'bg-success/15 text-success border-success/30'
-                      : existingCheck.status === 'SUBMITTED'
-                      ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                      : existingCheck.status === 'REJECTED'
-                      ? 'bg-error/15 text-error border-error/30'
-                      : 'bg-surface-dim text-on-surface-dim border-outline'
-                  }`}
-                >
-                  Status: {existingCheck.status}
-                </span>
-              )}
-            </div>
+            )}
+
+            {hasSelection && existingCheck && (
+              <span
+                className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider border ${
+                  existingCheck.status === 'APPROVED'
+                    ? 'bg-success/15 text-success border-success/30'
+                    : existingCheck.status === 'SUBMITTED'
+                    ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                    : existingCheck.status === 'REJECTED'
+                    ? 'bg-error/15 text-error border-error/30'
+                    : 'bg-surface-dim text-on-surface-dim border-outline'
+                }`}
+              >
+                QC: {existingCheck.status}
+              </span>
+            )}
           </div>
 
-          {/* Language Switcher for RF Daily Check Forms (Faruma Dhivehi / English / Bilingual) */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Right Side: PDF + Admin Controls + Far-Right Language Toggle (EN / ދިވެހި with icon) */}
+          <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {hasSelection && (
+                <span className="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                  OM-001 • {isHd ? 'HD' : 'RF'}
+                </span>
+              )}
+
+              {hasSelection && (
+                <button
+                  type="button"
+                  onClick={() => handleExportPdf()}
+                  className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>PDF</span>
+                </button>
+              )}
+
+              {hasSelection && isAdmin && existingCheck && (
+                <>
+                  {existingCheck.status === 'APPROVED' && !adminEditUnlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptic('TAP');
+                        setAdminEditUnlocked(true);
+                        notify('Admin Edit Mode unlocked. Make your edits and click "Save Admin Changes".', 'info');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Admin Edit</span>
+                    </button>
+                  ) : adminEditUnlocked ? (
+                    <button
+                      type="button"
+                      onClick={() => setAdminEditUnlocked(false)}
+                      className="px-3 py-1.5 rounded-xl bg-surface-dim text-on-surface-dim border border-outline hover:text-on-surface text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  ) : null}
+
+                  {onDeleteCheck && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDelete(true)}
+                      className="px-3 py-1.5 rounded-xl bg-error/10 text-error border border-error/30 hover:bg-error hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Far-right 2-option Language Selector (RF only) */}
             {!isHd && (
-              <div className="flex items-center bg-surface-dim p-1 rounded-xl border border-outline">
-                <Globe className="w-3.5 h-3.5 text-primary mx-2 shrink-0" />
+              <div className="flex items-center bg-surface-dim p-1 rounded-xl border border-outline shrink-0 ml-auto lg:ml-1">
+                <Languages className="w-3.5 h-3.5 text-primary mx-1.5 shrink-0" />
                 {(
                   [
-                    { id: 'bilingual', label: 'EN + ދިވެހި' },
                     { id: 'en', label: 'English' },
-                    { id: 'dv', label: 'ދިވެހި (Faruma)' },
+                    { id: 'dv', label: 'ދިވެހި' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -617,8 +770,8 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                       haptic('TAP');
                       setLanguageMode(opt.id);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
-                      opt.id === 'dv' ? 'font-faruma text-xs' : ''
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all cursor-pointer whitespace-nowrap ${
+                      opt.id === 'dv' ? 'font-faruma text-sm leading-none py-1' : ''
                     } ${
                       languageMode === opt.id
                         ? 'kinetic-gradient text-white shadow-sm'
@@ -630,20 +783,60 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 ))}
               </div>
             )}
-
-            <button
-              type="button"
-              onClick={() => handleExportPdf()}
-              className="px-3.5 py-2.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-primary hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>Export OM-001 PDF</span>
-            </button>
           </div>
         </div>
 
+        {/* Read-Only Notice for Non-Assigned Normal ITP Staff */}
+        {hasSelection && !canEditForm && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-2.5 text-xs font-bold text-amber-400">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              {readOnlyReason || `Read-Only: Only the assigned ${isHd ? 'HD Operator' : 'RF Operator'} for ${selectedEquipmentId} can edit this check.`}
+            </span>
+          </div>
+        )}
+
+        {/* Admin Delete Confirmation Banner */}
+        {confirmDelete && existingCheck && isAdmin && (
+          <div className="p-4 rounded-2xl bg-error/10 border border-error/40 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs font-bold text-error">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>
+                Permanently delete OM-001 QC record for <strong>{existingCheck.equipmentId}</strong> ({existingCheck.operationalDate})?
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setConfirmDelete(false)}
+                className="px-3 py-1.5 rounded-xl bg-surface-lowest border border-outline text-[10px] font-black uppercase text-on-surface cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="px-3.5 py-1.5 rounded-xl bg-error text-white text-[10px] font-black uppercase flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Admin Edit Unlocked Notice */}
+        {isAdmin && adminEditUnlocked && existingCheck && (
+          <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 flex items-center gap-2.5 text-xs font-bold text-amber-400">
+            <Unlock className="w-4 h-4 shrink-0" />
+            <span>Admin Edit Override active on certified record ({existingCheck.equipmentId}). Save below to update.</span>
+          </div>
+        )}
+
         {/* Rejected Review Feedback Banner */}
-        {existingCheck?.status === 'REJECTED' && (
+        {hasSelection && existingCheck?.status === 'REJECTED' && (
           <div className="p-4 rounded-2xl bg-error/10 border border-error/30 flex items-start gap-3">
             <ShieldAlert className="w-5 h-5 text-error shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -658,7 +851,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
         )}
 
         {/* Approved Locked Banner */}
-        {isLocked && (
+        {hasSelection && isApprovedLocked && (
           <div className="p-4 rounded-2xl bg-success/10 border border-success/30 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Lock className="w-5 h-5 text-success shrink-0" />
@@ -699,193 +892,250 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
           </div>
         )}
 
-        {/* Progress Bar */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
-            <span className="text-on-surface-dim">
-              Inspection Progress: {stats.checked} / {stats.total} Points ({stats.pct}%)
-            </span>
-            <div className="flex items-center gap-3">
-              <span className="text-success">{stats.okCount} OK</span>
-              {stats.defectCount > 0 && (
-                <span className="text-error flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> {stats.defectCount} Defect(s)
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="w-full h-2 bg-surface-dim rounded-full overflow-hidden border border-outline/40">
-            <div
-              className={`h-full transition-all duration-500 ${
-                stats.defectCount > 0 ? 'bg-amber-500' : stats.pct === 100 ? 'bg-success' : 'bg-primary'
-              }`}
-              style={{ width: `${stats.pct}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION (A) AUTOMOTIVE */}
-      <div className="card-premium p-4 sm:p-6 space-y-4 border border-outline">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/50 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20">
-              <Wrench className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-[900] uppercase tracking-wider text-on-surface">
-                (A) Automotive Inspection — {selectedEquipmentId}
-              </h3>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60">
-                {autoItems.length} Mechanical, Fluid &amp; Chassis Points
-              </p>
-            </div>
-          </div>
-          {!isLocked && (
-            <button
-              type="button"
-              onClick={() => markSectionAllOk('A')}
-              className="px-3 py-1.5 rounded-xl bg-success/10 text-success border border-success/30 hover:bg-success hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span>Mark Section A OK</span>
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-2.5">{autoItems.map(renderChecklistRow)}</div>
-      </div>
-
-      {/* SECTION (B) REFUELING */}
-      <div className="card-premium p-4 sm:p-6 space-y-4 border border-outline">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline/50 pb-3">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
-              <ClipboardCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-[900] uppercase tracking-wider text-on-surface">
-                (B) Refueling &amp; Aviation Safety Systems — {selectedEquipmentId}
-              </h3>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60">
-                {refuelItems.length} Interlocks, Seals, Deadman, Bonding &amp; Emergency Points
-              </p>
-            </div>
-          </div>
-          {!isLocked && (
-            <button
-              type="button"
-              onClick={() => markSectionAllOk('B')}
-              className="px-3 py-1.5 rounded-xl bg-success/10 text-success border border-success/30 hover:bg-success hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-            >
-              <CheckCheck className="w-3.5 h-3.5" />
-              <span>Mark Section B OK</span>
-            </button>
-          )}
-        </div>
-
-        <div className="space-y-2.5">{refuelItems.map(renderChecklistRow)}</div>
-      </div>
-
-      {/* Bilingual Safety Notes */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-surface-dim/70 border border-outline space-y-2.5">
-        <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-primary">
-          <Info className="w-3.5 h-3.5" />
-          <span>Mandatory Operational Notes (OM-001)</span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-          {notes.map((n, idx) => (
-            <div key={idx} className="p-3 rounded-xl bg-surface-lowest border border-outline/60 space-y-1">
-              <div className="text-[11px] font-semibold text-on-surface">{n.en}</div>
-              <div className="font-faruma text-xs text-on-surface-dim">{n.dv}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Digital Sign-Off (Checked By) */}
-      <div className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="card-premium p-4 border border-outline">
-            <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1.5">
-              Staff RC Number
-            </label>
-            <input
-              type="text"
-              disabled={isLocked}
-              value={signerRc}
-              onChange={(e) => setSignerRc(e.target.value.toUpperCase())}
-              placeholder="e.g. A-6600"
-              className="w-full px-3.5 py-2.5 bg-surface-dim border border-outline rounded-xl text-sm font-black text-on-surface uppercase outline-none focus:border-primary"
-            />
-          </div>
-          <div className="card-premium p-4 border border-outline flex items-center justify-between">
-            <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60">
-                Overall Readiness Verdict
+        {/* Progress Bar (only when equipment is selected) */}
+        {hasSelection && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+              <span className="text-on-surface-dim">
+                Inspection Progress: {stats.checked} / {stats.total} Points ({stats.pct}%)
+              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-success">{stats.okCount} OK</span>
+                {stats.defectCount > 0 && (
+                  <span className="text-error flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> {stats.defectCount} Defect(s)
+                  </span>
+                )}
               </div>
+            </div>
+            <div className="w-full h-2 bg-surface-dim rounded-full overflow-hidden border border-outline/40">
               <div
-                className={`text-base font-[900] uppercase mt-1 ${
-                  stats.criticalDefects.length > 0
-                    ? 'text-error'
-                    : stats.defectCount > 0
-                    ? 'text-warning'
-                    : 'text-success'
+                className={`h-full transition-all duration-500 ${
+                  stats.defectCount > 0 ? 'bg-amber-500' : stats.pct === 100 ? 'bg-gradient-to-r from-emerald-500 to-green-500' : 'bg-primary'
                 }`}
-              >
-                {stats.criticalDefects.length > 0
-                  ? `CRITICAL HOLD (${stats.defectCount} DEFECTS)`
-                  : stats.defectCount > 0
-                  ? `DEFECT REPORTED (${stats.defectCount})`
-                  : 'SERVICEABLE / ALL CLEAR'}
-              </div>
+                style={{ width: `${stats.pct}%` }}
+              />
             </div>
-            <CheckCircle2
-              className={`w-7 h-7 ${
-                stats.defectCount > 0 ? 'text-warning' : 'text-success'
-              }`}
-            />
-          </div>
-        </div>
-
-        <SignatureAcknowledgment
-          title={`Checked By — ${isHd ? 'HD Operator' : 'RF Operator'} Certification`}
-          subtitle={`Daily Equipment Check Log (OM-001) • ${selectedEquipmentId}`}
-          declarationText="I certify that I have physically inspected all automotive and aviation refueling safety items above in accordance with MACL Fuel Services & JIG operational standards. Any defects or broken seals have been accurately recorded."
-          signerName={signerName}
-          onSignerNameChange={setSignerName}
-          signerDesignation={signerDesignation}
-          onSignerDesignationChange={setSignerDesignation}
-          designationPresets={isHd ? ['HD Operator', 'Hydrant Ops Officer', 'Senior HD Operator'] : ['ITP Operator', 'Senior ITP Operator', 'Refueller Operator']}
-          signatureDataUrl={signatureDataUrl}
-          onSignatureChange={setSignatureDataUrl}
-          disabled={isLocked}
-          required
-        />
-
-        {!isLocked && (
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => handleSaveOrSubmit(false)}
-              className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
-            >
-              <Save className="w-4 h-4" />
-              <span>Save Draft</span>
-            </button>
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => handleSaveOrSubmit(true)}
-              className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
-            >
-              <Send className="w-4 h-4" />
-              <span>{isSaving ? 'Submitting...' : `Submit for ${isHd ? 'HD' : 'RF'} Supervisor Review`}</span>
-            </button>
           </div>
         )}
       </div>
+
+      {/* Prompt to select equipment when none is selected */}
+      {!hasSelection ? (
+        <div className="card-premium p-10 text-center border border-dashed border-outline space-y-2">
+          <ClipboardCheck className="w-10 h-10 text-primary/40 mx-auto" />
+          <div className="text-sm font-black uppercase tracking-wider text-on-surface">
+            Select an Equipment (RF or HD) above
+          </div>
+          <p className="text-xs text-on-surface-dim opacity-70 max-w-md mx-auto">
+            The daily OM-001 inspection form automatically adapts to the selected Refueller or Hydrant Dispenser.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* SECTION (A) AUTOMOTIVE */}
+          <div className="card-premium p-4 sm:p-6 space-y-4 border border-outline">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/50 pb-3">
+              <div dir={isDvOnly ? 'rtl' : 'ltr'} className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-xl bg-primary/10 text-primary border border-primary/20 shrink-0">
+                  <Wrench className="w-4 h-4" />
+                </div>
+                <div className={`min-w-0 ${isDvOnly ? 'text-right' : 'text-left'}`}>
+                  <h3 className={`font-[900] tracking-wider text-on-surface ${isDvOnly ? 'font-faruma text-lg leading-relaxed' : 'text-sm uppercase'}`}>
+                    {isDvOnly ? (
+                      <>
+                        (A) އޮޓޮމޯޓިވް ޗެކް — <span dir="ltr">{selectedEquipmentId}</span>
+                      </>
+                    ) : (
+                      `(A) Automotive Inspection — ${selectedEquipmentId}`
+                    )}
+                  </h3>
+                  <p dir="ltr" className={`text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60 ${isDvOnly ? 'text-right' : ''}`}>
+                    {autoItems.length} Mechanical, Fluid &amp; Chassis Points
+                  </p>
+                </div>
+              </div>
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => markSectionAllOk('A')}
+                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Mark Section A OK</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5">{autoItems.map(renderChecklistRow)}</div>
+          </div>
+
+          {/* SECTION (B) REFUELING */}
+          <div className="card-premium p-4 sm:p-6 space-y-4 border border-outline">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/50 pb-3">
+              <div dir={isDvOnly ? 'rtl' : 'ltr'} className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0">
+                  <ClipboardCheck className="w-4 h-4" />
+                </div>
+                <div className={`min-w-0 ${isDvOnly ? 'text-right' : 'text-left'}`}>
+                  <h3 className={`font-[900] tracking-wider text-on-surface ${isDvOnly ? 'font-faruma text-lg leading-relaxed' : 'text-sm uppercase'}`}>
+                    {isDvOnly ? (
+                      <>
+                        (B) ރީފިއުލިންގ އަދި ސޭފްޓީ — <span dir="ltr">{selectedEquipmentId}</span>
+                      </>
+                    ) : (
+                      `(B) Refueling & Aviation Safety Systems — ${selectedEquipmentId}`
+                    )}
+                  </h3>
+                  <p dir="ltr" className={`text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60 ${isDvOnly ? 'text-right' : ''}`}>
+                    {refuelItems.length} Interlocks, Seals, Deadman, Bonding &amp; Emergency Points
+                  </p>
+                </div>
+              </div>
+              {!isLocked && (
+                <button
+                  type="button"
+                  onClick={() => markSectionAllOk('B')}
+                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Mark Section B OK</span>
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-2.5">{refuelItems.map(renderChecklistRow)}</div>
+          </div>
+
+          {/* Mandatory Safety Notes — strictly respects Dhivehi / English selection */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-surface-dim/70 border border-outline space-y-2.5">
+            <div className={`flex items-center gap-2 text-primary ${isDvOnly ? 'justify-end' : ''}`}>
+              {!isDvOnly && <Info className="w-3.5 h-3.5 shrink-0" />}
+              {isDvOnly ? (
+                <span className="font-faruma text-base font-bold">މުހިންމު އިރުޝާދުތައް (OM-001)</span>
+              ) : (
+                <span className="text-[10px] font-black uppercase tracking-widest">
+                  Mandatory Safety Notes (OM-001)
+                </span>
+              )}
+              {isDvOnly && <Info className="w-3.5 h-3.5 shrink-0" />}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {notes.map((n, idx) => (
+                <div key={idx} className="p-3.5 rounded-xl bg-surface-lowest border border-outline/60 space-y-1">
+                  {(isHd || languageMode === 'en') && (
+                    <div className="text-[11px] font-semibold text-on-surface">{n.en}</div>
+                  )}
+                  {!isHd && languageMode === 'dv' && (
+                    <div className="font-faruma text-base sm:text-base text-on-surface leading-[1.95]">
+                      {n.dv}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Digital Sign-Off (Checked By) */}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="card-premium p-4 border border-outline">
+                <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1.5">
+                  Staff RC Number
+                </label>
+                <input
+                  type="text"
+                  disabled={isLocked}
+                  value={signerRc}
+                  onChange={(e) => setSignerRc(e.target.value.toUpperCase())}
+                  placeholder="e.g. A-6600"
+                  className="w-full px-3.5 py-2.5 bg-surface-dim border border-outline rounded-xl text-sm font-black text-on-surface uppercase outline-none focus:border-primary"
+                />
+              </div>
+              <div className="card-premium p-4 border border-outline flex items-center justify-between">
+                <div>
+                  <div className="text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60">
+                    Overall Readiness Verdict
+                  </div>
+                  <div
+                    className={`text-base font-[900] uppercase mt-1 ${
+                      stats.criticalDefects.length > 0
+                        ? 'text-error'
+                        : stats.defectCount > 0
+                        ? 'text-warning'
+                        : 'text-success'
+                    }`}
+                  >
+                    {stats.criticalDefects.length > 0
+                      ? `CRITICAL HOLD (${stats.defectCount} DEFECTS)`
+                      : stats.defectCount > 0
+                      ? `DEFECT REPORTED (${stats.defectCount})`
+                      : 'SERVICEABLE / ALL CLEAR'}
+                  </div>
+                </div>
+                <CheckCircle2
+                  className={`w-7 h-7 ${
+                    stats.defectCount > 0 ? 'text-warning' : 'text-success'
+                  }`}
+                />
+              </div>
+            </div>
+
+            <SignatureAcknowledgment
+              title={`Checked By — ${isHd ? 'HD Operator' : 'RF Operator'} Certification`}
+              subtitle={`Daily Equipment Check Log (OM-001) • ${selectedEquipmentId}`}
+              declarationText="I certify that I have physically inspected all automotive and aviation refueling safety items above in accordance with MACL Fuel Services & JIG operational standards. Any defects or broken seals have been accurately recorded."
+              signerName={signerName}
+              onSignerNameChange={setSignerName}
+              signerDesignation={signerDesignation}
+              onSignerDesignationChange={setSignerDesignation}
+              designationPresets={[]}
+              signatureDataUrl={signatureDataUrl}
+              onSignatureChange={setSignatureDataUrl}
+              disabled={isLocked}
+              lockSignerInfo
+              required
+            />
+
+            {!isLocked && (
+              <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+                {isAdmin && adminEditUnlocked && existingCheck ? (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => handleSaveOrSubmit(false, true)}
+                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{isSaving ? 'Saving...' : 'Save Admin Changes'}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSaveOrSubmit(false)}
+                      className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" />
+                      <span>Save Draft</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => handleSaveOrSubmit(true)}
+                      className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>{isSaving ? 'Submitting...' : `Submit for ${isHd ? 'HD' : 'RF'} Supervisor Review`}</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 };

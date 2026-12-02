@@ -9,8 +9,10 @@ import {
   Droplets,
   Eye,
   FileText,
+  Pencil,
   RotateCcw,
   ShieldCheck,
+  Trash2,
   Truck,
   X,
   XCircle,
@@ -33,6 +35,7 @@ interface QcReviewDeskProps {
   user: User;
   staffList: StaffMember[];
   canReview: boolean;
+  isAdmin?: boolean;
   equipmentChecks: QcEquipmentCheck[];
   samplingLogs: QcSamplingLog[];
   initialQueue?: ReviewQueueTab;
@@ -48,6 +51,10 @@ interface QcReviewDeskProps {
   ) => Promise<void>;
   onStampQcUnitEquipment?: (check: QcEquipmentCheck) => Promise<void>;
   onStampQcUnitSampling?: (log: QcSamplingLog) => Promise<void>;
+  onAdminEditEquipment?: (check: QcEquipmentCheck) => void;
+  onAdminEditSampling?: (log: QcSamplingLog) => void;
+  onAdminDeleteEquipment?: (check: QcEquipmentCheck) => Promise<void>;
+  onAdminDeleteSampling?: (log: QcSamplingLog) => Promise<void>;
   notify: (msg: string, type?: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
@@ -56,6 +63,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
   user,
   staffList,
   canReview,
+  isAdmin = false,
   equipmentChecks,
   samplingLogs,
   initialQueue = 'rf-daily',
@@ -63,12 +71,17 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
   onReviewSamplingLog,
   onStampQcUnitEquipment,
   onStampQcUnitSampling,
+  onAdminEditEquipment,
+  onAdminEditSampling,
+  onAdminDeleteEquipment,
+  onAdminDeleteSampling,
   notify,
 }) => {
   const [queueTab, setQueueTab] = useState<ReviewQueueTab>(initialQueue);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'>('ALL');
   const [inspectingEq, setInspectingEq] = useState<QcEquipmentCheck | null>(null);
   const [inspectingSampling, setInspectingSampling] = useState<QcSamplingLog | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const currentStaff = useMemo(
     () => staffList.find((s) => s.id === user.id || s.name.toLowerCase() === user.name.toLowerCase()),
@@ -221,7 +234,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
             },
             {
               id: 'rf-sampling',
-              title: 'Officer Sampling QC',
+              title: 'RF Sampling QC',
               sub: 'O-003-I • Refueller Drains',
               icon: Beaker,
               count: officerSampling.length,
@@ -278,23 +291,39 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
         })}
       </div>
 
-      {/* Filter Bar */}
+      {/* Filter Bar — Color-coded status filters */}
       <div className="flex flex-wrap items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-outline">
         <div className="flex items-center gap-2 flex-wrap">
-          {(['ALL', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer ${
-                statusFilter === st
-                  ? 'kinetic-gradient text-white border-transparent'
-                  : 'bg-surface-lowest text-on-surface-dim border-outline hover:text-on-surface'
-              }`}
-            >
-              {st === 'SUBMITTED' ? 'Pending Review' : st}
-            </button>
-          ))}
+          {(['ALL', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const).map((st) => {
+            const active = statusFilter === st;
+            const cls =
+              st === 'SUBMITTED'
+                ? active
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-400/50 shadow-sm'
+                  : 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
+                : st === 'APPROVED'
+                ? active
+                  ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                  : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                : st === 'REJECTED'
+                ? active
+                  ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                  : 'bg-error/10 text-error border-error/30 hover:bg-error/20'
+                : active
+                ? 'kinetic-gradient text-white border-transparent shadow-sm'
+                : 'bg-surface-lowest text-on-surface-dim border-outline hover:text-on-surface';
+
+            return (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer ${cls}`}
+              >
+                {st === 'SUBMITTED' ? 'Pending Review' : st}
+              </button>
+            );
+          })}
         </div>
 
         <div className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-60">
@@ -367,6 +396,48 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                 )}
 
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  {isAdmin && onAdminEditEquipment && (
+                    <button
+                      type="button"
+                      onClick={() => onAdminEditEquipment(check)}
+                      className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                      title="Admin Edit"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                  )}
+                  {isAdmin && onAdminDeleteEquipment && (
+                    confirmDeleteId === check.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await onAdminDeleteEquipment(check);
+                            setConfirmDeleteId(null);
+                          }}
+                          className="px-2.5 py-2 rounded-xl bg-error text-white text-[10px] font-black uppercase cursor-pointer"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2.5 py-2 rounded-xl bg-surface-dim border border-outline text-[10px] font-black uppercase text-on-surface-dim cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(check.id)}
+                        className="p-2 rounded-xl bg-error/10 text-error border border-error/30 hover:bg-error hover:text-white transition-all cursor-pointer"
+                        title="Admin Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )
+                  )}
                   <button
                     type="button"
                     onClick={() => qcPdfService.printOm001(check)}
@@ -459,6 +530,48 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                {isAdmin && onAdminEditSampling && (
+                  <button
+                    type="button"
+                    onClick={() => onAdminEditSampling(log)}
+                    className="px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500 hover:text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                    title="Admin Edit"
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit
+                  </button>
+                )}
+                {isAdmin && onAdminDeleteSampling && (
+                  confirmDeleteId === log.id ? (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onAdminDeleteSampling(log);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="px-2.5 py-2 rounded-xl bg-error text-white text-[10px] font-black uppercase cursor-pointer"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="px-2.5 py-2 rounded-xl bg-surface-dim border border-outline text-[10px] font-black uppercase text-on-surface-dim cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(log.id)}
+                      className="p-2 rounded-xl bg-error/10 text-error border border-error/30 hover:bg-error hover:text-white transition-all cursor-pointer"
+                      title="Admin Delete"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -770,9 +883,10 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                       onSignerNameChange={setReviewerName}
                       signerDesignation={reviewerRole}
                       onSignerDesignationChange={setReviewerRole}
-                      designationPresets={['Duty Incharge', 'ITP Supervisor', 'ITP Duty Manager', 'Shift Incharge']}
+                      designationPresets={[]}
                       signatureDataUrl={reviewerSig}
                       onSignatureChange={setReviewerSig}
+                      lockSignerInfo
                       required
                     />
                   </div>
@@ -824,7 +938,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                         type="button"
                         disabled={isSubmittingReview}
                         onClick={() => submitDecision('APPROVED')}
-                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{isSubmittingReview ? 'Signing Off...' : 'Approve & Sign Off'}</span>
