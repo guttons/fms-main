@@ -200,7 +200,6 @@ const StaffTab: React.FC<{
   const [editing, setEditing] = useState<StaffMember | null>(null);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [syncingDesignations, setSyncingDesignations] = useState(false);
   const [filterRole, setFilterRole] = useState<string>('ALL');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
 
@@ -222,29 +221,6 @@ const StaffTab: React.FC<{
       push('Failed to sync staff list.', 'error');
     } finally {
       setSyncing(false);
-    }
-  };
-
-  const handleSyncItpDesignations = async () => {
-    setSyncingDesignations(true);
-    try {
-      const { updated, matched } = await supabaseService.syncItpDesignationsOnly();
-      await refreshData();
-      activityLogService.logAction(currentUser, {
-        module: LogModule.STAFF,
-        action: LogAction.SYNC,
-        description: `Synchronized official ITP staff designations by RC Number (${updated} updated out of ${matched} matched; RBAC roles unchanged)`
-      });
-      push(
-        updated > 0
-          ? `Updated ${updated} ITP staff designation(s) (${matched} matched by RC No; assigned roles unchanged).`
-          : `All ${matched} matched ITP staff already have the latest official designations (assigned roles unchanged).`,
-        'success'
-      );
-    } catch (e) {
-      push('Failed to sync ITP designations.', 'error');
-    } finally {
-      setSyncingDesignations(false);
     }
   };
 
@@ -517,15 +493,6 @@ const StaffTab: React.FC<{
           </div>
         </div>
         <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={handleSyncItpDesignations}
-            disabled={syncingDesignations}
-            title="Apply official MACL ITP designations matched by RC Number (never modifies assigned RBAC roles)"
-            className="flex items-center gap-2 px-4 py-2.5 bg-primary/10 hover:bg-primary/20 border border-primary/30 rounded-xl text-[10px] font-black uppercase tracking-widest text-primary transition-all active:scale-95 whitespace-nowrap cursor-pointer"
-          >
-            <IdCard className={`w-3.5 h-3.5 ${syncingDesignations ? 'animate-pulse' : ''}`} />
-            {syncingDesignations ? 'Syncing...' : 'Sync ITP Designations'}
-          </button>
           <button onClick={handleSyncStaff} disabled={syncing} title="Refresh staff list from database" className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container border border-outline rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 whitespace-nowrap cursor-pointer">
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} /> Refresh Staff
           </button>
@@ -1537,7 +1504,7 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
     { key: 'equipment', label: 'Fleet Registry', icon: <Truck className="w-4 h-4" /> },
     { key: 'tanks', label: 'Tank Inventory', icon: <Fuel className="w-4 h-4" /> },
     { key: 'vessels', label: 'Vessel Registry', icon: <Anchor className="w-4 h-4" /> },
-    { key: 'flight-master', label: 'Airline & Aircraft Master', icon: <Plane className="w-4 h-4" /> },
+    { key: 'flight-master', label: 'Airline Master', icon: <Plane className="w-4 h-4" /> },
     { key: 'intl-schedule', label: 'Flight Schedule', icon: <Globe className="w-4 h-4" /> },
     { key: 'activity-log', label: 'Activity Tracker', icon: <Activity className="w-4 h-4" /> },
     { key: 'ticket-settings', label: 'Ticket Numbering', icon: <FileText className="w-4 h-4" /> },
@@ -1570,15 +1537,15 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
 
       {/* Responsive Horizontally Scrollable Tab Navigation (Mobile & Tablet Ergonomic) */}
       <div className="bg-surface-container-lowest rounded-2xl border border-outline/40 overflow-hidden shadow-sm">
-        <div className="border-b border-outline p-2 sm:p-3 bg-surface-container-low/40 w-full">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-0.5">
+        <div className="border-b border-outline p-2 sm:p-3 bg-surface-container-low/40 w-full overflow-x-auto no-scrollbar">
+          <div className="flex items-center justify-center gap-1.5 w-max min-w-full snap-x snap-mandatory pb-0.5">
             {tabs.map(tab => {
               const isSelected = activeTab === tab.key;
               return (
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`snap-start shrink-0 min-h-[44px] flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 text-[11px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap ${
+                  className={`snap-start shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'kinetic-gradient text-white shadow-premium'
                       : 'text-on-surface-dim hover:bg-surface-dim hover:text-on-surface'

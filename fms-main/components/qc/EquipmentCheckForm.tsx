@@ -120,6 +120,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [adminEditUnlocked, setAdminEditUnlocked] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [criticalTipKey, setCriticalTipKey] = useState<string | null>(null);
 
   // Sync form state whenever vehicle, date, or remote record updates
   useEffect(() => {
@@ -445,13 +446,35 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
             </div>
           </div>
 
-          {/* Bottom Row on Mobile / Right Side on Desktop: Safety Critical badge (bottom-left) + OK / DEFECT / N/A */}
+          {/* Bottom Row on Mobile / Right Side on Desktop: Safety Critical icon+tooltip (bottom-left) + OK / DEFECT / N/A */}
           <div className="flex items-center justify-between lg:justify-end gap-2 shrink-0 w-full lg:w-auto pt-1 lg:pt-0">
-            <div>
+            <div className="relative">
               {item.critical && (
-                <span className="inline-flex px-2 py-0.5 rounded-md text-[8.5px] font-black uppercase tracking-wider bg-amber-500/10 text-amber-400 border border-amber-500/25">
-                  Safety Critical
-                </span>
+                <>
+                  <button
+                    type="button"
+                    title="Safety Critical"
+                    aria-label="Safety Critical"
+                    onClick={() => {
+                      haptic('TAP');
+                      setCriticalTipKey((prev) => (prev === item.key ? null : item.key));
+                      window.setTimeout(() => {
+                        setCriticalTipKey((prev) => (prev === item.key ? null : prev));
+                      }, 1800);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 transition-all cursor-pointer"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline text-[8.5px] font-black uppercase tracking-wider whitespace-nowrap">
+                      Safety Critical
+                    </span>
+                  </button>
+                  {criticalTipKey === item.key && (
+                    <span className="sm:hidden absolute -top-8 left-0 px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 text-[9px] font-black uppercase tracking-wider shadow-lg border border-amber-500/30 whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                      Safety Critical
+                    </span>
+                  )}
+                </>
               )}
             </div>
 
@@ -460,7 +483,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 type="button"
                 disabled={isLocked}
                 onClick={() => setItemStatus(item.key, 'OK')}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                   item.status === 'OK'
                     ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
                     : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-success/50 hover:text-success'
@@ -474,7 +497,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 type="button"
                 disabled={isLocked}
                 onClick={() => setItemStatus(item.key, 'DEFECTIVE')}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                   item.status === 'DEFECTIVE'
                     ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
                     : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-error/50 hover:text-error'
@@ -488,7 +511,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 type="button"
                 disabled={isLocked}
                 onClick={() => setItemStatus(item.key, 'NA')}
-                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
+                className={`min-h-[36px] px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                   item.status === 'NA'
                     ? 'bg-slate-600 text-white border-slate-500'
                     : 'bg-surface-lowest text-on-surface-dim border-outline hover:text-on-surface'
@@ -1098,13 +1121,13 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
             />
 
             {!isLocked && (
-              <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <div className="flex flex-nowrap items-center justify-end gap-2 sm:gap-3 pt-2">
                 {isAdmin && adminEditUnlocked && existingCheck ? (
                   <button
                     type="button"
                     disabled={isSaving}
                     onClick={() => handleSaveOrSubmit(false, true)}
-                    className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
+                    className="w-full sm:w-auto justify-center px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
                   >
                     <Save className="w-4 h-4" />
                     <span>{isSaving ? 'Saving...' : 'Save Admin Changes'}</span>
@@ -1115,19 +1138,20 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                       type="button"
                       disabled={isSaving}
                       onClick={() => handleSaveOrSubmit(false)}
-                      className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+                      className="px-3.5 sm:px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap"
                     >
-                      <Save className="w-4 h-4" />
+                      <Save className="w-4 h-4 shrink-0" />
                       <span>Save Draft</span>
                     </button>
                     <button
                       type="button"
                       disabled={isSaving}
                       onClick={() => handleSaveOrSubmit(true)}
-                      className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                      className="flex-1 sm:flex-none px-4 sm:px-6 py-3 rounded-xl kinetic-gradient text-white text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                     >
-                      <Send className="w-4 h-4" />
-                      <span>{isSaving ? 'Submitting...' : `Submit for ${isHd ? 'HD' : 'RF'} Supervisor Review`}</span>
+                      <Send className="w-4 h-4 shrink-0" />
+                      <span className="sm:hidden">{isSaving ? 'Submitting...' : 'Submit Review'}</span>
+                      <span className="hidden sm:inline">{isSaving ? 'Submitting...' : `Submit for ${isHd ? 'HD' : 'RF'} Supervisor Review`}</span>
                     </button>
                   </>
                 )}

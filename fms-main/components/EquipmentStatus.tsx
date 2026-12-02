@@ -18,6 +18,7 @@ import {
   ChevronRight,
   ChevronDown,
   FileText,
+  FlaskConical,
   Download,
   X,
   Edit2,
@@ -860,52 +861,68 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
                               </div>
                             )}
 
-                            {/* Daily QC Readiness Strip (Auto-synced with OM-001 & Daily Sampling QC) */}
+                            {/* Single-Row Daily QC Status Strip using QC Equipment Check (Truck) & Fuel Sampling (FlaskConical) icons */}
                             {(eq.type === EquipmentType.REFUELLER || eq.type === EquipmentType.HYDRANT_DISPENSER) && (() => {
                               const qc = getDailyQcStatus(eq.id, qcDate);
                               const isCompleted = qc.isFullyCompleted || dailyCompletedIds.includes(eq.id);
                               const isHd = eq.type === EquipmentType.HYDRANT_DISPENSER;
-                              const badgeCls = isCompleted
-                                ? 'bg-success/15 text-success border-success/30'
-                                : qc.stage === 'DEFECT_HOLD'
-                                ? 'bg-error/15 text-error border-error/30'
-                                : qc.stage === 'AWAITING_REVIEW'
-                                ? 'bg-warning/15 text-warning border-warning/30'
-                                : qc.stage === 'IN_PROGRESS'
-                                ? 'bg-primary/15 text-primary border-primary/30'
-                                : 'bg-surface-lowest text-on-surface-dim border-outline opacity-75';
 
-                              const label = isCompleted
-                                ? 'DAILY QC: COMPLETED'
+                              const eqSt = qc.equipmentCheck?.status;
+                              const sampSt = qc.samplingLog?.status;
+
+                              const pillTone = (st?: string) =>
+                                st === 'APPROVED'
+                                  ? 'bg-success/15 text-success border-success/35'
+                                  : st === 'SUBMITTED'
+                                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/35'
+                                  : st === 'REJECTED'
+                                  ? 'bg-error/15 text-error border-error/35'
+                                  : 'bg-surface-dim/60 text-on-surface-dim border-outline/70 opacity-75';
+
+                              const pillText = (st?: string) =>
+                                st === 'APPROVED' ? 'OK' : st === 'SUBMITTED' ? 'REV' : st === 'REJECTED' ? 'FIX' : 'PEND';
+
+                              const stripCls = isCompleted
+                                ? 'bg-success/10 border-success/30 text-success'
                                 : qc.stage === 'DEFECT_HOLD'
-                                ? 'DAILY QC: DEFECT / HOLD'
+                                ? 'bg-error/10 border-error/30 text-error'
                                 : qc.stage === 'AWAITING_REVIEW'
-                                ? 'DAILY QC: AWAITING REVIEW'
-                                : qc.stage === 'IN_PROGRESS'
-                                ? 'DAILY QC: 1/2 DONE'
-                                : 'DAILY QC: PENDING';
+                                ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                                : 'bg-surface-lowest border-outline text-on-surface-dim';
 
                               return (
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenQcForm?.(eq.id, qc.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
-                                  className={`w-full mb-2 px-3 py-2 rounded-xl border text-left transition-all hover:brightness-110 active:scale-[0.99] cursor-pointer ${badgeCls}`}
-                                  title="Open Daily QC Check & Sampling forms"
-                                >
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider">
-                                      {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : qc.stage === 'AWAITING_REVIEW' ? <Clock className="w-3.5 h-3.5 shrink-0" /> : <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />}
-                                      {label}
-                                    </span>
-                                    <span className="text-[8px] font-black uppercase opacity-80">
-                                      {qc.approvedFormsCount}/{qc.totalRequiredForms}
-                                    </span>
+                                <div className={`w-full mb-2 px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 ${stripCls}`}>
+                                  <span className="text-[9px] font-black uppercase tracking-wider truncate flex items-center gap-1.5">
+                                    {isCompleted ? (
+                                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
+                                    ) : (
+                                      <ClipboardCheck className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                                    )}
+                                    <span>{isCompleted ? 'QC READY' : 'DAILY QC'}</span>
+                                  </span>
+
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenQcForm?.(eq.id, isHd ? 'hd-daily' : 'rf-daily')}
+                                      title={`Equipment Check (OM-001): ${eqSt || 'PENDING'}`}
+                                      className={`px-2 py-1 rounded-lg border text-[8.5px] font-black uppercase tracking-wider flex items-center gap-1 transition-all hover:brightness-110 active:scale-95 cursor-pointer ${pillTone(eqSt)}`}
+                                    >
+                                      <Truck className="w-3 h-3 shrink-0" />
+                                      <span>{pillText(eqSt)}</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenQcForm?.(eq.id, isHd ? 'hd-sampling' : 'rf-sampling')}
+                                      title={`Fuel Sampling (${isHd ? 'O-003' : 'O-003-I'}): ${sampSt || 'PENDING'}`}
+                                      className={`px-2 py-1 rounded-lg border text-[8.5px] font-black uppercase tracking-wider flex items-center gap-1 transition-all hover:brightness-110 active:scale-95 cursor-pointer ${pillTone(sampSt)}`}
+                                    >
+                                      <FlaskConical className="w-3 h-3 shrink-0" />
+                                      <span>{pillText(sampSt)}</span>
+                                    </button>
                                   </div>
-                                  <div className="flex items-center justify-between mt-1 pt-1 border-t border-current/15 text-[8px] font-bold uppercase tracking-wider opacity-80">
-                                    <span>OM-001: {qc.equipmentCheck?.status === 'APPROVED' ? '✓ OK' : qc.equipmentCheck?.status === 'SUBMITTED' ? 'Review' : qc.equipmentCheck?.status === 'REJECTED' ? 'Fix' : 'Pending'}</span>
-                                    <span>{isHd ? 'O-003' : 'O-003-I'}: {qc.samplingLog?.status === 'APPROVED' ? '✓ OK' : qc.samplingLog?.status === 'SUBMITTED' ? 'Review' : qc.samplingLog?.status === 'REJECTED' ? 'Fix' : 'Pending'}</span>
-                                  </div>
-                                </button>
+                                </div>
                               );
                             })()}
 

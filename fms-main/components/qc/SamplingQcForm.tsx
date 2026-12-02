@@ -1265,13 +1265,13 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
         />
 
         {!isLocked && (
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+          <div className="flex flex-nowrap items-center justify-end gap-2 sm:gap-3 pt-2">
             {isAdmin && adminEditUnlocked && existingLog ? (
               <button
                 type="button"
                 disabled={isSaving}
                 onClick={() => handleSaveOrSubmit(false, true)}
-                className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
+                className="w-full sm:w-auto justify-center px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium active:scale-95 transition-all cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>{isSaving ? 'Saving...' : 'Save Admin Changes'}</span>
@@ -1282,19 +1282,20 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   type="button"
                   disabled={isSaving}
                   onClick={() => handleSaveOrSubmit(false)}
-                  className="px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+                  className="px-3.5 sm:px-5 py-3 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-on-surface text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Save className="w-4 h-4" />
+                  <Save className="w-4 h-4 shrink-0" />
                   <span>Save Draft</span>
                 </button>
                 <button
                   type="button"
                   disabled={isSaving}
                   onClick={() => handleSaveOrSubmit(true)}
-                  className="px-6 py-3 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                  className="flex-1 sm:flex-none px-4 sm:px-6 py-3 rounded-xl kinetic-gradient text-white text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 shadow-premium hover:brightness-110 active:scale-95 transition-all cursor-pointer whitespace-nowrap"
                 >
-                  <Send className="w-4 h-4" />
-                  <span>{isSaving ? 'Submitting...' : 'Submit for Duty Incharge Review'}</span>
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span className="sm:hidden">{isSaving ? 'Submitting...' : 'Submit Review'}</span>
+                  <span className="hidden sm:inline">{isSaving ? 'Submitting...' : 'Submit for Duty Incharge Review'}</span>
                 </button>
               </>
             )}
