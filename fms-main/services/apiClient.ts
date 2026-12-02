@@ -229,7 +229,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(job)
     }),
-    update: (id: string, updates: Partial<FlightJob>) => apiFetch<{ success: boolean; job: FlightJob }>(`/flight-jobs/${encodeURIComponent(id)}`, {
+    update: (id: string, updates: Partial<FlightJob>) => apiFetch<{ success: boolean; matched?: boolean; job: FlightJob }>(`/flight-jobs/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(updates)
     }),

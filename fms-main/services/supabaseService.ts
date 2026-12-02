@@ -536,7 +536,10 @@ export const supabaseService = {
 
     // 2. Route via API with direct fallback
     try {
-      await api.flightJobs.update(id, updates);
+      const apiRes = await api.flightJobs.update(id, updates);
+      if (apiRes && apiRes.matched === false) {
+        throw new Error(`API update matched 0 rows for flight_job ${id}`);
+      }
       activityLogService.logAction(null, {
         module: LogModule.FLIGHT_JOBS,
         action: updates.assignedTo ? LogAction.ASSIGN : updates.status ? LogAction.STATUS_CHANGE : LogAction.UPDATE,
@@ -554,11 +557,19 @@ export const supabaseService = {
     } catch (apiErr) {
       console.warn('[API] api.flightJobs.update failed, falling back to direct/outbox:', apiErr);
       try {
-        const { data, error } = await supabase.from('flight_jobs').update(row).eq('id', id).select('id');
+        const { data } = await supabase.from('flight_jobs').update(row).eq('id', id).select('id');
         if (!data || data.length === 0) {
           const flightNum = row.flight_number || existing?.flightNumber;
           if (flightNum) {
-            const { data: byFlight } = await supabase.from('flight_jobs').update(row).ilike('flight_number', flightNum).select('id');
+            let { data: byFlight } = await supabase.from('flight_jobs').update(row).ilike('flight_number', flightNum).select('id');
+            if (!byFlight || byFlight.length === 0) {
+              const cleanFn = String(flightNum).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+              const spacedWildcard = cleanFn.replace(/^([A-Z]+)(\d+)$/, '$1%$2');
+              if (spacedWildcard) {
+                const resWild = await supabase.from('flight_jobs').update(row).ilike('flight_number', `%${spacedWildcard}%`).select('id');
+                byFlight = resWild.data;
+              }
+            }
             if (!byFlight || byFlight.length === 0) {
               const fullPayload = { id, flight_number: flightNum, ...row };
               await supabase.from('flight_jobs').upsert([fullPayload]);
@@ -830,10 +841,10 @@ export const supabaseService = {
         fullLog.id = data.id;
       }
 
-      // Cache in localStorage & broadcast ONLY after save succeeds so failed saves never leave ghost ticket numbers
+      // Cache in localStorage (with _cachedAt timestamp so stale entries never resurrect deleted logs) & broadcast ONLY after save succeeds
       try {
-        const storageEntry = { ...fullLog };
-        delete (storageEntry as any).invoiceHtml;
+        const storageEntry: any = { ...fullLog, _cachedAt: Date.now() };
+        delete storageEntry.invoiceHtml;
         const raw = localStorage.getItem('fms_recent_flight_logs');
         const recent: FlightLog[] = raw ? JSON.parse(raw) : [];
         const deduped = recent.filter(l => l.id !== storageEntry.id && (!storageEntry.deliveryNumber || l.deliveryNumber !== storageEntry.deliveryNumber));

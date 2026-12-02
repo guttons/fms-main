@@ -17,6 +17,7 @@ export interface AlertRouteTarget {
   flightNumber?: string;
   vehicleId?: string;
   alertId?: string;
+  qcForm?: string;
   title: string;
   url: string;
 }
@@ -81,6 +82,21 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
   } else if (alertType === 'LANDED') {
     targetView = 'intoplane';
     title = flightNumber ? `FLIGHT LANDED: ${flightNumber}` : 'Flight Landed';
+  } else if (alertType === 'QC_ASSIGNED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `DAILY QC ASSIGNED: ${vehicleId}` : 'Daily QC Check Assigned';
+  } else if (alertType === 'QC_REVIEW_REQUIRED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC REVIEW REQUIRED: ${vehicleId}` : 'QC Review Required';
+  } else if (alertType === 'QC_DEFECT_ALERT') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC DEFECT / HOLD: ${vehicleId}` : 'QC Safety Defect Alert';
+  } else if (alertType === 'QC_APPROVED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC APPROVED: ${vehicleId}` : 'QC Check Approved';
+  } else if (alertType === 'QC_REJECTED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC ACTION REQUIRED: ${vehicleId}` : 'QC Check Returned';
   } else if (alertType === 'FORECAST_PR_RAISED') {
     targetView = 'finance';
     title = 'Procurement PR Raised';
@@ -118,12 +134,14 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
 
   const requiresFullscreen = alertRequiresFullScreen(alert);
 
+  const qcForm = alert.metadata?.qcForm || undefined;
   const params = new URLSearchParams();
   params.set('view', targetView);
   if (alert.id) params.set('alertId', alert.id);
   if (requiresFullscreen) params.set('fullscreen', '1');
   if (flightNumber) params.set('flight', flightNumber);
   if (vehicleId) params.set('vehicle', vehicleId);
+  if (qcForm) params.set('qcForm', qcForm);
   if (alert.alertType) params.set('alertType', alert.alertType);
 
   return {
@@ -132,6 +150,7 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
     flightNumber,
     vehicleId,
     alertId: alert.id,
+    qcForm,
     title,
     url: `/?${params.toString()}`,
   };
@@ -143,6 +162,7 @@ export interface ParsedNotificationIntent {
   requiresFullscreen: boolean;
   flightNumber?: string;
   vehicleId?: string;
+  qcForm?: string;
   alertType?: string;
 }
 
@@ -164,9 +184,10 @@ export function parseNotificationIntent(
     const requiresFullscreen = params.get('fullscreen') === '1' || params.get('fullscreen') === 'true';
     const flightNumber = params.get('flight') || undefined;
     const vehicleId = params.get('vehicle') || undefined;
+    const qcForm = params.get('qcForm') || undefined;
     const alertType = params.get('alertType') || undefined;
     if (!view && !alertId && !requiresFullscreen && !flightNumber && !vehicleId) return null;
-    return { view, alertId, requiresFullscreen, flightNumber, vehicleId, alertType };
+    return { view, alertId, requiresFullscreen, flightNumber, vehicleId, qcForm, alertType };
   }
 
   // Object payload from SW postMessage
@@ -176,15 +197,17 @@ export function parseNotificationIntent(
   const requiresFullscreen = Boolean(input.requiresFullscreen ?? fromUrl?.requiresFullscreen);
   const flightNumber = input.flightNumber || input.metadata?.flightNumber || fromUrl?.flightNumber;
   const vehicleId = input.vehicleId || input.metadata?.vehicleId || fromUrl?.vehicleId;
+  const qcForm = input.qcForm || input.metadata?.qcForm || fromUrl?.qcForm;
   const alertType = input.alertType || fromUrl?.alertType;
 
   if (!view && !alertId && !requiresFullscreen && !flightNumber && !vehicleId) return null;
-  return { view, alertId, requiresFullscreen, flightNumber, vehicleId, alertType };
+  return { view, alertId, requiresFullscreen, flightNumber, vehicleId, qcForm, alertType };
 }
 
 export function getModuleLabel(view: string): string {
   const labels: Record<string, string> = {
     intoplane: 'Into-Plane Operations',
+    'qc-checks': 'Quality Control Checks',
     bridging: 'Refueller Loading / Bridging',
     stock: 'Tank Farm & Stock',
     forecasting: 'Live Stock Forecast',

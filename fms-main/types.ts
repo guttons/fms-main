@@ -484,3 +484,154 @@ export interface TicketSequenceConfig {
   updatedBy?: string;
 }
 
+// ─── Aviation Quality Control (QC) Check Forms (OM-001, O-003-I, O-003) ───────
+
+export type QcLanguageMode = 'en' | 'dv' | 'bilingual';
+export type QcWorkflowStatus = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED';
+export type QcItemState = 'OK' | 'DEFECTIVE' | 'NA' | 'PENDING';
+export type QcEquipmentCategory = 'RF' | 'HD' | 'DT';
+export type QcSamplingFormType = 'RF_OFFICER_O003I' | 'HD_OPERATOR_O003';
+export type QcWaterObservation = 'Bright' | 'Traces' | 'Cloudy';
+export type QcSedimentObservation = 'Clean' | 'Slight' | 'Particulate';
+export type QcPassFailNa = 'OK' | 'NOT_OK' | 'NA';
+
+export interface QcEquipmentCheckItem {
+  key: string;
+  section: 'A' | 'B';
+  srNo: number;
+  labelEn: string;
+  labelDv?: string;
+  actionEn: string;
+  actionDv?: string;
+  status: QcItemState;
+  remark?: string;
+  critical?: boolean;
+  meta?: {
+    warningLights?: Record<string, boolean>;
+    bondingReels?: Record<string, boolean>;
+    interlockTested?: string;
+  };
+}
+
+export interface QcEquipmentCheck {
+  id: string;
+  operationalDate: string; // YYYY-MM-DD (MVT)
+  shift: 'Morning' | 'Evening' | 'Night';
+  equipmentId: string;
+  equipmentCategory: QcEquipmentCategory;
+  formNumber: string; // 'OM-001'
+  languageMode: QcLanguageMode;
+  items: QcEquipmentCheckItem[];
+  overallStatus: 'PASS' | 'DEFECT_REPORTED' | 'HOLD';
+  defectCount: number;
+  defectSummary?: string;
+  status: QcWorkflowStatus;
+  assignedOperatorId?: string;
+  assignedOperatorName?: string;
+  checkedById?: string;
+  checkedByName?: string;
+  checkedByRc?: string;
+  checkedByDesignation?: string;
+  checkedBySignature?: string;
+  checkedAt?: string;
+  reviewedById?: string;
+  reviewedByName?: string;
+  reviewedByRc?: string;
+  reviewedByRole?: string;
+  reviewedBySignature?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  qcUnitReviewedBy?: string;
+  qcUnitReviewedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface QcDrainSample {
+  applicable: boolean;
+  sampleSource: string;
+  water: QcWaterObservation | '';
+  sediments: QcSedimentObservation | '';
+  swdCheck: QcPassFailNa | '';
+  qtyFlushedLtrs?: number | string;
+  finalSampleCB: 'OK' | 'NOT_OK' | '';
+}
+
+export interface QcHdSampleData {
+  sampleSource: string;
+  water: QcWaterObservation | '';
+  sediments: QcSedimentObservation | '';
+  swdCheck: QcPassFailNa | '';
+  qtyFlushedLtrs?: number | string;
+  finalSampleCB: 'OK' | 'NOT_OK' | '';
+  settlingFrom?: string;
+  settlingTo?: string;
+}
+
+export interface QcSamplingLog {
+  id: string;
+  formType: QcSamplingFormType;
+  formNumber: 'O-003-I' | 'O-003';
+  operationalDate: string; // YYYY-MM-DD
+  monthKey: string;        // YYYY-MM
+  dayOfMonth: number;      // 1..31
+  shift: 'Morning' | 'Evening' | 'Night';
+  checkTime: string;       // HH:MM MVT
+  equipmentId: string;
+  equipmentCategory: 'RF' | 'HD';
+  checkCode: string;
+  // O-003-I (Refuellers — filled by ITP Officers)
+  tankDrain?: QcDrainSample;
+  filterDrain?: QcDrainSample;
+  // O-003 (Hydrant Dispensers — filled by HD Operators)
+  hdSample?: QcHdSampleData;
+  // Control Checks (JIG / ASTM D1250 / ASTM D1655)
+  observedDensity?: number | null;
+  observedTempC?: number | null;
+  densityAt15C?: number | null;
+  conductivityCu?: number | null;
+  overallResult: 'C&B_PASS' | 'REFLUSHED_PASS' | 'FAILED_HOLD';
+  remarks?: string;
+  status: QcWorkflowStatus;
+  assignedStaffId?: string;
+  doneById?: string;
+  doneByName?: string;
+  doneByRc?: string;
+  doneByDesignation?: string;
+  doneBySignature?: string;
+  doneAt?: string;
+  reviewedById?: string;
+  reviewedByName?: string;
+  reviewedByRc?: string;
+  reviewedByRole?: string;
+  reviewedBySignature?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
+  qcUnitReviewedBy?: string;
+  qcUnitReviewedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type DailyVehicleQcStage =
+  | 'PENDING'
+  | 'IN_PROGRESS'
+  | 'AWAITING_REVIEW'
+  | 'COMPLETED'
+  | 'DEFECT_HOLD'
+  | 'REJECTED';
+
+export interface DailyVehicleQcSummary {
+  equipmentId: string;
+  category: 'RF' | 'HD';
+  stage: DailyVehicleQcStage;
+  isFullyCompleted: boolean;
+  hasAnySubmission: boolean;
+  hasDefectOrHold: boolean;
+  equipmentCheck?: QcEquipmentCheck;
+  samplingLog?: QcSamplingLog;
+  completedFormsCount: number; // 0, 1, or 2
+  approvedFormsCount: number;  // 0, 1, or 2
+  totalRequiredForms: number;  // 2 (OM-001 + Daily Sampling)
+}
+

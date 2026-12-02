@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v15';
+const CACHE_NAME = 'fms-v16';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,7 @@ const STATIC_ASSETS = [
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/fonts/Faruma.otf',
   '/notification-badge.png',
   '/notif-icons/assigned.png',
   '/notif-icons/unassigned.png',
@@ -42,6 +43,15 @@ function getTitleGlyph(alertType) {
       return '◷';
     case 'LANDED':
       return '▾';
+    case 'QC_ASSIGNED':
+      return '◆';
+    case 'QC_REVIEW_REQUIRED':
+      return '◈';
+    case 'QC_DEFECT_ALERT':
+    case 'QC_REJECTED':
+      return '▲';
+    case 'QC_APPROVED':
+      return '✓';
     default:
       return '';
   }
@@ -50,12 +60,16 @@ function getTitleGlyph(alertType) {
 function resolveNotificationIcon(alertType) {
   switch (String(alertType || '').toUpperCase()) {
     case 'CREW_ASSIGNED':
+    case 'QC_ASSIGNED':
       return '/notif-icons/assigned.png';
     case 'CREW_UNASSIGNED':
       return '/notif-icons/unassigned.png';
     case 'REQUEST_FUELING':
+    case 'QC_REVIEW_REQUIRED':
       return '/notif-icons/fuel.png';
     case 'NO_FUEL':
+    case 'QC_DEFECT_ALERT':
+    case 'QC_REJECTED':
       return '/notif-icons/no-fuel.png';
     case 'ALERT_CANCELLED':
       return '/notif-icons/cancelled.png';

@@ -88,12 +88,16 @@ export interface NativeNotificationOptions {
 const resolveAlertIcon = (alertType?: string): string => {
   switch (String(alertType || '').toUpperCase()) {
     case 'CREW_ASSIGNED':
+    case 'QC_ASSIGNED':
       return '/notif-icons/assigned.png';
     case 'CREW_UNASSIGNED':
       return '/notif-icons/unassigned.png';
     case 'REQUEST_FUELING':
+    case 'QC_REVIEW_REQUIRED':
       return '/notif-icons/fuel.png';
     case 'NO_FUEL':
+    case 'QC_DEFECT_ALERT':
+    case 'QC_REJECTED':
       return '/notif-icons/no-fuel.png';
     case 'ALERT_CANCELLED':
       return '/notif-icons/cancelled.png';

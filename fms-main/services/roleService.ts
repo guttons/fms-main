@@ -171,6 +171,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     schedule: { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     stock: { canView: true, canEdit: true },
@@ -193,6 +194,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     dashboard: { canView: true, canEdit: true },
     'staff-tracker': { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     schedule: { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
@@ -216,6 +218,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.ITP_SUPERVISOR]: {
     dashboard: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
@@ -223,6 +226,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.ITP_OFFICER]: {
     dashboard: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     schedule: { canView: false, canEdit: false },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
@@ -231,6 +235,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.ITP_OPERATOR]: {
     dashboard: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
@@ -238,6 +243,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.ITP_HD_OPERATOR]: {
     dashboard: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
@@ -255,6 +261,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.FUEL_MANAGEMENT]: {
     dashboard: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
@@ -298,6 +305,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.FUEL_ADMINISTRATION]: {
     dashboard: { canView: true, canEdit: true },
     schedule: { canView: true, canEdit: true },
+    'qc-checks': { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     stock: { canView: true, canEdit: false },
@@ -333,16 +341,25 @@ class RoleService {
 
   private getLocalPermissions(): Record<string, PermissionMatrix> {
     try {
-      const versionKey = 'fms_permissions_seed_v2';
+      const versionKey = 'fms_permissions_seed_v3_qc';
       const stored = localStorage.getItem('fms_role_permissions_v1');
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && typeof parsed === 'object') {
-          // If v2 migration hasn't run, ensure ITP_OFFICER schedule default is false
           if (typeof window !== 'undefined' && !localStorage.getItem(versionKey)) {
             if (parsed[UserRole.ITP_OFFICER]) {
               parsed[UserRole.ITP_OFFICER].schedule = { canView: false, canEdit: false };
             }
+            const qcRoles = [
+              UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.ITP_SUPERVISOR,
+              UserRole.ITP_OFFICER, UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR,
+              UserRole.FUEL_MANAGEMENT, UserRole.FUEL_ADMINISTRATION
+            ];
+            qcRoles.forEach(r => {
+              if (parsed[r] && !parsed[r]['qc-checks']) {
+                parsed[r]['qc-checks'] = { canView: true, canEdit: true };
+              }
+            });
             localStorage.setItem(versionKey, 'true');
             localStorage.setItem('fms_role_permissions_v1', JSON.stringify(parsed));
           }

@@ -7,7 +7,7 @@ import {
 } from 'recharts';
 import { MOCK_USERS } from '../constants';
 import { FuelType, Tank, User, UserRole, FlightJob, Equipment, EquipmentStatus as EqStatus, EquipmentType, isDomesticFlight } from '../types';
-import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar, Ban, CheckCheck, Fuel } from 'lucide-react';
+import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar, Ban, CheckCheck, Fuel, ClipboardCheck } from 'lucide-react';
 import { supabaseService } from '../services/supabaseService';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
@@ -113,6 +113,7 @@ interface DashboardProps {
   setActiveView: (view: string) => void;
   onStartJob?: (job: FlightJob, vehicleId?: string) => void;
   onSelectEquipment?: (eqId: string) => void;
+  onOpenQcForm?: (vehicleId?: string, form?: string) => void;
 }
 
 const ServerClockPill: React.FC = React.memo(() => {
@@ -188,8 +189,8 @@ const RotatingAirfieldCards: React.FC<{ serviceTankName: string }> = React.memo(
   );
 });
 
-export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onStartJob, onSelectEquipment }) => {
-  const { tanks = [], equipment = [], briefingInfo, flightJobs = [], rawFlightJobs = [], externalFlights = [], domesticFlights = [], alerts = [], createAlert, acknowledgeAlert, staff = [], updateEquipmentStatus, domesticAssignments, selectedBriefingShift, serviceTankId, selectedBriefingDate, flightLogs = [], delayLogs = [] } = useOperationalData();
+export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onStartJob, onSelectEquipment, onOpenQcForm }) => {
+  const { tanks = [], equipment = [], briefingInfo, flightJobs = [], rawFlightJobs = [], externalFlights = [], domesticFlights = [], alerts = [], createAlert, acknowledgeAlert, staff = [], updateEquipmentStatus, domesticAssignments, selectedBriefingShift, serviceTankId, selectedBriefingDate, flightLogs = [], delayLogs = [], getDailyQcStatus, qcEquipmentChecks = [], qcSamplingLogs = [] } = useOperationalData();
   const { notify } = useNotification();
   const { getDispatchState } = useFuelDispatch(user);
   // Logic to determine initial view and if switching is allowed
@@ -1173,6 +1174,39 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
             </div>
         )}
 
+        {/* Pending QC Reviews Banner for Supervisors / Duty Incharges */}
+        {(() => {
+          const isDutyReviewRole = [UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role);
+          const pendingEq = (qcEquipmentChecks || []).filter(c => c.status === 'SUBMITTED').length;
+          const pendingSamp = (qcSamplingLogs || []).filter(s => s.status === 'SUBMITTED').length;
+          const totalPendingQc = pendingEq + pendingSamp;
+          if (!isDutyReviewRole || totalPendingQc === 0) return null;
+          return (
+            <div className="card-premium border-l-4 border-l-primary bg-primary/[0.04] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="p-3 rounded-2xl bg-primary/15 text-primary border border-primary/30 shrink-0">
+                  <ClipboardCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-black uppercase tracking-wider text-on-surface">
+                    {totalPendingQc} Daily QC Form(s) Awaiting Duty Incharge Review
+                  </div>
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60 mt-0.5">
+                    {pendingEq} Equipment Check(s) (OM-001) • {pendingSamp} Fuel Sampling Log(s) (O-003-I / O-003)
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenQcForm ? onOpenQcForm(undefined, 'review') : setActiveView('qc-checks')}
+                className="px-4 py-2.5 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-widest shadow-premium shrink-0 cursor-pointer active:scale-95 transition-all"
+              >
+                Open Review Desk
+              </button>
+            </div>
+          );
+        })()}
+
         {/* DAILY or Diesel Equipment Allocations */}
         {visibleEquipment && visibleEquipment.length > 0 && (
             <div className="space-y-4">
@@ -1182,25 +1216,35 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                 </h3>
                 {visibleEquipment.map((eq: any, index: number) => {
                     const isDiesel = eq.shift_type === 'DIESEL' || eq.equipment_id.startsWith('DT');
+                    const isHdEq = String(eq.equipment_id || '').toUpperCase().startsWith('HD');
+                    const qcDate = selectedBriefingDate || serverTimeService.getServerDate();
+                    const qcSummary = !isDiesel ? getDailyQcStatus(eq.equipment_id, qcDate) : null;
+                    const isAssignedOp1 = eq.operator1_id === user.id;
+                    const isAssignedOp2 = eq.operator2_id === user.id;
+
                     return (
-                        <div key={`alloc-${index}`} className="card-premium border-l-4 border-l-warning overflow-hidden bg-surface-dim/20 hover:bg-surface-dim/40 transition-colors duration-300">
+                        <div key={`alloc-${index}`} className={`card-premium border-l-4 overflow-hidden bg-surface-dim/20 hover:bg-surface-dim/40 transition-colors duration-300 ${
+                            qcSummary?.isFullyCompleted ? 'border-l-success' : 'border-l-warning'
+                        }`}>
                             <div className="p-6">
                                 <div className="flex justify-between items-start mb-4 gap-4">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-3">
                                             <span className="text-3xl font-black text-on-surface">{eq.equipment_id}</span>
                                             <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black border uppercase tracking-wider ${
-                                                isDiesel ? 'bg-error/10 text-error border-error/20' : 'bg-primary/10 text-primary border-primary/20'
+                                                isDiesel ? 'bg-error/10 text-error border-error/20' : qcSummary?.isFullyCompleted ? 'bg-success/15 text-success border-success/30' : 'bg-primary/10 text-primary border-primary/20'
                                             }`}>
-                                                {isDiesel ? 'DIESEL ALLOCATION' : 'DAILY ALLOCATION'}
+                                                {isDiesel ? 'DIESEL ALLOCATION' : qcSummary?.isFullyCompleted ? 'DAILY QC COMPLETED ✓' : 'DAILY QC ALLOCATION'}
                                             </span>
                                         </div>
                                         <p className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest mt-2">
-                                            {eq.shift_type} SHIFT • OPERATOR ASSIGNMENT
+                                            {eq.shift_type} SHIFT • {isHdEq ? 'HYDRANT DISPENSER QC' : isAssignedOp2 && !isAssignedOp1 ? 'OFFICER SAMPLING (O-003-I)' : 'OPERATOR CHECK (OM-001)'}
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-3 shrink-0">
-                                         <div className="flex items-center justify-center text-warning bg-warning/10 w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border border-warning/20">
+                                         <div className={`flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl border ${
+                                             qcSummary?.isFullyCompleted ? 'text-success bg-success/10 border-success/20' : 'text-warning bg-warning/10 border-warning/20'
+                                         }`}>
                                              <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
                                          </div>
                                     </div>
@@ -1208,20 +1252,47 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                 <div className="mt-4 pt-4 border-t border-outline/30 flex flex-col sm:flex-row justify-between sm:items-center text-[11px] font-black uppercase tracking-widest text-on-surface-dim gap-4">
                                     <span className="flex-1">
                                         {eq.shift_type === 'DAILY' 
-                                            ? 'Assigned for morning daily equipment qc checks (not to operate this unit for the shift)' 
+                                            ? 'Assigned for daily equipment & fuel quality control checks (OM-001 / Sampling QC)' 
                                             : 'Assigned to top up this equipment\'s diesel tank'
                                         }
                                     </span>
-                                    <div className="flex items-center justify-between sm:justify-start gap-3 shrink-0 w-full sm:w-auto">
-                                        <span className="text-success shrink-0">Active Allocation</span>
-                                        <button
-                                            onClick={() => handleCompleteAllocation(eq.id)}
-                                            className="py-1 px-2.5 sm:px-3 text-[9px] font-[900] tracking-widest bg-success/15 hover:bg-success/25 text-success border border-success/30 hover:border-success/50 flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm shrink-0 active:scale-95 cursor-pointer"
-                                            title="Mark Completed"
-                                        >
-                                            <CheckCircle className="w-3.5 h-3.5 shrink-0" />
-                                            <span className="hidden sm:inline">MARK COMPLETED</span>
-                                        </button>
+                                    <div className="flex items-center flex-wrap justify-between sm:justify-end gap-2 shrink-0 w-full sm:w-auto">
+                                        {!isDiesel ? (
+                                            <>
+                                                {(isAssignedOp1 || isHdEq) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onOpenQcForm ? onOpenQcForm(eq.equipment_id, isHdEq ? 'hd-daily' : 'rf-daily') : setActiveView('qc-checks')}
+                                                        className="py-2 px-3 text-[9.5px] font-[900] tracking-widest kinetic-gradient text-white flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer"
+                                                    >
+                                                        <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>{qcSummary?.equipmentCheck?.status === 'APPROVED' ? 'OM-001 ✓' : qcSummary?.equipmentCheck?.status === 'SUBMITTED' ? 'OM-001 (In Review)' : 'Fill OM-001'}</span>
+                                                    </button>
+                                                )}
+                                                {(isAssignedOp2 || isHdEq) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onOpenQcForm ? onOpenQcForm(eq.equipment_id, isHdEq ? 'hd-sampling' : 'rf-sampling') : setActiveView('qc-checks')}
+                                                        className="py-2 px-3 text-[9.5px] font-[900] tracking-widest bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30 flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer"
+                                                    >
+                                                        <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                                                        <span>{qcSummary?.samplingLog?.status === 'APPROVED' ? (isHdEq ? 'O-003 ✓' : 'O-003-I ✓') : qcSummary?.samplingLog?.status === 'SUBMITTED' ? 'Sampling (In Review)' : (isHdEq ? 'Fill O-003' : 'Fill O-003-I')}</span>
+                                                    </button>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <span className="text-success shrink-0">Active Allocation</span>
+                                                <button
+                                                    onClick={() => handleCompleteAllocation(eq.id)}
+                                                    className="py-1 px-2.5 sm:px-3 text-[9px] font-[900] tracking-widest bg-success/15 hover:bg-success/25 text-success border border-success/30 hover:border-success/50 flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm shrink-0 active:scale-95 cursor-pointer"
+                                                    title="Mark Completed"
+                                                >
+                                                    <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                                                    <span className="hidden sm:inline">MARK COMPLETED</span>
+                                                </button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -2228,11 +2299,44 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     );
   };
 
+  const renderPendingQcBanner = () => {
+    const isDutyReviewRole = [UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role);
+    const pendingEq = (qcEquipmentChecks || []).filter(c => c.status === 'SUBMITTED').length;
+    const pendingSamp = (qcSamplingLogs || []).filter(s => s.status === 'SUBMITTED').length;
+    const totalPendingQc = pendingEq + pendingSamp;
+    if (!isDutyReviewRole || totalPendingQc === 0) return null;
+    return (
+      <div className="mb-6 card-premium border-l-4 border-l-primary bg-primary/[0.04] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3 rounded-2xl bg-primary/15 text-primary border border-primary/30 shrink-0">
+            <ClipboardCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-black uppercase tracking-wider text-on-surface">
+              {totalPendingQc} Daily QC Form(s) Awaiting Duty Incharge Review
+            </div>
+            <div className="text-[10px] font-bold uppercase tracking-widest text-on-surface-dim opacity-60 mt-0.5">
+              {pendingEq} Equipment Check(s) (OM-001) • {pendingSamp} Fuel Sampling Log(s) (O-003-I / O-003)
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => onOpenQcForm ? onOpenQcForm(undefined, 'review') : setActiveView('qc-checks')}
+          className="px-4 py-2.5 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-widest shadow-premium shrink-0 cursor-pointer active:scale-95 transition-all"
+        >
+          Open Review Desk
+        </button>
+      </div>
+    );
+  };
+
   return (
     <div className="p-4 sm:p-6 lg:p-12 max-w-[1600px] mx-auto pb-24">
       {/* ITP Manager: full ops center + all operator task boards */}
       {isItpManager ? (
         <div className="space-y-10">
+          {renderPendingQcBanner()}
           {renderItpDashboard()}
         </div>
       ) : isItpOperator ? renderOperatorDashboard() : (
@@ -2262,6 +2366,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
 
             {/* Conditionally Render View */}
             <div key={viewMode}>
+                {viewMode === 'ITP' && renderPendingQcBanner()}
                 {viewMode === 'ITP' ? renderItpDashboard() : renderDepotDashboard()}
             </div>
         </>

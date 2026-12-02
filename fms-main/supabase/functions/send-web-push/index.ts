@@ -104,6 +104,21 @@ function buildPushRoute(alertRow: any) {
   } else if (alertType === 'LANDED') {
     targetView = 'intoplane';
     title = flightNumber ? `FLIGHT LANDED: ${flightNumber}` : 'Flight Landed';
+  } else if (alertType === 'QC_ASSIGNED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `DAILY QC ASSIGNED: ${vehicleId}` : 'Daily QC Check Assigned';
+  } else if (alertType === 'QC_REVIEW_REQUIRED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC REVIEW REQUIRED: ${vehicleId}` : 'QC Review Required';
+  } else if (alertType === 'QC_DEFECT_ALERT') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC DEFECT / HOLD: ${vehicleId}` : 'QC Safety Defect Alert';
+  } else if (alertType === 'QC_APPROVED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC APPROVED: ${vehicleId}` : 'QC Check Approved';
+  } else if (alertType === 'QC_REJECTED') {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC ACTION REQUIRED: ${vehicleId}` : 'QC Check Returned';
   } else if (alertType === 'FORECAST_PR_RAISED') {
     targetView = 'finance';
     title = 'Procurement PR Raised';
@@ -149,6 +164,7 @@ function buildPushRoute(alertRow: any) {
   if (requiresFullscreen) params.set('fullscreen', '1');
   if (flightNumber) params.set('flight', String(flightNumber));
   if (vehicleId) params.set('vehicle', String(vehicleId));
+  if (metadata.qcForm) params.set('qcForm', String(metadata.qcForm));
   if (alertType) params.set('alertType', alertType);
 
   const deepLink =

@@ -20,7 +20,8 @@ import {
   BookOpen, 
   BarChart3, 
   Users, 
-  Gauge 
+  Gauge,
+  ClipboardCheck
 } from 'lucide-react';
 import { StockIcon } from '../components/StockIcon';
 import { roleService, PermissionMatrix } from '../services/roleService';
@@ -42,6 +43,7 @@ export interface BadgeCounts {
 export const MODULE_NAV_MAP: Record<string, { label: string; icon: React.ElementType }> = {
   dashboard: { label: 'Dashboard', icon: LayoutDashboard },
   briefing: { label: 'Shift Briefing', icon: BookOpen },
+  'qc-checks': { label: 'Quality Control', icon: ClipboardCheck },
   schedule: { label: 'Schedule & Assign', icon: Calendar },
   intoplane: { label: 'Flight Refueling', icon: Plane },
   equipment: { label: 'Equipment Status', icon: Truck },
@@ -77,6 +79,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
       return [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
         { id: 'history', label: 'Log History', icon: History },
@@ -86,6 +89,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
       return [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
         { id: 'history', label: 'Log History', icon: History },
@@ -96,6 +100,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'staff-tracker', label: 'Staff Tracker', icon: Users },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
@@ -165,6 +170,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
       return [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
         { id: 'history', label: 'Log History', icon: History },
@@ -191,6 +197,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
       return [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
         { id: 'stock', label: 'Stock Management', icon: StockIcon },
@@ -205,6 +212,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'staff-tracker', label: 'Staff Tracker', icon: Users },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
         { id: 'intoplane', label: 'Into-Plane Ops', icon: Plane },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },

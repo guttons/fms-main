@@ -74,7 +74,7 @@ const formatOperationalDate = (rawDate?: string): string => {
 };
 
 export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
-  const { staff, equipment, flightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, updateFlightLog, refreshData } = useOperationalData();
+  const { staff, equipment, flightJobs, rawFlightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, updateFlightLog, refreshData } = useOperationalData();
   const { rollbackFlightDeduction, updateFlightDeduction } = useFinanceData();
   const activeOperators = (staff || []).filter(s => [UserRole.DEPOT_OPERATOR, UserRole.ITP_OPERATOR, UserRole.ITP_SUPERVISOR].includes(s.role));
   const activeOfficers = (staff || []).filter(s => [UserRole.DEPOT_MANAGER, UserRole.ITP_MANAGER, UserRole.ADMIN].includes(s.role));
@@ -693,54 +693,85 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
         localStorage.setItem('fms_deleted_log_ids', JSON.stringify(deletedIds.slice(-500)));
       } catch {}
 
-      // 1. Find matching flight job and completely reset its status back to PENDING and clear clearance & vehicle in Supabase
+      // 1. Find matching flight jobs across BOTH raw DB jobs and merged jobs, then reset status to PENDING and clear clearance/vehicle/deliveryNumber
       const cleanFn = (editingLog.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
       const cleanFnCompact = cleanFn.replace(/([A-Z]+)0+([0-9]+)/, '$1$2');
+      const spacedWildcard = cleanFn.replace(/^([A-Z]+)(\d+)$/, '$1%$2');
       const targetDate = editingLog.operationalDate ? editingLog.operationalDate.split('T')[0] : '';
-      const matchingJobs = (flightJobs || []).filter(
-        job => {
-          if (!job) return false;
-          const jobFn = (job.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-          const matchFn = cleanFn && (jobFn === cleanFn || jobFn.replace(/([A-Z]+)0+([0-9]+)/, '$1$2') === cleanFnCompact);
-          const matchDeliv = editingLog.deliveryNumber && job.deliveryNumber === editingLog.deliveryNumber;
-          return matchFn || matchDeliv;
+
+      const allCandidateJobs = new Map<string, any>();
+      [...(rawFlightJobs || []), ...(flightJobs || [])].forEach(job => {
+        if (job && job.id && !allCandidateJobs.has(job.id)) {
+          allCandidateJobs.set(job.id, job);
         }
-      );
+      });
+
+      const matchingJobs = Array.from(allCandidateJobs.values()).filter(job => {
+        const matchDeliv = Boolean(editingLog.deliveryNumber && job.deliveryNumber === editingLog.deliveryNumber);
+        if (matchDeliv) return true;
+
+        const jobFn = (job.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        const matchFn = Boolean(cleanFn && (jobFn === cleanFn || jobFn.replace(/([A-Z]+)0+([0-9]+)/, '$1$2') === cleanFnCompact));
+        if (!matchFn) return false;
+
+        const jobDate = job.date ? job.date.split('T')[0] : '';
+        if (jobDate && targetDate && jobDate !== targetDate) return false;
+        return true;
+      });
+
+      const resetPayload: any = {
+        status: 'PENDING',
+        vehicleId: null,
+        deliveryNumber: null,
+        timestampClearance: null
+      };
+
       for (const matchingJob of matchingJobs) {
-        await updateFlightJob(matchingJob.id, { 
+        await updateFlightJob(matchingJob.id, {
+          ...resetPayload,
           flightNumber: matchingJob.flightNumber || editingLog.flightNumber,
-          status: 'PENDING', 
-          vehicleId: undefined,
-          deliveryNumber: undefined,
-          timestampClearance: undefined 
+          ...(matchingJob.date || targetDate ? { date: matchingJob.date || targetDate } : {})
         });
       }
 
-      // Also directly reset in Supabase flight_jobs table
+      // Also directly reset in Supabase flight_jobs table (handles spacing differences like "TK 741" vs "TK741" and jobs outside current shift view)
       try {
-        if (cleanFn) {
-          await supabase.from('flight_jobs').update({
-            status: 'PENDING',
-            vehicle_id: null,
-            delivery_number: null,
-            timestamp_clearance: null
-          }).or(`flight_number.ilike.%${cleanFn}%,flight_number.eq.${editingLog.flightNumber}`);
-        }
+        const dbResetRow = {
+          status: 'PENDING',
+          vehicle_id: null,
+          delivery_number: null,
+          timestamp_clearance: null
+        };
+        const resetPromises: PromiseLike<any>[] = [];
+
         if (editingLog.deliveryNumber) {
-          await supabase.from('flight_jobs').update({
-            status: 'PENDING',
-            vehicle_id: null,
-            delivery_number: null,
-            timestamp_clearance: null
-          }).eq('delivery_number', editingLog.deliveryNumber);
+          resetPromises.push(
+            supabase.from('flight_jobs').update(dbResetRow).eq('delivery_number', editingLog.deliveryNumber)
+          );
         }
+        if (editingLog.flightNumber) {
+          resetPromises.push(
+            supabase.from('flight_jobs').update(dbResetRow).eq('flight_number', editingLog.flightNumber).eq('status', 'COMPLETED')
+          );
+        }
+        if (spacedWildcard) {
+          resetPromises.push(
+            supabase.from('flight_jobs').update(dbResetRow).ilike('flight_number', `%${spacedWildcard}%`).eq('status', 'COMPLETED')
+          );
+        }
+        if (cleanFn && cleanFn !== spacedWildcard) {
+          resetPromises.push(
+            supabase.from('flight_jobs').update(dbResetRow).ilike('flight_number', `%${cleanFn}%`).eq('status', 'COMPLETED')
+          );
+        }
+        await Promise.allSettled(resetPromises);
       } catch (sbErr) {
         console.warn('[LogHistory] Direct Supabase flight_jobs reset skipped:', sbErr);
       }
 
-      // 2. Immediately remove from local operational state & cache
+      // 2. Immediately remove from local operational state, broadcast cross-device delete, & reset briefing cache
       if (deleteFlightLogEntry) {
-        deleteFlightLogEntry(editingLog.id, editingLog.flightNumber, editingLog.deliveryNumber);
+        deleteFlightLogEntry(editingLog.id, editingLog.flightNumber, editingLog.deliveryNumber, targetDate);
       }
 
       // 2.5 Rollback real-time balance deduction in Finance Module and refund customer account

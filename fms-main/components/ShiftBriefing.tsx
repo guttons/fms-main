@@ -36,7 +36,9 @@ import {
   Fuel,
   Package,
   ArrowUpDown,
-  Sliders
+  Sliders,
+  Bell,
+  ClipboardCheck
 } from 'lucide-react';
 import { supabaseService } from '../services/supabaseService';
 import { MOCK_USERS, EQUIPMENT } from '../constants';
@@ -78,9 +80,10 @@ const STAFF_STATUS_PRESETS = [
 interface ShiftBriefingProps {
   user?: any;
   isSidebarCollapsed?: boolean;
+  onOpenQcForm?: (vehicleId?: string, form?: string) => void;
 }
 
-export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCollapsed }) => {
+export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCollapsed, onOpenQcForm }) => {
   const { notify } = useNotification();
   const { 
     equipment, 
@@ -94,7 +97,9 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     flightJobs,
     domesticFlights,
     domesticAssignments,
-    updateDomesticAssignment
+    updateDomesticAssignment,
+    createAlert,
+    getDailyQcStatus
   } = useOperationalData();
   const activeStaff = staff && staff.length > 0 ? staff : MOCK_USERS;
   const todayStr = serverTimeService.getServerDate();
@@ -1452,6 +1457,38 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
             val.op1 || '',
             val.op2 || ''
           );
+          const prevSlot = existingToPreserve?.[eqId];
+          const isHdEq = eqId.toUpperCase().startsWith('HD');
+          if (val.op1 && val.op1 !== prevSlot?.op1) {
+            await createAlert({
+              severity: 'medium',
+              message: isHdEq
+                ? `Daily QC Assigned (${eqId}): Complete HD Daily Check (OM-001) & Jet A-1 Sampling (O-003).`
+                : `Daily QC Assigned (${eqId}): Complete RF Daily Equipment Check Log (OM-001).`,
+              timestamp: serverTimeService.getServerIso(),
+              acknowledged: false,
+              alertType: 'QC_ASSIGNED',
+              assignedStaffId: val.op1,
+              flightDate: selectedBriefingDate,
+              senderId: user?.id,
+              senderName: user?.name,
+              metadata: { vehicleId: eqId, qcForm: isHdEq ? 'hd-daily' : 'rf-daily', operationalDate: selectedBriefingDate }
+            });
+          }
+          if (!isHdEq && val.op2 && val.op2 !== prevSlot?.op2) {
+            await createAlert({
+              severity: 'medium',
+              message: `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
+              timestamp: serverTimeService.getServerIso(),
+              acknowledged: false,
+              alertType: 'QC_ASSIGNED',
+              assignedStaffId: val.op2,
+              flightDate: selectedBriefingDate,
+              senderId: user?.id,
+              senderName: user?.name,
+              metadata: { vehicleId: eqId, qcForm: 'rf-sampling', operationalDate: selectedBriefingDate }
+            });
+          }
         }
 
         const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
@@ -1472,13 +1509,75 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           }
         });
 
-        notify('Equipment daily check inspectors auto-assigned successfully!', 'success');
+        notify('Equipment daily check inspectors auto-assigned & notified!', 'success');
       }
     } catch (err) {
       console.error('Fleet auto-assignment failed:', err);
       notify('Failed to auto-assign fleet equipment.', 'error');
     } finally {
       setIsAutoAssigningFleet(false);
+    }
+  };
+
+  const handleNotifyDailyVehicleStaff = async (eqId: string, silent = false): Promise<number> => {
+    const slot = equipmentAssignments[eqId];
+    if (!slot || (!slot.op1 && !slot.op2)) {
+      if (!silent) notify(`No staff assigned to ${eqId} yet.`, 'warning');
+      return 0;
+    }
+    const isHdEq = eqId.toUpperCase().startsWith('HD');
+    let sent = 0;
+    if (slot.op1) {
+      await createAlert({
+        severity: 'medium',
+        message: isHdEq
+          ? `Daily QC Assigned (${eqId}): Complete HD Daily Check (OM-001) & Jet A-1 Sampling (O-003).`
+          : `Daily QC Assigned (${eqId}): Complete RF Daily Equipment Check Log (OM-001).`,
+        timestamp: serverTimeService.getServerIso(),
+        acknowledged: false,
+        alertType: 'QC_ASSIGNED',
+        assignedStaffId: slot.op1,
+        flightDate: selectedBriefingDate,
+        senderId: user?.id,
+        senderName: user?.name,
+        metadata: { vehicleId: eqId, qcForm: isHdEq ? 'hd-daily' : 'rf-daily', operationalDate: selectedBriefingDate }
+      });
+      sent++;
+    }
+    if (!isHdEq && slot.op2) {
+      await createAlert({
+        severity: 'medium',
+        message: `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
+        timestamp: serverTimeService.getServerIso(),
+        acknowledged: false,
+        alertType: 'QC_ASSIGNED',
+        assignedStaffId: slot.op2,
+        flightDate: selectedBriefingDate,
+        senderId: user?.id,
+        senderName: user?.name,
+        metadata: { vehicleId: eqId, qcForm: 'rf-sampling', operationalDate: selectedBriefingDate }
+      });
+      sent++;
+    }
+    if (!silent && sent > 0) {
+      notify(`Notification sent to ${sent} assigned staff member(s) for ${eqId}!`, 'success');
+    }
+    return sent;
+  };
+
+  const handleNotifyAllDailyStaff = async () => {
+    let totalSent = 0;
+    for (const eq of rfHdEquipment) {
+      const qcSummary = getDailyQcStatus(eq.id, selectedBriefingDate);
+      const isDone = dailyCompleted.includes(eq.id) || qcSummary.isFullyCompleted;
+      if (!isDone && equipmentAssignments[eq.id]) {
+        totalSent += await handleNotifyDailyVehicleStaff(eq.id, true);
+      }
+    }
+    if (totalSent > 0) {
+      notify(`Sent ${totalSent} QC check notification(s) to assigned ITP staff!`, 'success');
+    } else {
+      notify('No pending assigned daily staff to notify.', 'warning');
     }
   };
 
@@ -1499,6 +1598,27 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       updatedSlot.op1 || '',
       updatedSlot.op2 || ''
     );
+
+    if (staffId && staffId !== current[roleSlot]) {
+      const isHdEq = eqId.toUpperCase().startsWith('HD');
+      const qcForm = isHdEq ? 'hd-daily' : roleSlot === 'op2' ? 'rf-sampling' : 'rf-daily';
+      await createAlert({
+        severity: 'medium',
+        message: isHdEq
+          ? `Daily QC Assigned (${eqId}): Complete HD Daily Check (OM-001) & Jet A-1 Sampling (O-003).`
+          : roleSlot === 'op2'
+          ? `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`
+          : `Daily QC Assigned (${eqId}): Complete RF Daily Equipment Check Log (OM-001).`,
+        timestamp: serverTimeService.getServerIso(),
+        acknowledged: false,
+        alertType: 'QC_ASSIGNED',
+        assignedStaffId: staffId,
+        flightDate: selectedBriefingDate,
+        senderId: user?.id,
+        senderName: user?.name,
+        metadata: { vehicleId: eqId, qcForm, operationalDate: selectedBriefingDate }
+      });
+    }
 
     const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
     await updateBriefingInfo(additionalInfo, dieselNeeds, {
@@ -2567,7 +2687,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       (staffAssignments.hydrantOpsOfficers || []).includes(u.id)
     );
 
-    const completedCount = rfHdEquipment.filter(eq => dailyCompleted.includes(eq.id)).length;
+    const completedCount = rfHdEquipment.filter(eq => {
+      const qc = getDailyQcStatus(eq.id, selectedBriefingDate);
+      const isFromNightEq = Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
+      return dailyCompleted.includes(eq.id) || qc.isFullyCompleted || isFromNightEq;
+    }).length;
 
     return (
       <div className="space-y-4">
@@ -2587,7 +2711,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 </span>
               </div>
               <p className="text-[9.5px] text-on-surface-dim font-bold opacity-60 uppercase tracking-wider">
-                RF: Operator &amp; Officer • HD: Hydrant Ops Officer • Excludes Domestic staff
+                RF: Operator (OM-001) &amp; Officer (O-003-I) • HD: Hydrant Ops (OM-001 &amp; O-003)
               </p>
             </div>
           </div>
@@ -2595,6 +2719,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           <div className="flex items-center gap-2 flex-wrap">
             {!isHistoricalView && canEdit && (
               <>
+                <button
+                  onClick={handleNotifyAllDailyStaff}
+                  className="px-3.5 py-2 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-xl active:scale-95 transition-all flex items-center space-x-1.5 border border-emerald-500/30 cursor-pointer shrink-0"
+                  title="Send push & in-app notifications to all pending assigned daily QC staff"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  <span className="text-[10px] font-black uppercase tracking-wider">Notify Assigned Staff</span>
+                </button>
                 <button
                   onClick={() => handleAutoAssignFleet('DAILY')}
                   disabled={isAutoAssigningFleet}
@@ -2607,6 +2739,15 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   </span>
                 </button>
               </>
+            )}
+            {onOpenQcForm && (
+              <button
+                onClick={() => onOpenQcForm(undefined, 'matrix')}
+                className="px-3.5 py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl active:scale-95 transition-all flex items-center space-x-1.5 border border-primary/30 cursor-pointer shrink-0"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" />
+                <span className="text-[10px] font-black uppercase tracking-wider">Open QC Forms</span>
+              </button>
             )}
           </div>
         </div>
@@ -2628,7 +2769,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 const isHd = eq.type === EquipmentType.HYDRANT_DISPENSER;
                 const isOutOfService = eq.status === EquipmentStatus.OUT_OF_SERVICE;
                 const isFromNight = Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
-                const isDailyDone = dailyCompleted.includes(eq.id) || isFromNight;
+                const qcSummary = getDailyQcStatus(eq.id, selectedBriefingDate);
+                const isDailyDone = dailyCompleted.includes(eq.id) || qcSummary.isFullyCompleted || isFromNight;
                 const assignedOp1 = equipmentAssignments[eq.id]?.op1 || '';
                 const assignedOp2 = equipmentAssignments[eq.id]?.op2 || '';
 
@@ -2672,21 +2814,49 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           <span>COMPLETED</span>
                         </div>
                       ) : (
-                        <button
-                          disabled={!canEdit}
-                          onClick={() => handleToggleDailyCompleted(eq.id)}
-                          className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border flex items-center space-x-1.5 ${
-                            !canEdit ? 'cursor-default' : 'cursor-pointer hover:scale-105 active:scale-95'
-                          } ${
-                            isDailyDone
-                              ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
-                              : 'bg-surface border-white/10 text-on-surface-dim opacity-50 hover:opacity-100'
-                          }`}
-                          title="Click to toggle check completion"
-                        >
-                          <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                          <span>{isDailyDone ? 'COMPLETED' : 'PENDING'}</span>
-                        </button>
+                        <div className="space-y-1">
+                          <button
+                            disabled={!canEdit}
+                            onClick={() => handleToggleDailyCompleted(eq.id)}
+                            className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border flex items-center space-x-1.5 ${
+                              !canEdit ? 'cursor-default' : 'cursor-pointer hover:scale-105 active:scale-95'
+                            } ${
+                              isDailyDone
+                                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                                : qcSummary.stage === 'DEFECT_HOLD'
+                                ? 'bg-error/20 text-error border-error/40'
+                                : qcSummary.stage === 'AWAITING_REVIEW'
+                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                                : qcSummary.stage === 'IN_PROGRESS'
+                                ? 'bg-sky-500/20 text-sky-400 border-sky-500/40'
+                                : 'bg-surface border-white/10 text-on-surface-dim opacity-50 hover:opacity-100'
+                            }`}
+                            title="Auto-completed when QC forms are reviewed, or click to override"
+                          >
+                            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {isDailyDone
+                                ? 'COMPLETED'
+                                : qcSummary.stage === 'DEFECT_HOLD'
+                                ? 'DEFECT / HOLD'
+                                : qcSummary.stage === 'AWAITING_REVIEW'
+                                ? 'AWAITING REVIEW'
+                                : qcSummary.stage === 'IN_PROGRESS'
+                                ? '1/2 DONE'
+                                : 'PENDING'}
+                            </span>
+                          </button>
+                          {(qcSummary.equipmentCheck || qcSummary.samplingLog) && (
+                            <div className="flex items-center gap-1 flex-wrap text-[8px] font-black uppercase tracking-wider">
+                              <span className={`px-1.5 py-0.5 rounded ${qcSummary.equipmentCheck?.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-400' : qcSummary.equipmentCheck?.status === 'SUBMITTED' ? 'bg-amber-500/15 text-amber-400' : 'bg-surface text-on-surface-dim opacity-50'}`}>
+                                OM-001: {qcSummary.equipmentCheck?.status === 'APPROVED' ? '✓' : qcSummary.equipmentCheck?.status === 'SUBMITTED' ? 'REV' : '—'}
+                              </span>
+                              <span className={`px-1.5 py-0.5 rounded ${qcSummary.samplingLog?.status === 'APPROVED' ? 'bg-emerald-500/15 text-emerald-400' : qcSummary.samplingLog?.status === 'SUBMITTED' ? 'bg-amber-500/15 text-amber-400' : 'bg-surface text-on-surface-dim opacity-50'}`}>
+                                {isHd ? 'O-003' : 'O-003-I'}: {qcSummary.samplingLog?.status === 'APPROVED' ? '✓' : qcSummary.samplingLog?.status === 'SUBMITTED' ? 'REV' : '—'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </td>
 
@@ -2835,15 +3005,35 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     </td>
 
                     <td className="py-3 px-4 align-middle text-right">
-                      {canEdit && !isOutOfService && !isFromNight && (assignedOp1 || assignedOp2) && (
-                        <button
-                          onClick={() => handleClearDailyAssignment(eq.id)}
-                          className="p-1.5 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-colors cursor-pointer"
-                          title="Clear assignment"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="inline-flex items-center gap-1">
+                        {onOpenQcForm && !isOutOfService && (
+                          <button
+                            onClick={() => onOpenQcForm(eq.id, qcSummary.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
+                            className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+                            title={`Open QC Form / Review for ${eq.id}`}
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canEdit && !isOutOfService && (assignedOp1 || assignedOp2) && (
+                          <button
+                            onClick={() => void handleNotifyDailyVehicleStaff(eq.id)}
+                            className="p-1.5 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                            title={`Send QC notification to assigned staff for ${eq.id}`}
+                          >
+                            <Bell className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canEdit && !isOutOfService && !isFromNight && (assignedOp1 || assignedOp2) && (
+                          <button
+                            onClick={() => handleClearDailyAssignment(eq.id)}
+                            className="p-1.5 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-colors cursor-pointer"
+                            title="Clear assignment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -3370,11 +3560,17 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     // - Night shift: DOMESTIC, DAILY, STOCK, ALL TABLES
     // - Morning shift: DOMESTIC, DAILY, ALL TABLES
     // - Evening shift: DOMESTIC, DIESEL, JET TRANSFER, ALL TABLES
+    const dailyCompletedLiveCount = rfHdEquipment.filter(eq => {
+      const qc = getDailyQcStatus(eq.id, selectedBriefingDate);
+      const isFromNightEq = Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
+      return dailyCompleted.includes(eq.id) || qc.isFullyCompleted || isFromNightEq;
+    }).length;
+
     const tabs = (() => {
       if (selectedBriefingShift === 'Night') {
         return [
           { id: 'domestic', label: 'DOMESTIC', count: `${domesticTeams.length} Teams`, icon: Users },
-          { id: 'daily', label: 'DAILY', count: `${dailyCompleted.length}/${rfHdEquipment.length}`, icon: UserCheck },
+          { id: 'daily', label: 'DAILY', count: `${dailyCompletedLiveCount}/${rfHdEquipment.length}`, icon: UserCheck },
           { id: 'stock', label: 'STOCK', count: stockAssignment.staffId ? '1 Assigned' : '1 Slot', icon: Package },
           { id: 'all', label: 'ALL TABLES', count: 'Executive', icon: Layers }
         ];
@@ -3391,7 +3587,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       // Morning Shift default:
       return [
         { id: 'domestic', label: 'DOMESTIC', count: `${domesticTeams.length} Teams`, icon: Users },
-        { id: 'daily', label: 'DAILY', count: `${dailyCompleted.length}/${rfHdEquipment.length}`, icon: UserCheck },
+        { id: 'daily', label: 'DAILY', count: `${dailyCompletedLiveCount}/${rfHdEquipment.length}`, icon: UserCheck },
         { id: 'all', label: 'ALL TABLES', count: 'Executive', icon: Layers }
       ];
     })();
@@ -4405,47 +4601,81 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           </button>
                         ) : (
                           (() => {
-                            const isDailyCompleted = dailyCompleted.includes(eq.id) || (selectedBriefingShift === 'Morning' && Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2));
+                            const qcSummary = getDailyQcStatus(eq.id, selectedBriefingDate);
                             const isLockedFromNight = selectedBriefingShift === 'Morning' && Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
+                            const isDailyCompleted = dailyCompleted.includes(eq.id) || qcSummary.isFullyCompleted || isLockedFromNight;
+                            const statusLabel = isDailyCompleted
+                              ? 'DAILY: COMPLETED'
+                              : qcSummary.stage === 'DEFECT_HOLD'
+                              ? 'DAILY: DEFECT'
+                              : qcSummary.stage === 'AWAITING_REVIEW'
+                              ? 'DAILY: REVIEW'
+                              : qcSummary.stage === 'IN_PROGRESS'
+                              ? 'DAILY: 1/2 DONE'
+                              : 'DAILY: PENDING';
+                            const btnStyle = isDailyCompleted
+                              ? 'bg-gradient-to-r from-green-500 to-green-600 text-white border-transparent'
+                              : qcSummary.stage === 'DEFECT_HOLD'
+                              ? 'bg-error/20 text-error border-error/40'
+                              : qcSummary.stage === 'AWAITING_REVIEW'
+                              ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                              : qcSummary.stage === 'IN_PROGRESS'
+                              ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                              : 'bg-surface border-white/10 text-on-surface-dim opacity-50 ' + (canEdit || onOpenQcForm ? 'hover:opacity-100 hover:border-warning/30' : 'cursor-default');
+
                             return (
-                              <button 
-                                disabled={!canEdit || isLockedFromNight}
-                                onClick={() => {
-                                  if (!canEdit || isLockedFromNight) return;
-                                  const newDailyCompleted = dailyCompleted.includes(eq.id) 
-                                    ? dailyCompleted.filter(id => id !== eq.id) 
-                                    : [...dailyCompleted, eq.id];
-                                  
-                                  setDailyCompleted(newDailyCompleted);
-                                  const existingFrozenDaily = briefingInfo?.staffAssignments?.frozenFlights;
-                                  updateBriefingInfo(additionalInfo, dieselNeeds, {
-                                    ...staffAssignments,
-                                    attendees,
-                                    staffStatuses,
-                                    dailyCompleted: newDailyCompleted,
-                                    domesticTeams,
-                                    equipmentAssignments,
-                                    dieselAssignments,
-                                    stockAssignment,
-                                    jetTransfer,
-                                    frozenFlights: existingFrozenDaily !== undefined ? existingFrozenDaily : {
-                                      intl: intlFlightsToRender,
-                                      domestic: domesticFlightsToRender,
-                                      adhoc: adhocFlightsToRender
+                              <div className="space-y-1.5">
+                                <button 
+                                  disabled={!canEdit && !onOpenQcForm}
+                                  onClick={() => {
+                                    if (!canEdit || isLockedFromNight || qcSummary.hasAnySubmission) {
+                                      if (onOpenQcForm) {
+                                        const isHdUnit = eq.type === EquipmentType.HYDRANT_DISPENSER;
+                                        onOpenQcForm(eq.id, qcSummary.stage === 'AWAITING_REVIEW' ? 'review' : isHdUnit ? 'hd-daily' : 'rf-daily');
+                                      }
+                                      return;
                                     }
-                                  });
-                                }}
-                                className={`w-full flex items-center justify-center space-x-2 py-2 rounded-xl border transition-all ${
-                                  isDailyCompleted 
-                                  ? 'bg-gradient-to-r from-green-500 to-green-600 text-white border-transparent' 
-                                  : 'bg-surface border-white/10 text-on-surface-dim opacity-50 ' + (canEdit ? 'hover:opacity-100 hover:border-warning/30' : 'cursor-default')
-                                }`}
-                              >
-                                <UserCheck className="w-3 h-3 shrink-0" />
-                                <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider truncate">
-                                  DAILY: {isDailyCompleted ? 'COMPLETED' : 'PENDING'}
-                                </span>
-                              </button>
+                                    const newDailyCompleted = dailyCompleted.includes(eq.id) 
+                                      ? dailyCompleted.filter(id => id !== eq.id) 
+                                      : [...dailyCompleted, eq.id];
+                                    
+                                    setDailyCompleted(newDailyCompleted);
+                                    const existingFrozenDaily = briefingInfo?.staffAssignments?.frozenFlights;
+                                    updateBriefingInfo(additionalInfo, dieselNeeds, {
+                                      ...staffAssignments,
+                                      attendees,
+                                      staffStatuses,
+                                      dailyCompleted: newDailyCompleted,
+                                      domesticTeams,
+                                      equipmentAssignments,
+                                      dieselAssignments,
+                                      stockAssignment,
+                                      jetTransfer,
+                                      frozenFlights: existingFrozenDaily !== undefined ? existingFrozenDaily : {
+                                        intl: intlFlightsToRender,
+                                        domestic: domesticFlightsToRender,
+                                        adhoc: adhocFlightsToRender
+                                      }
+                                    });
+                                  }}
+                                  className={`w-full flex items-center justify-center space-x-2 py-2 rounded-xl border transition-all cursor-pointer ${btnStyle}`}
+                                >
+                                  <UserCheck className="w-3 h-3 shrink-0" />
+                                  <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-wider truncate">
+                                    {statusLabel}
+                                  </span>
+                                </button>
+                                {(qcSummary.equipmentCheck || qcSummary.samplingLog) && (
+                                  <div className="flex items-center justify-between px-1 text-[7.5px] font-black uppercase tracking-wider opacity-80">
+                                    <span className={qcSummary.equipmentCheck?.status === 'APPROVED' ? 'text-emerald-400' : qcSummary.equipmentCheck?.status === 'SUBMITTED' ? 'text-amber-400' : 'text-on-surface-dim opacity-50'}>
+                                      OM-001 {qcSummary.equipmentCheck?.status === 'APPROVED' ? '✓' : qcSummary.equipmentCheck?.status === 'SUBMITTED' ? '• REV' : '• —'}
+                                    </span>
+                                    <span className={qcSummary.samplingLog?.status === 'APPROVED' ? 'text-emerald-400' : qcSummary.samplingLog?.status === 'SUBMITTED' ? 'text-amber-400' : 'text-on-surface-dim opacity-50'}>
+                                      QC {qcSummary.samplingLog?.status === 'APPROVED' ? '✓' : qcSummary.samplingLog?.status === 'SUBMITTED' ? '• REV' : '• —'}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
                             );
                           })()
                         )}

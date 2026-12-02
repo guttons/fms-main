@@ -1,8 +1,10 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig } from '../types';
+import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig, QcEquipmentCheck, QcSamplingLog, DailyVehicleQcSummary } from '../types';
 import { EQUIPMENT, TANKS } from '../constants';
 import { supabaseService } from '../services/supabaseService';
+import { qcService } from '../services/qcService';
+import { evaluateDailyVehicleQcStatus } from '../constants/qcChecklists';
 import { scheduleImportService } from '../services/scheduleImportService';
 import { supabase } from '../supabase';
 import { sendNativeNotification, subscribeToWebPush } from '../utils/pwa';
@@ -85,7 +87,7 @@ interface OperationalDataContextType {
   deleteFlightJob: (id: string) => Promise<void>;
   updateFlightLog: (id: string, updates: Partial<FlightLog>) => Promise<void>;
   addFlightLogEntry: (log: FlightLog) => void;
-  deleteFlightLogEntry: (id: string, fallbackFlightNumber?: string, fallbackDeliveryNumber?: string) => void;
+  deleteFlightLogEntry: (id: string, fallbackFlightNumber?: string, fallbackDeliveryNumber?: string, operationalDate?: string) => void;
   createAlert: (alert: Omit<Alert, 'id'>) => Promise<boolean>;
   acknowledgeAlert: (id: string, staffName?: string) => Promise<void>;
   acknowledgeAllAlerts: (ids: string[]) => Promise<void>;
@@ -122,6 +124,15 @@ interface OperationalDataContextType {
   generateTicketNumber: (category: TicketCategory, operatorId?: string, forceAuto?: boolean) => Promise<{ success: boolean; ticketNumber?: string; isAutoEnabled: boolean; message?: string }>;
   updateTicketSequence: (category: TicketCategory, updates: Partial<TicketSequenceConfig>, currentUser?: any) => Promise<void>;
   previewNextTicketNumber: (category: TicketCategory) => string;
+  // Aviation Quality Control Checks (OM-001, O-003-I, O-003)
+  qcEquipmentChecks: QcEquipmentCheck[];
+  qcSamplingLogs: QcSamplingLog[];
+  refreshQcData: () => Promise<void>;
+  saveQcEquipmentCheck: (check: QcEquipmentCheck) => Promise<QcEquipmentCheck>;
+  saveQcSamplingLog: (log: QcSamplingLog) => Promise<QcSamplingLog>;
+  deleteQcEquipmentCheck: (id: string) => Promise<void>;
+  deleteQcSamplingLog: (id: string) => Promise<void>;
+  getDailyQcStatus: (equipmentId: string, operationalDate?: string) => DailyVehicleQcSummary;
 }
 
 const OperationalDataContext = createContext<OperationalDataContextType | undefined>(undefined);
@@ -340,6 +351,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       return [];
     }
   });
+  const [qcEquipmentChecks, setQcEquipmentChecks] = useState<QcEquipmentCheck[]>(() => qcService.getLocalEquipmentChecks());
+  const [qcSamplingLogs, setQcSamplingLogs] = useState<QcSamplingLog[]>(() => qcService.getLocalSamplingLogs());
   const [isExternalFlightsLoading, setIsExternalFlightsLoading] = useState(false);
 
   const findRelatedArrival = (depFlight: any, allFlights: any[]) => {
@@ -1104,7 +1117,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       // Fetch external flights in parallel without blocking
       refreshExternalFlights();
 
-      const [fetchedTanks, fetchedJobs, fetchedBriefing, fetchedAlerts, fetchedEq, fetchedLogs, fetchedStaff, fetchedDomAssign, fetchedDelays] = await Promise.all([
+      const [fetchedTanks, fetchedJobs, fetchedBriefing, fetchedAlerts, fetchedEq, fetchedLogs, fetchedStaff, fetchedDomAssign, fetchedDelays, fetchedQcEq, fetchedQcSampling] = await Promise.all([
         supabaseService.getTanks(),
         supabaseService.getFlightJobs(),
         supabaseService.getShiftBriefingInfo(selectedBriefingDate, selectedBriefingShift),
@@ -1113,8 +1126,12 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         supabaseService.getFlightLogs({ limit: 500 }),
         supabaseService.getStaff(),
         supabaseService.getDomesticAssignments(selectedBriefingDate),
-        supabaseService.getDelayLogs()
+        supabaseService.getDelayLogs(),
+        qcService.getEquipmentChecks(45),
+        qcService.getSamplingLogs(65)
       ]);
+      if (fetchedQcEq) setQcEquipmentChecks(fetchedQcEq);
+      if (fetchedQcSampling) setQcSamplingLogs(fetchedQcSampling);
 
       if (fetchedTanks && fetchedTanks.length > 0) {
         setTanks(prev => {
@@ -1169,20 +1186,27 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
           logsList = fetchedLogs.logs;
         }
 
-        // Merge any recently created logs from local cache that may not have committed to BigQuery SELECT query yet
+        // Merge ONLY very recently created logs (< 90s) from local cache that may not have committed to BigQuery SELECT query yet.
+        // Older entries are pruned so logs deleted on another device are NEVER resurrected from localStorage.
         try {
           const cached = localStorage.getItem('fms_recent_flight_logs');
           if (cached) {
-            const recentLogs: FlightLog[] = JSON.parse(cached);
+            const recentLogs: Array<FlightLog & { _cachedAt?: number }> = JSON.parse(cached);
             if (Array.isArray(recentLogs) && recentLogs.length > 0) {
+              const nowMs = Date.now();
+              const RECENT_TTL_MS = 90_000;
               const fetchedIds = new Set(logsList.map(l => l.id));
               const fetchedDelivs = new Set(logsList.filter(l => l.deliveryNumber).map(l => l.deliveryNumber));
-              const missingRecent = recentLogs.filter(l => 
+              const stillFresh = recentLogs.filter(l => typeof l._cachedAt === 'number' && (nowMs - l._cachedAt) < RECENT_TTL_MS);
+              const missingRecent = stillFresh.filter(l => 
                 !fetchedIds.has(l.id) && 
                 (!l.deliveryNumber || !fetchedDelivs.has(l.deliveryNumber))
               );
               if (missingRecent.length > 0) {
                 logsList = [...missingRecent, ...logsList];
+              }
+              if (stillFresh.length !== recentLogs.length) {
+                localStorage.setItem('fms_recent_flight_logs', JSON.stringify(stillFresh));
               }
             }
           }
@@ -1424,8 +1448,18 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       if (bqPulseTimerRef.current) clearTimeout(bqPulseTimerRef.current);
       bqPulseTimerRef.current = setTimeout(() => {
         supabaseService.getFlightLogs({ limit: 500 }).then((res: any) => {
-          const logsList = Array.isArray(res) ? res : (res?.logs || []);
-          if (logsList.length > 0) setFlightLogs(logsList);
+          let logsList: FlightLog[] = Array.isArray(res) ? res : (res?.logs || []);
+          try {
+            const rawDel = localStorage.getItem('fms_deleted_log_ids');
+            if (rawDel) {
+              const delIds: string[] = JSON.parse(rawDel);
+              if (Array.isArray(delIds) && delIds.length > 0) {
+                const delSet = new Set(delIds);
+                logsList = logsList.filter(l => !delSet.has(l.id) && (!l.deliveryNumber || !delSet.has(l.deliveryNumber)));
+              }
+            }
+          } catch {}
+          setFlightLogs(logsList);
           markTelemetrySync();
         }).catch(() => {});
         void refreshSupplementaryLogs();
@@ -1442,10 +1476,38 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       })
       .subscribe();
 
+    const unsubscribeQc = qcService.subscribeToQcChanges(
+      () => {
+        qcService.getEquipmentChecks(45).then(data => {
+          if (data) setQcEquipmentChecks(data);
+          markTelemetrySync();
+        });
+      },
+      () => {
+        qcService.getSamplingLogs(65).then(data => {
+          if (data) setQcSamplingLogs(data);
+          markTelemetrySync();
+        });
+      }
+    );
+
     // Cross-device real-time telemetry broadcast for BigQuery mutations & tanker discharge pulses
     const channelTelemetryPulse = supabase
       .channel('fms-telemetry-pulse', { config: { broadcast: { self: false } } })
       .on('broadcast', { event: 'telemetry_pulse' }, () => {
+        scheduleDebouncedBqRefresh();
+      })
+      .on('broadcast', { event: 'flight_log_deleted' }, ({ payload }: any) => {
+        if (payload && (payload.id || payload.deliveryNumber || payload.flightNumber)) {
+          window.dispatchEvent(new CustomEvent('fms:remote-flight-log-deleted', {
+            detail: {
+              id: payload.id || '',
+              flightNumber: payload.flightNumber,
+              deliveryNumber: payload.deliveryNumber,
+              operationalDate: payload.operationalDate
+            }
+          }));
+        }
         scheduleDebouncedBqRefresh();
       })
       .subscribe();
@@ -1472,6 +1534,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       if (channelDomAssign) channelDomAssign.unsubscribe();
       if (channelBriefing) channelBriefing.unsubscribe();
       if (channelDelayLogs) channelDelayLogs.unsubscribe();
+      if (unsubscribeQc) unsubscribeQc();
       if (channelTelemetryPulse) supabase.removeChannel(channelTelemetryPulse);
     };
   }, [appUser, selectedBriefingDate, selectedBriefingShift]);
@@ -1817,28 +1880,37 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       return [log, ...prev];
     });
 
-    // Also persist in fms_recent_flight_logs
+    // Also persist in fms_recent_flight_logs (with _cachedAt timestamp so stale entries never resurrect deleted logs)
     try {
       const raw = localStorage.getItem('fms_recent_flight_logs');
-      const recent: FlightLog[] = raw ? JSON.parse(raw) : [];
+      const recent: Array<FlightLog & { _cachedAt?: number }> = raw ? JSON.parse(raw) : [];
       const deduped = recent.filter(l => 
         l.id !== log.id && 
         (!log.deliveryNumber || l.deliveryNumber !== log.deliveryNumber)
       );
-      deduped.unshift(log);
+      deduped.unshift({ ...log, _cachedAt: Date.now() });
       localStorage.setItem('fms_recent_flight_logs', JSON.stringify(deduped.slice(0, 100)));
     } catch (e) {}
     emitTelemetryPulse('flight-log');
   }, [emitTelemetryPulse]);
 
-  const deleteFlightLogEntry = useCallback((id: string, fallbackFlightNumber?: string, fallbackDeliveryNumber?: string, broadcast = true) => {
+  const applyFlightLogDeletion = useCallback((
+    id: string,
+    fallbackFlightNumber?: string,
+    fallbackDeliveryNumber?: string,
+    operationalDate?: string,
+    options: { broadcast?: boolean; syncRemote?: boolean } = {}
+  ) => {
+    const { broadcast = true, syncRemote = true } = options;
     let fn = fallbackFlightNumber || '';
     let dn = fallbackDeliveryNumber || '';
-    if (!fn || !dn) {
-      const found = flightLogsRef.current.find(l => l.id === id);
+    let targetDate = operationalDate ? operationalDate.split('T')[0] : '';
+    if (!fn || !dn || !targetDate) {
+      const found = flightLogsRef.current.find(l => l.id === id || (dn && l.deliveryNumber === dn));
       if (found) {
         if (!fn) fn = found.flightNumber || '';
         if (!dn) dn = found.deliveryNumber || '';
+        if (!targetDate && found.operationalDate) targetDate = found.operationalDate.split('T')[0];
       }
     }
     const cleanTargetNo = fn ? fn.replace(/[^A-Z0-9]/gi, '').toUpperCase() : '';
@@ -1852,6 +1924,11 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       return false;
     };
 
+    const matchesTargetDate = (itemDate?: string) => {
+      if (!targetDate || !itemDate) return true;
+      return itemDate.split('T')[0] === targetDate;
+    };
+
     // 0. Blacklist in fms_deleted_log_ids
     try {
       const rawDel = localStorage.getItem('fms_deleted_log_ids');
@@ -1863,32 +1940,53 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
 
     // 1. Remove deleted log from flightLogs state
     setFlightLogs(prev => prev.filter(l => {
-      if (l.id === id) return false;
+      if (id && l.id === id) return false;
       if (dn && l.deliveryNumber && l.deliveryNumber === dn) return false;
-      if (cleanTargetNo && matchesTargetFlight(l.flightNumber)) return false;
+      if (cleanTargetNo && matchesTargetFlight(l.flightNumber) && matchesTargetDate(l.operationalDate)) return false;
       return true;
     }));
 
-    if (typeof window !== 'undefined') {
-      setTimeout(() => {
-        window.dispatchEvent(new CustomEvent('fms:flight-log-deleted', {
-          detail: { id, flightNumber: fn, deliveryNumber: dn }
-        }));
-      }, 0);
+    // Only dispatch local window event & cross-device Supabase broadcast when initiated locally (prevents infinite loop!)
+    if (broadcast) {
+      if (typeof window !== 'undefined') {
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent('fms:flight-log-deleted', {
+            detail: { id, flightNumber: fn, deliveryNumber: dn, operationalDate: targetDate }
+          }));
+        }, 0);
+      }
+      try {
+        if (telemetryChannelRef.current) {
+          telemetryChannelRef.current.send({
+            type: 'broadcast',
+            event: 'flight_log_deleted',
+            payload: {
+              id,
+              flightNumber: fn,
+              deliveryNumber: dn,
+              operationalDate: targetDate,
+              at: serverTimeService.getServerIso(),
+              by: appUser?.id || 'system'
+            }
+          });
+        }
+      } catch {}
+      emitTelemetryPulse('flight-log-delete');
     }
 
-    // 2. Reset flightJobs in state and update Supabase flight_jobs table
+    // 2. Reset flightJobs in state (and update Supabase flight_jobs table if initiated locally)
     if (cleanTargetNo || dn) {
       setFlightJobs(fjPrev => fjPrev.map(j => {
-        const matchFn = matchesTargetFlight(j.flightNumber);
-        const matchDeliv = dn && j.deliveryNumber === dn;
+        const matchDeliv = Boolean(dn && j.deliveryNumber === dn);
+        const matchFn = matchesTargetFlight(j.flightNumber) && matchesTargetDate(j.date);
         if (matchFn || matchDeliv) {
-          if (j.id) {
+          if (syncRemote && j.id) {
             supabaseService.updateFlightJob(j.id, {
+              flightNumber: j.flightNumber || fn || undefined,
               status: 'PENDING',
-              vehicleId: undefined,
-              deliveryNumber: undefined,
-              timestampClearance: undefined
+              vehicleId: null as any,
+              deliveryNumber: null as any,
+              timestampClearance: null as any
             }).catch(e => console.warn('[deleteFlightLogEntry] Error resetting flight job in Supabase:', e));
           }
           return {
@@ -1902,12 +2000,12 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         return j;
       }));
 
-      // 3. Reset in briefingInfo state AND briefingInfo.staffAssignments.adhocFlights AND sync to Supabase
+      // 3. Reset in briefingInfo state AND briefingInfo.staffAssignments.adhocFlights (sync to Supabase only if initiated locally)
       setBriefingInfo(biPrev => {
         if (!biPrev?.staffAssignments) return biPrev;
         const frozen = biPrev.staffAssignments.frozenFlights;
         const adhoc = biPrev.staffAssignments.adhocFlights;
-        const matchF = (f: any) => matchesTargetFlight(f.flightNumber) || (dn && f.deliveryNumber === dn);
+        const matchF = (f: any) => (matchesTargetFlight(f.flightNumber) && matchesTargetDate(f.date)) || (dn && f.deliveryNumber === dn);
         const resetFlight = (f: any) => matchF(f) ? { ...f, status: 'PENDING', vehicleId: undefined, deliveryNumber: undefined, timestampClearance: undefined } : f;
 
         const updatedFrozen = frozen ? {
@@ -1933,14 +2031,16 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
           localStorage.setItem(`fms_briefing_info_${selectedBriefingDate}_${selectedBriefingShift}`, JSON.stringify(newBriefing));
         } catch (e) {}
 
-        // Persist to Supabase shift_briefing_info
-        supabaseService.upsertShiftBriefingInfo(
-          selectedBriefingDate,
-          selectedBriefingShift,
-          newBriefing.info,
-          newBriefing.dieselNeeds,
-          newBriefing.staffAssignments
-        ).catch(e => console.warn('[deleteFlightLogEntry] Error updating briefing in Supabase:', e));
+        // Persist to Supabase shift_briefing_info only on the initiating device
+        if (syncRemote) {
+          supabaseService.upsertShiftBriefingInfo(
+            selectedBriefingDate,
+            selectedBriefingShift,
+            newBriefing.info,
+            newBriefing.dieselNeeds,
+            newBriefing.staffAssignments
+          ).catch(e => console.warn('[deleteFlightLogEntry] Error updating briefing in Supabase:', e));
+        }
 
         return newBriefing;
       });
@@ -1953,9 +2053,9 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         const recent: FlightLog[] = JSON.parse(raw);
         const cleanFallback = cleanTargetNo;
         const filtered = recent.filter(l => {
-          if (l.id === id) return false;
+          if (id && l.id === id) return false;
           if (dn && l.deliveryNumber && l.deliveryNumber === dn) return false;
-          if (cleanFallback && l.flightNumber) {
+          if (cleanFallback && l.flightNumber && matchesTargetDate(l.operationalDate)) {
             const lNo = (l.flightNumber || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
             if (lNo === cleanFallback || lNo.replace(/([A-Z]+)0+([0-9]+)/, '$1$2') === cleanTargetCompact) {
               return false;
@@ -1966,9 +2066,13 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         localStorage.setItem('fms_recent_flight_logs', JSON.stringify(filtered));
       }
     } catch (e) {}
-  }, [selectedBriefingDate, selectedBriefingShift]);
+  }, [selectedBriefingDate, selectedBriefingShift, appUser?.id, emitTelemetryPulse]);
 
-  // Real-time listener for newly created, updated & deleted flight logs across components
+  const deleteFlightLogEntry = useCallback((id: string, fallbackFlightNumber?: string, fallbackDeliveryNumber?: string, operationalDate?: string) => {
+    applyFlightLogDeletion(id, fallbackFlightNumber, fallbackDeliveryNumber, operationalDate, { broadcast: true, syncRemote: true });
+  }, [applyFlightLogDeletion]);
+
+  // Real-time listener for newly created, updated & deleted flight logs across components and remote devices
   useEffect(() => {
     const handleNewLog = (e: Event) => {
       const customEvent = e as CustomEvent<FlightLog>;
@@ -1983,20 +2087,28 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       }
     };
     const handleDeletedLog = (e: Event) => {
-      const customEvent = e as CustomEvent<{ id: string; flightNumber?: string; deliveryNumber?: string }>;
-      if (customEvent && customEvent.detail?.id) {
-        deleteFlightLogEntry(customEvent.detail.id, customEvent.detail.flightNumber, customEvent.detail.deliveryNumber, false);
+      const customEvent = e as CustomEvent<{ id: string; flightNumber?: string; deliveryNumber?: string; operationalDate?: string }>;
+      if (customEvent && customEvent.detail && (customEvent.detail.id || customEvent.detail.deliveryNumber || customEvent.detail.flightNumber)) {
+        applyFlightLogDeletion(
+          customEvent.detail.id || '',
+          customEvent.detail.flightNumber,
+          customEvent.detail.deliveryNumber,
+          customEvent.detail.operationalDate,
+          { broadcast: false, syncRemote: false }
+        );
       }
     };
     window.addEventListener('fms:flight-log-created', handleNewLog);
     window.addEventListener('fms:flight-log-updated', handleUpdatedLog);
     window.addEventListener('fms:flight-log-deleted', handleDeletedLog);
+    window.addEventListener('fms:remote-flight-log-deleted', handleDeletedLog);
     return () => {
       window.removeEventListener('fms:flight-log-created', handleNewLog);
       window.removeEventListener('fms:flight-log-updated', handleUpdatedLog);
       window.removeEventListener('fms:flight-log-deleted', handleDeletedLog);
+      window.removeEventListener('fms:remote-flight-log-deleted', handleDeletedLog);
     };
-  }, [addFlightLogEntry, updateFlightLog, deleteFlightLogEntry]);
+  }, [addFlightLogEntry, updateFlightLog, applyFlightLogDeletion]);
 
   const deleteFlightJob = async (id: string) => {
     const jobToDelete = flightJobs.find(j => j.id === id);
@@ -2588,6 +2700,183 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     return ticketGeneratorService.previewNextTicket(category);
   }, []);
 
+  // ─── Aviation Quality Control (QC) Actions & Auto-Completion Sync ──────────
+  const refreshQcData = useCallback(async () => {
+    const [eqChecks, sampLogs] = await Promise.all([
+      qcService.getEquipmentChecks(45),
+      qcService.getSamplingLogs(65),
+    ]);
+    setQcEquipmentChecks(eqChecks);
+    setQcSamplingLogs(sampLogs);
+  }, []);
+
+  const syncDailyCompletedToBriefing = useCallback(
+    async (
+      equipmentId: string,
+      operationalDate: string,
+      shift: BriefingShift,
+      nextEqChecks: QcEquipmentCheck[],
+      nextSamplingLogs: QcSamplingLog[]
+    ) => {
+      try {
+        const summary = evaluateDailyVehicleQcStatus(equipmentId, operationalDate, nextEqChecks, nextSamplingLogs);
+        const shouldBeCompleted = summary.isFullyCompleted;
+
+        // Sync across the active shift AND Morning shift (daily checks are carried forward from Night -> Morning)
+        const shiftsToSync: BriefingShift[] = Array.from(new Set<BriefingShift>([shift, 'Morning']));
+        for (const targetShift of shiftsToSync) {
+          const existing = await supabaseService.getShiftBriefingInfo(operationalDate, targetShift);
+          const existingSa = existing?.staffAssignments || {
+            activeOperators: [],
+            activeOfficers: [],
+            hydrantOpsOfficers: [],
+            dutySupervisors: [],
+            shiftInCharges: [],
+            dailyCompleted: [],
+          };
+          const prevCompleted: string[] = Array.isArray(existingSa.dailyCompleted) ? existingSa.dailyCompleted : [];
+          const hasEq = prevCompleted.some((id) => id.toUpperCase() === equipmentId.toUpperCase());
+
+          if (shouldBeCompleted && !hasEq) {
+            const updatedSa = {
+              ...existingSa,
+              dailyCompleted: [...prevCompleted, equipmentId],
+            };
+            await supabaseService.upsertShiftBriefingInfo(
+              operationalDate,
+              targetShift,
+              existing?.info || [],
+              existing?.dieselNeeds || [],
+              updatedSa
+            );
+            if (operationalDate === selectedBriefingDate && targetShift === selectedBriefingShift) {
+              setBriefingInfo((prev) => ({
+                ...prev,
+                staffAssignments: {
+                  ...(prev?.staffAssignments || updatedSa),
+                  dailyCompleted: Array.from(new Set([...(prev?.staffAssignments?.dailyCompleted || []), equipmentId])),
+                },
+              }));
+            }
+          } else if (!shouldBeCompleted && hasEq) {
+            const nextCompleted = prevCompleted.filter((id) => id.toUpperCase() !== equipmentId.toUpperCase());
+            const updatedSa = {
+              ...existingSa,
+              dailyCompleted: nextCompleted,
+            };
+            await supabaseService.upsertShiftBriefingInfo(
+              operationalDate,
+              targetShift,
+              existing?.info || [],
+              existing?.dieselNeeds || [],
+              updatedSa
+            );
+            if (operationalDate === selectedBriefingDate && targetShift === selectedBriefingShift) {
+              setBriefingInfo((prev) => ({
+                ...prev,
+                staffAssignments: {
+                  ...(prev?.staffAssignments || updatedSa),
+                  dailyCompleted: (prev?.staffAssignments?.dailyCompleted || []).filter(
+                    (id) => id.toUpperCase() !== equipmentId.toUpperCase()
+                  ),
+                },
+              }));
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[OperationalDataContext] Auto-sync dailyCompleted warning:', err);
+      }
+    },
+    [selectedBriefingDate, selectedBriefingShift]
+  );
+
+  const saveQcEquipmentCheck = useCallback(
+    async (check: QcEquipmentCheck): Promise<QcEquipmentCheck> => {
+      const saved = await qcService.saveEquipmentCheck(check);
+      let nextChecks: QcEquipmentCheck[] = [];
+      setQcEquipmentChecks((prev) => {
+        nextChecks = [saved, ...prev.filter((c) => c.id !== saved.id)];
+        return nextChecks;
+      });
+      await syncDailyCompletedToBriefing(
+        saved.equipmentId,
+        saved.operationalDate,
+        saved.shift,
+        nextChecks.length > 0 ? nextChecks : [saved, ...qcEquipmentChecks.filter((c) => c.id !== saved.id)],
+        qcSamplingLogs
+      );
+      return saved;
+    },
+    [qcEquipmentChecks, qcSamplingLogs, syncDailyCompletedToBriefing]
+  );
+
+  const saveQcSamplingLog = useCallback(
+    async (log: QcSamplingLog): Promise<QcSamplingLog> => {
+      const saved = await qcService.saveSamplingLog(log);
+      let nextLogs: QcSamplingLog[] = [];
+      setQcSamplingLogs((prev) => {
+        nextLogs = [saved, ...prev.filter((l) => l.id !== saved.id)];
+        return nextLogs;
+      });
+      await syncDailyCompletedToBriefing(
+        saved.equipmentId,
+        saved.operationalDate,
+        saved.shift,
+        qcEquipmentChecks,
+        nextLogs.length > 0 ? nextLogs : [saved, ...qcSamplingLogs.filter((l) => l.id !== saved.id)]
+      );
+      return saved;
+    },
+    [qcEquipmentChecks, qcSamplingLogs, syncDailyCompletedToBriefing]
+  );
+
+  const deleteQcEquipmentCheck = useCallback(
+    async (id: string) => {
+      const target = qcEquipmentChecks.find((c) => c.id === id);
+      await qcService.deleteEquipmentCheck(id);
+      const nextChecks = qcEquipmentChecks.filter((c) => c.id !== id);
+      setQcEquipmentChecks((prev) => prev.filter((c) => c.id !== id));
+      if (target) {
+        await syncDailyCompletedToBriefing(
+          target.equipmentId,
+          target.operationalDate,
+          target.shift,
+          nextChecks,
+          qcSamplingLogs
+        );
+      }
+    },
+    [qcEquipmentChecks, qcSamplingLogs, syncDailyCompletedToBriefing]
+  );
+
+  const deleteQcSamplingLog = useCallback(
+    async (id: string) => {
+      const target = qcSamplingLogs.find((l) => l.id === id);
+      await qcService.deleteSamplingLog(id);
+      const nextLogs = qcSamplingLogs.filter((l) => l.id !== id);
+      setQcSamplingLogs((prev) => prev.filter((l) => l.id !== id));
+      if (target) {
+        await syncDailyCompletedToBriefing(
+          target.equipmentId,
+          target.operationalDate,
+          target.shift,
+          qcEquipmentChecks,
+          nextLogs
+        );
+      }
+    },
+    [qcEquipmentChecks, qcSamplingLogs, syncDailyCompletedToBriefing]
+  );
+
+  const getDailyQcStatus = useCallback(
+    (equipmentId: string, operationalDate?: string): DailyVehicleQcSummary => {
+      const targetDate = operationalDate || selectedBriefingDate || serverTimeService.getServerDate();
+      return evaluateDailyVehicleQcStatus(equipmentId, targetDate, qcEquipmentChecks, qcSamplingLogs);
+    },
+    [qcEquipmentChecks, qcSamplingLogs, selectedBriefingDate]
+  );
+
   // Keep latest action references in a ref so contextValue memo only recalculates when DATA changes,
   // eliminating unnecessary re-render cascades across all subscribed modules.
   const actionsRef = useRef({
@@ -2642,7 +2931,13 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     refreshTicketSequences,
     generateTicketNumber,
     updateTicketSequence,
-    previewNextTicketNumber
+    previewNextTicketNumber,
+    refreshQcData,
+    saveQcEquipmentCheck,
+    saveQcSamplingLog,
+    deleteQcEquipmentCheck,
+    deleteQcSamplingLog,
+    getDailyQcStatus
   });
   actionsRef.current = {
     setSelectedBriefingShift,
@@ -2696,7 +2991,13 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     refreshTicketSequences,
     generateTicketNumber,
     updateTicketSequence,
-    previewNextTicketNumber
+    previewNextTicketNumber,
+    refreshQcData,
+    saveQcEquipmentCheck,
+    saveQcSamplingLog,
+    deleteQcEquipmentCheck,
+    deleteQcSamplingLog,
+    getDailyQcStatus
   };
 
   const stableActions = useMemo(() => ({
@@ -2751,7 +3052,13 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     refreshTicketSequences: (() => actionsRef.current.refreshTicketSequences()),
     generateTicketNumber: ((...a: Parameters<typeof generateTicketNumber>) => actionsRef.current.generateTicketNumber(...a)),
     updateTicketSequence: ((...a: Parameters<typeof updateTicketSequence>) => actionsRef.current.updateTicketSequence(...a)),
-    previewNextTicketNumber: ((...a: Parameters<typeof previewNextTicketNumber>) => actionsRef.current.previewNextTicketNumber(...a))
+    previewNextTicketNumber: ((...a: Parameters<typeof previewNextTicketNumber>) => actionsRef.current.previewNextTicketNumber(...a)),
+    refreshQcData: (() => actionsRef.current.refreshQcData()),
+    saveQcEquipmentCheck: ((...a: Parameters<typeof saveQcEquipmentCheck>) => actionsRef.current.saveQcEquipmentCheck(...a)),
+    saveQcSamplingLog: ((...a: Parameters<typeof saveQcSamplingLog>) => actionsRef.current.saveQcSamplingLog(...a)),
+    deleteQcEquipmentCheck: ((...a: Parameters<typeof deleteQcEquipmentCheck>) => actionsRef.current.deleteQcEquipmentCheck(...a)),
+    deleteQcSamplingLog: ((...a: Parameters<typeof deleteQcSamplingLog>) => actionsRef.current.deleteQcSamplingLog(...a)),
+    getDailyQcStatus: ((...a: Parameters<typeof getDailyQcStatus>) => actionsRef.current.getDailyQcStatus(...a))
   }), []);
 
   const contextValue = useMemo(() => ({
@@ -2780,6 +3087,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     internationalSchedules: internationalSchedules || [],
     delayLogs: delayLogs || [],
     ticketSequences,
+    qcEquipmentChecks: qcEquipmentChecks || [],
+    qcSamplingLogs: qcSamplingLogs || [],
     ...stableActions
   }), [
     equipment,
@@ -2807,6 +3116,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     internationalSchedules,
     delayLogs,
     ticketSequences,
+    qcEquipmentChecks,
+    qcSamplingLogs,
     stableActions
   ]);
 

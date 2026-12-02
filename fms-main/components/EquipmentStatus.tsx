@@ -22,7 +22,9 @@ import {
   X,
   Edit2,
   Droplet,
-  Layers
+  Layers,
+  ClipboardCheck,
+  Clock
 } from 'lucide-react';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
@@ -32,11 +34,14 @@ import { escapeHtml } from '../utils/sanitize';
 
 interface EquipmentStatusProps {
   user: User;
+  onOpenQcForm?: (vehicleId?: string, form?: string) => void;
 }
 
-export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
+export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQcForm }) => {
   const { notify } = useNotification();
-  const { equipment, updateEquipmentStatus, updateEquipment, createAlert, alerts } = useOperationalData();
+  const { equipment, updateEquipmentStatus, updateEquipment, createAlert, alerts, briefingInfo, getDailyQcStatus, selectedBriefingDate } = useOperationalData();
+  const dailyCompletedIds = briefingInfo?.staffAssignments?.dailyCompleted || [];
+  const qcDate = selectedBriefingDate || serverTimeService.getServerDate();
 
   const fuelFillColor = (volume: number | undefined, maxCapacity: number): string => {
     if (volume === undefined) return 'bg-primary';
@@ -854,6 +859,55 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user }) => {
                                 </div>
                               </div>
                             )}
+
+                            {/* Daily QC Readiness Strip (Auto-synced with OM-001 & Daily Sampling QC) */}
+                            {(eq.type === EquipmentType.REFUELLER || eq.type === EquipmentType.HYDRANT_DISPENSER) && (() => {
+                              const qc = getDailyQcStatus(eq.id, qcDate);
+                              const isCompleted = qc.isFullyCompleted || dailyCompletedIds.includes(eq.id);
+                              const isHd = eq.type === EquipmentType.HYDRANT_DISPENSER;
+                              const badgeCls = isCompleted
+                                ? 'bg-success/15 text-success border-success/30'
+                                : qc.stage === 'DEFECT_HOLD'
+                                ? 'bg-error/15 text-error border-error/30'
+                                : qc.stage === 'AWAITING_REVIEW'
+                                ? 'bg-warning/15 text-warning border-warning/30'
+                                : qc.stage === 'IN_PROGRESS'
+                                ? 'bg-primary/15 text-primary border-primary/30'
+                                : 'bg-surface-lowest text-on-surface-dim border-outline opacity-75';
+
+                              const label = isCompleted
+                                ? 'DAILY QC: COMPLETED'
+                                : qc.stage === 'DEFECT_HOLD'
+                                ? 'DAILY QC: DEFECT / HOLD'
+                                : qc.stage === 'AWAITING_REVIEW'
+                                ? 'DAILY QC: AWAITING REVIEW'
+                                : qc.stage === 'IN_PROGRESS'
+                                ? 'DAILY QC: 1/2 DONE'
+                                : 'DAILY QC: PENDING';
+
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenQcForm?.(eq.id, qc.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
+                                  className={`w-full mb-2 px-3 py-2 rounded-xl border text-left transition-all hover:brightness-110 active:scale-[0.99] cursor-pointer ${badgeCls}`}
+                                  title="Open Daily QC Check & Sampling forms"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="flex items-center gap-1.5 text-[9px] font-black uppercase tracking-wider">
+                                      {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> : qc.stage === 'AWAITING_REVIEW' ? <Clock className="w-3.5 h-3.5 shrink-0" /> : <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />}
+                                      {label}
+                                    </span>
+                                    <span className="text-[8px] font-black uppercase opacity-80">
+                                      {qc.approvedFormsCount}/{qc.totalRequiredForms}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center justify-between mt-1 pt-1 border-t border-current/15 text-[8px] font-bold uppercase tracking-wider opacity-80">
+                                    <span>OM-001: {qc.equipmentCheck?.status === 'APPROVED' ? '✓ OK' : qc.equipmentCheck?.status === 'SUBMITTED' ? 'Review' : qc.equipmentCheck?.status === 'REJECTED' ? 'Fix' : 'Pending'}</span>
+                                    <span>{isHd ? 'O-003' : 'O-003-I'}: {qc.samplingLog?.status === 'APPROVED' ? '✓ OK' : qc.samplingLog?.status === 'SUBMITTED' ? 'Review' : qc.samplingLog?.status === 'REJECTED' ? 'Fix' : 'Pending'}</span>
+                                  </div>
+                                </button>
+                              );
+                            })()}
 
                             {/* Status Override removed from bottom, integrated into top-right status badge */}
                           </div>

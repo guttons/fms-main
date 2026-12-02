@@ -35,6 +35,7 @@ const FuelReports = lazy(() => import('./components/FuelReports').then(m => ({ d
 const CommercialReports = lazy(() => import('./components/CommercialReports').then(m => ({ default: m.CommercialReports })));
 const CustomerPortal = lazy(() => import('./components/CustomerPortal').then(m => ({ default: m.CustomerPortal })));
 const ShiftBriefing = lazy(() => import('./components/ShiftBriefing').then(m => ({ default: m.ShiftBriefing })));
+const QualityControl = lazy(() => import('./components/QualityControl').then(m => ({ default: m.QualityControl })));
 const LogHistory = lazy(() => import('./components/LogHistory').then(m => ({ default: m.LogHistory })));
 const StaffTracker = lazy(() => import('./components/StaffTracker').then(m => ({ default: m.StaffTracker })));
 const AIChatModal = lazy(() => import('./components/AIChatModal').then(m => ({ default: m.AIChatModal })));
@@ -443,6 +444,12 @@ const AppContextContent: React.FC<any> = ({
   const logoutPushCleanupRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
   const [forcedFullScreenAlert, setForcedFullScreenAlert] = useState<Alert | null>(null);
   const [pendingFullscreenIntent, setPendingFullscreenIntent] = useState<ParsedNotificationIntent | null>(null);
+  const [pendingQcTarget, setPendingQcTarget] = useState<{ vehicleId?: string | null; form?: any } | null>(null);
+
+  const handleOpenQcForm = React.useCallback((vehicleId?: string, form?: string) => {
+    setPendingQcTarget({ vehicleId: vehicleId || null, form: form || null });
+    setActiveView('qc-checks');
+  }, [setActiveView]);
 
   // Wrapped logout: release any IN_USE equipment, unlink device Web Push subscription, and revert IN_PROGRESS jobs
   const wrappedLogout = () => {
@@ -1065,11 +1072,16 @@ const AppContextContent: React.FC<any> = ({
     [userAlerts]
   );
 
-  const navigateToAlertTarget = React.useCallback((targetView?: string, _flightNumber?: string, vehicleId?: string) => {
+  const navigateToAlertTarget = React.useCallback((targetView?: string, _flightNumber?: string, vehicleId?: string, qcForm?: string) => {
     if (vehicleId && targetView === 'bridging') {
       try { localStorage.setItem('fms_initiate_loading_vehicle', vehicleId); } catch {}
       window.dispatchEvent(new CustomEvent('fms-initiate-loading', { detail: { vehicleId } }));
       setActiveView('bridging');
+      return;
+    }
+    if (targetView === 'qc-checks') {
+      setPendingQcTarget({ vehicleId: vehicleId || null, form: qcForm || null });
+      setActiveView('qc-checks');
       return;
     }
     // IMPORTANT: Never call setPendingJob() on notification navigation — that auto-starts the flight job (IN_PROGRESS)!
@@ -1107,12 +1119,12 @@ const AppContextContent: React.FC<any> = ({
         void refreshData();
       }
       // Pre-position the underlying view so sliding to acknowledge lands straight on the right module
-      navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
+      navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId, intent.qcForm);
       return;
     }
 
     // Non-fullscreen notification: open the required module directly
-    navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId);
+    navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId, intent.qcForm);
   }, [userAlerts, refreshData, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
 
   // Resolve pending deep-link fullscreen alert once real Supabase alerts hydrate (zero duplicate placeholder popups)
@@ -1247,6 +1259,7 @@ const AppContextContent: React.FC<any> = ({
               setPendingVehicleId(eqId);
               setActiveView('intoplane');
             }}
+            onOpenQcForm={handleOpenQcForm}
           />
         );
       case 'intoplane':
@@ -1301,11 +1314,20 @@ const AppContextContent: React.FC<any> = ({
           />
         );
       case 'briefing':
-        return <ShiftBriefing user={currentUser} isSidebarCollapsed={isSidebarCollapsed} />;
+        return <ShiftBriefing user={currentUser} isSidebarCollapsed={isSidebarCollapsed} onOpenQcForm={handleOpenQcForm} />;
+      case 'qc-checks':
+        return (
+          <QualityControl
+            user={currentUser}
+            initialVehicleId={pendingQcTarget?.vehicleId}
+            initialForm={pendingQcTarget?.form}
+            onClearInitialTarget={() => setPendingQcTarget(null)}
+          />
+        );
       case 'admin':
         return (currentUser.role === UserRole.ADMIN || canView('system-admin')) 
           ? <SystemAdmin currentUser={currentUser} /> 
-          : <Dashboard user={currentUser} setActiveView={setActiveView} onStartJob={() => {}} onSelectEquipment={(eqId: string) => { setPendingVehicleId(eqId); setActiveView('intoplane'); }} />;
+          : <Dashboard user={currentUser} setActiveView={setActiveView} onStartJob={() => {}} onSelectEquipment={(eqId: string) => { setPendingVehicleId(eqId); setActiveView('intoplane'); }} onOpenQcForm={handleOpenQcForm} />;
       case 'depot-reports':
       case 'reports':
         if (activeView === 'reports' && ![UserRole.DEPOT_MANAGER, UserRole.ADMIN].includes(currentUser?.role as UserRole)) {
@@ -1317,7 +1339,7 @@ const AppContextContent: React.FC<any> = ({
       case 'executive':
         return <ExecutiveModule user={currentUser} />;
       case 'equipment':
-        return <EquipmentStatus user={currentUser!} />;
+        return <EquipmentStatus user={currentUser!} onOpenQcForm={handleOpenQcForm} />;
       case 'seaplane':
         return <Seaplane user={currentUser} />;
       case 'finance':
@@ -1717,6 +1739,28 @@ const AppContextContent: React.FC<any> = ({
                                   <p className="text-[11px] font-bold text-on-surface leading-normal pr-10">{alert.message}</p>
                                   
                                   {(() => {
+                                    const isQcAlert = Boolean(alert.alertType && alert.alertType.startsWith('QC_'));
+                                    if (isQcAlert) {
+                                      const qcVehicle = alert.metadata?.vehicleId || (alert.message.match(/\b((?:RF|HD)-\d+)\b/i)?.[1]?.toUpperCase());
+                                      const qcForm = alert.metadata?.qcForm || (alert.alertType === 'QC_REVIEW_REQUIRED' || alert.alertType === 'QC_DEFECT_ALERT' ? 'review' : undefined);
+                                      return (
+                                        <button
+                                          onClick={async (e) => {
+                                            e.stopPropagation();
+                                            if (!alert.acknowledged) {
+                                              await acknowledgeAlert(alert.id);
+                                            }
+                                            handleOpenQcForm(qcVehicle, qcForm);
+                                            setShowAlertsPanel(false);
+                                          }}
+                                          className="mt-2.5 px-4 py-2 bg-primary text-white rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all hover:scale-105 active:scale-95 shadow-sm block w-fit kinetic-gradient cursor-pointer"
+                                        >
+                                          {alert.alertType === 'QC_REVIEW_REQUIRED' || alert.alertType === 'QC_DEFECT_ALERT'
+                                            ? `Open QC Review${qcVehicle ? ` (${qcVehicle})` : ''}`
+                                            : `Open QC Form${qcVehicle ? ` (${qcVehicle})` : ''}`}
+                                        </button>
+                                      );
+                                    }
                                     const isReplenishRequest = alert.message.toLowerCase().includes('request') && (
                                       alert.message.toLowerCase().includes('replenish') || 
                                       alert.message.toLowerCase().includes('refuel')

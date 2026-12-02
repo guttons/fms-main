@@ -189,26 +189,42 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
     if ('timestampClearance' in updates) row.timestamp_clearance = updates.timestampClearance === undefined ? null : updates.timestampClearance;
 
     if ('remarks' in updates || 'date' in updates || 'route' in updates || 'isDomestic' in updates || 'isAdhoc' in updates || 'type' in updates || 'tobt' in updates || 'frtAirline' in updates || 'frtAocc' in updates || 'frtFor' in updates || 'timestampClearance' in updates) {
+      let existingMeta: Record<string, any> = {};
+      try {
+        const { data: existingRow } = await supabase.from('flight_jobs').select('remarks').eq('id', id).maybeSingle();
+        if (existingRow?.remarks && existingRow.remarks.startsWith('{"_fms_meta":')) {
+          existingMeta = JSON.parse(existingRow.remarks);
+        }
+      } catch {}
       const metaString = JSON.stringify({
         _fms_meta: true,
-        date: updates.date,
-        route: updates.route,
-        isDomestic: updates.isDomestic,
-        isAdhoc: updates.isAdhoc,
-        type: updates.type,
-        tobt: updates.tobt,
-        frtAirline: updates.frtAirline,
-        frtAocc: updates.frtAocc,
-        frtFor: updates.frtFor,
-        timestampClearance: updates.timestampClearance,
-        remarks: updates.remarks || ''
+        date: 'date' in updates ? updates.date : existingMeta.date,
+        route: 'route' in updates ? updates.route : existingMeta.route,
+        isDomestic: 'isDomestic' in updates ? updates.isDomestic : existingMeta.isDomestic,
+        isAdhoc: 'isAdhoc' in updates ? updates.isAdhoc : existingMeta.isAdhoc,
+        type: 'type' in updates ? updates.type : existingMeta.type,
+        tobt: 'tobt' in updates ? updates.tobt : existingMeta.tobt,
+        frtAirline: 'frtAirline' in updates ? updates.frtAirline : existingMeta.frtAirline,
+        frtAocc: 'frtAocc' in updates ? updates.frtAocc : existingMeta.frtAocc,
+        frtFor: 'frtFor' in updates ? updates.frtFor : existingMeta.frtFor,
+        timestampClearance: 'timestampClearance' in updates ? (updates.timestampClearance ?? undefined) : existingMeta.timestampClearance,
+        remarks: 'remarks' in updates ? (updates.remarks || '') : (existingMeta.remarks || '')
       });
       row.remarks = metaString;
     }
 
     let { data, error } = await supabase.from('flight_jobs').update(row).eq('id', id).select().maybeSingle();
     if (!data && !error && row.flight_number) {
-      const { data: byFlight, error: flightErr } = await supabase.from('flight_jobs').update(row).ilike('flight_number', row.flight_number).select();
+      let { data: byFlight, error: flightErr } = await supabase.from('flight_jobs').update(row).ilike('flight_number', row.flight_number).select();
+      if ((!byFlight || byFlight.length === 0) && !flightErr) {
+        const cleanFn = String(row.flight_number).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        const spacedWildcard = cleanFn.replace(/^([A-Z]+)(\d+)$/, '$1%$2');
+        if (spacedWildcard) {
+          const resWild = await supabase.from('flight_jobs').update(row).ilike('flight_number', `%${spacedWildcard}%`).select();
+          byFlight = resWild.data;
+          flightErr = resWild.error;
+        }
+      }
       if (byFlight && byFlight.length > 0) {
         data = byFlight[0];
       }
@@ -221,7 +237,7 @@ router.patch('/:id', requireAuth, async (req: Request, res: Response) => {
       return res.status(500).json({ error: error.message });
     }
 
-    return res.json({ success: true, job: data ? mapDbRowToJob(data) : row });
+    return res.json({ success: true, matched: Boolean(data), job: data ? mapDbRowToJob(data) : row });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Internal server error' });
   }
