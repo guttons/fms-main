@@ -545,6 +545,12 @@ router.patch('/procurement/:id', requireAuth, requireRole(...FINANCE_WRITE_ROLES
     const { id } = req.params;
     const updates = req.body;
     const row: Record<string, any> = {};
+    if ('prNumber' in updates) row.pr_number = updates.prNumber;
+    if ('date' in updates) row.date = updates.date;
+    if ('fuelType' in updates) row.fuel_type = updates.fuelType;
+    if ('quantityLiters' in updates) row.quantity_liters = updates.quantityLiters;
+    if ('plattsRate' in updates) row.platts_rate = updates.plattsRate;
+    if ('fobValue' in updates) row.fob_value = updates.fobValue;
     if ('status' in updates) row.status = updates.status;
     if ('vendorInvoiceVerified' in updates) row.vendor_invoice_verified = updates.vendorInvoiceVerified;
     if ('poNumber' in updates) row.po_number = updates.poNumber;
@@ -553,6 +559,17 @@ router.patch('/procurement/:id', requireAuth, requireRole(...FINANCE_WRITE_ROLES
     const { error } = await supabase.from('fin_procurement_prs').update(row).eq('id', id);
     if (error) return res.status(500).json({ error: error.message });
     return res.json({ success: true, id, updates });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+router.delete('/procurement/:id', requireAuth, requireRole(...FINANCE_WRITE_ROLES), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const { error } = await supabase.from('fin_procurement_prs').delete().eq('id', id);
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ success: true, id });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Internal server error' });
   }

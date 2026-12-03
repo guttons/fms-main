@@ -7,6 +7,8 @@ import { getItpDesignationByRc, resolveStaffDesignation } from '../constants/itp
 import { fmsDb } from './db';
 import { syncEngine } from './syncEngine';
 import { INITIAL_MOCK_SCHEDULES, scheduleImportService } from './scheduleImportService';
+import { isRouteDomestic, extractIataAirlineCode, isScheduleExpired } from '../utils/airportClassification';
+import { lookupHistoricalBacklogUplift } from './historicalUpliftBaselines';
 import { activityLogService, LogModule, LogAction } from './activityLogService';
 import { api, isBigQueryApiAvailable } from './apiClient';
 import { serverTimeService } from './serverTimeService';
@@ -2930,6 +2932,12 @@ export const supabaseService = {
     }
 
     const row: Record<string, any> = {};
+    if ('prNumber' in updates) row.pr_number = updates.prNumber;
+    if ('date' in updates) row.date = updates.date;
+    if ('fuelType' in updates) row.fuel_type = updates.fuelType;
+    if ('quantityLiters' in updates) row.quantity_liters = updates.quantityLiters;
+    if ('plattsRate' in updates) row.platts_rate = updates.plattsRate;
+    if ('fobValue' in updates) row.fob_value = updates.fobValue;
     if ('status' in updates) row.status = updates.status;
     if ('vendorInvoiceVerified' in updates) row.vendor_invoice_verified = updates.vendorInvoiceVerified;
     if ('poNumber' in updates) row.po_number = updates.poNumber;
@@ -2938,6 +2946,21 @@ export const supabaseService = {
     const { error } = await supabase.from('fin_procurement_prs').update(row).eq('id', id);
     if (error) {
       console.error('[Supabase] updateFinProcurementPR failed:', error);
+      throw error;
+    }
+  },
+
+  async deleteFinProcurementPR(id: string): Promise<void> {
+    try {
+      await api.finance.deleteProcurement(id);
+      return;
+    } catch (apiErr) {
+      console.warn('[API] api.finance.deleteProcurement failed, falling back to direct:', apiErr);
+    }
+
+    const { error } = await supabase.from('fin_procurement_prs').delete().eq('id', id);
+    if (error) {
+      console.error('[Supabase] deleteFinProcurementPR failed:', error);
       throw error;
     }
   },
@@ -3245,6 +3268,35 @@ export const supabaseService = {
       }
     } catch (e) {
       console.warn('[Supabase] saveShipmentsPipeline offline fallback:', e);
+    }
+  },
+
+  async getForecastManualProjections(): Promise<any | null> {
+    try {
+      const { data, error } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'forecast_manual_projections')
+        .maybeSingle();
+      if (error || !data?.value) return null;
+      return data.value;
+    } catch {
+      return null;
+    }
+  },
+
+  async saveForecastManualProjections(config: any): Promise<void> {
+    try {
+      const { error } = await supabase.from('app_settings').upsert({
+        key: 'forecast_manual_projections',
+        value: { ...config, updatedAt: serverTimeService.getServerIso() },
+        updated_at: serverTimeService.getServerIso()
+      });
+      if (error) {
+        console.warn('[Supabase] saveForecastManualProjections warning:', error.message);
+      }
+    } catch (e) {
+      console.warn('[Supabase] saveForecastManualProjections offline fallback:', e);
     }
   },
 
@@ -4179,22 +4231,47 @@ export const supabaseService = {
       const depFlt = scheduleImportService.parseMaclDepartureFlightNo(sch.flightNumber);
       const normalizedAirline = scheduleImportService.normalizeAirlineName(sch.airlineName);
       const normalizedAc = scheduleImportService.normalizeAircraftType(sch.aircraftType);
-      const estUplift = scheduleImportService.estimateUpliftByRouteAndAircraft(
-        sch.estimatedUpliftLiters > 500 ? 300 : 0,
-        normalizedAc,
-        sch.origin + '-' + sch.destination,
-        sch.isDomestic || false
-      );
-      // If uplift was unrealistic default or flight number was raw MACL pair
-      const updatedUplift = (sch.estimatedUpliftLiters < 55000 && sch.origin === 'LHR') || sch.estimatedUpliftLiters === 40000 
-        ? estUplift 
+      const normalizedCode = (sch.airlineCode && sch.airlineCode.trim().length >= 2)
+        ? sch.airlineCode.trim().toUpperCase()
+        : extractIataAirlineCode(depFlt);
+
+      // Authoritative destination-first INT / DOM classification (overrides stale airline-based DB flags)
+      const resolvedDomestic = isRouteDomestic({
+        origin: sch.origin,
+        destination: sch.destination,
+        isDomestic: sch.isDomestic,
+        flightNumber: depFlt,
+        airlineName: normalizedAirline,
+      });
+
+      const routeStr = `${sch.origin || ''}-${sch.destination || ''}`;
+      const backlogHist = lookupHistoricalBacklogUplift(depFlt, normalizedAc, normalizedCode);
+      const estUplift = backlogHist && backlogHist.liters > 0
+        ? backlogHist.liters
+        : scheduleImportService.estimateUpliftByRouteAndAircraft(
+            0,
+            normalizedAc,
+            routeStr,
+            resolvedDomestic
+          );
+
+      // Calibrate uplift from MACL historical backlog data (fixes inflated Emirates 45,000 L -> ~9,070 L etc.)
+      const updatedUplift = backlogHist && backlogHist.liters > 0
+        ? backlogHist.liters
+        : (!sch.estimatedUpliftLiters || sch.estimatedUpliftLiters === 40000 || (Boolean(sch.isDomestic) && !resolvedDomestic))
+        ? estUplift
         : sch.estimatedUpliftLiters;
         
       const normFrom = sch.effectiveFrom ? sch.effectiveFrom.split('T')[0] : '2026-03-29';
-      let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '2026-10-24';
-      if (!normTo || normTo === normFrom || normTo < normFrom) {
-        normTo = '2026-10-24';
+      let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '';
+      // Preserve single-day slots (normTo === normFrom); only repair empty or inverted dates
+      if (!normTo || normTo < normFrom) {
+        normTo = normFrom >= '2026-10-25' ? '2027-03-27' : '2026-10-24';
       }
+
+      // Automatically deactivate schedules whose validity period has expired as of today (MVT)
+      const todayMvt = serverTimeService.getServerDate();
+      const autoActive = isScheduleExpired({ effectiveTo: normTo }, todayMvt) ? false : sch.isActive;
 
       let daysOfWk: number[] = [1, 2, 3, 4, 5, 6, 7];
       if (Array.isArray(sch.daysOfWeek)) {
@@ -4207,8 +4284,11 @@ export const supabaseService = {
       return {
         ...sch,
         flightNumber: depFlt,
+        airlineCode: normalizedCode,
         airlineName: normalizedAirline,
         aircraftType: normalizedAc,
+        isDomestic: resolvedDomestic,
+        isActive: autoActive,
         daysOfWeek: daysOfWk,
         estimatedUpliftLiters: updatedUplift,
         effectiveFrom: normFrom,

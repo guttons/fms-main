@@ -1535,24 +1535,48 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
         </div>
       </div>
 
-      {/* Responsive Horizontally Scrollable Tab Navigation (Mobile & Tablet Ergonomic) */}
-      <div className="bg-surface-container-lowest rounded-2xl border border-outline/40 overflow-hidden shadow-sm">
-        <div className="border-b border-outline p-2 sm:p-3 bg-surface-container-low/40 w-full overflow-x-auto no-scrollbar">
-          <div className="flex items-center justify-center gap-1.5 w-max min-w-full snap-x snap-mandatory pb-0.5">
-            {tabs.map(tab => {
+      {/* Responsive Tab Navigation: Icon-only with tooltips on mobile; Centered Icon+Label on desktop */}
+      <div className="bg-surface-container-lowest rounded-2xl border border-outline/40 shadow-sm">
+        <div className="border-b border-outline p-1.5 sm:p-3 bg-surface-container-low/40 w-full rounded-t-2xl">
+          <div className="grid grid-cols-9 md:flex md:items-center md:justify-center gap-1 md:gap-1.5">
+            {tabs.map((tab, idx) => {
               const isSelected = activeTab === tab.key;
+              const isFirst = idx === 0;
+              const isLast = idx === tabs.length - 1;
+              const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : '';
+              const arrowPos = isFirst
+                ? 'left-4'
+                : isLast
+                ? 'right-4'
+                : 'left-1/2 -translate-x-1/2';
+
               return (
                 <button
                   key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`snap-start shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap cursor-pointer ${
+                  type="button"
+                  title={tab.label}
+                  aria-label={tab.label}
+                  onClick={() => {
+                    setActiveTab(tab.key);
+                    triggerTooltip(tab.key);
+                  }}
+                  className={`relative shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-1 md:px-3 lg:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'kinetic-gradient text-white shadow-premium'
                       : 'text-on-surface-dim hover:bg-surface-dim hover:text-on-surface'
                   }`}
                 >
+                  {activeTooltip === tab.key && (
+                    <div
+                      className={`absolute bottom-full mb-3 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 pointer-events-none md:hidden`}
+                    >
+                      {tab.label}
+                      <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container`} />
+                      <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]`} />
+                    </div>
+                  )}
                   <span className="flex items-center justify-center shrink-0">{tab.icon}</span>
-                  <span>{tab.label}</span>
+                  <span className="hidden md:inline">{tab.label}</span>
                 </button>
               );
             })}

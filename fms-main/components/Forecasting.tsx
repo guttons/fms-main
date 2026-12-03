@@ -1,16 +1,18 @@
 import React, { useState, useMemo } from 'react';
 import {
-  ComposedChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, Line, BarChart, Bar, Legend
+  ComposedChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  ReferenceLine, Line, BarChart, Bar, Legend
 } from 'recharts';
 import {
-  RefreshCw, Download, Layers, Calendar, Fuel, AlertTriangle,
-  CheckCircle, TrendingUp, Clock, ShieldAlert, Zap, BarChart2, Globe,
-  Sliders, Gauge, Truck, ArrowUpRight, Database, FileSpreadsheet,
-  Radio, Send, DollarSign, Plane, Ship, RotateCcw, PlusCircle, Users, Activity
+  RefreshCw, Download, Clock, ShieldAlert, AlertTriangle, TrendingUp,
+  Sliders, Gauge, ArrowUpRight, Plane, Ship, RotateCcw, Droplets,
+  Layers, ChevronDown, ChevronUp, Info, ShieldCheck, Calendar,
+  Search, Sparkles
 } from 'lucide-react';
 import { FuelType, User, UserRole, FlightJob } from '../types';
-import { useRealtimeForecastEngine } from '../hooks/useRealtimeForecastEngine';
-import { useNotification } from '../context/NotificationContext';
+import {
+  useRealtimeForecastEngine,
+} from '../hooks/useRealtimeForecastEngine';
 import { serverTimeService } from '../services/serverTimeService';
 
 export interface ForecastingProps {
@@ -19,7 +21,8 @@ export interface ForecastingProps {
   onStartJob?: (job: FlightJob, vehicleId?: string) => void;
 }
 
-type DeckTab = 'flights' | 'bottleneck' | 'supply' | 'schedule_commercial';
+type ManagementTab = 'demand' | 'supply' | 'scenarios';
+type HeroChartMode = 'runway' | 'intraday';
 
 const fmtCompact = (liters: number): string => {
   const abs = Math.abs(liters);
@@ -30,28 +33,19 @@ const fmtCompact = (liters: number): string => {
 
 export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, onStartJob }) => {
   const engine = useRealtimeForecastEngine();
-  const { notify } = useNotification();
+  const isAdmin = user?.role === UserRole.ADMIN;
 
-  const [activeDeckTab, setActiveDeckTab] = useState<DeckTab>('flights');
-  const [showHistoricalOverlay, setShowHistoricalOverlay] = useState<boolean>(true);
+  const [activeTab, setActiveTab] = useState<ManagementTab>('demand');
+  const [heroChartMode, setHeroChartMode] = useState<HeroChartMode>('runway');
+  const [showConfidenceBand, setShowConfidenceBand] = useState<boolean>(true);
+  const [showAllAlerts, setShowAllAlerts] = useState<boolean>(false);
+  const [showLiveFlightQueue, setShowLiveFlightQueue] = useState<boolean>(false);
   const [flightFeedFilter, setFlightFeedFilter] = useState<'ALL' | 'INT' | 'DOM' | 'ADHOC'>('ALL');
-  const [targetDate, setTargetDate] = useState<string>(() => serverTimeService.getRelativeDate(14));
-  const [plattsInput, setPlattsInput] = useState<string>('88.50');
-  const [broadcastingId, setBroadcastingId] = useState<string | null>(null);
+  const [flightSearch, setFlightSearch] = useState<string>('');
+  const [targetDate, setTargetDate] = useState<string>(() => serverTimeService.getRelativeDate(22));
 
-  const canModifyOps = Boolean(
-    user && [
-      UserRole.ADMIN,
-      UserRole.ITP_MANAGER,
-      UserRole.DEPOT_MANAGER,
-      UserRole.FUEL_MANAGEMENT,
-      UserRole.COMMERCIAL,
-      UserRole.FINANCE,
-    ].includes(user.role)
-  );
-
-  // Shipments-Aware Stock Order Estimator calculation
-  const parsedBurnRate = parseFloat(engine.burnRateInput.replace(/,/g, '')) || engine.nominalDailyBurnRate;
+  // Read-only Replenishment Planning Worksheet (Strictly operational — NO Finance link)
+  const parsedBurnRate = parseFloat(engine.burnRateInput.replace(/,/g, '')) || engine.projectedSales.dailyAvgLiters;
   const parsedReserve = parseFloat(engine.customReserveInput.replace(/,/g, '')) || engine.safeReserveThreshold;
   const todayMs = new Date(`${engine.serverClock.mvtDate}T00:00:00+05:00`).getTime();
   const targetMs = new Date(`${targetDate}T00:00:00+05:00`).getTime();
@@ -65,98 +59,145 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
   const projectedConsumption = diffDays * Math.round(parsedBurnRate * (1 + engine.demandSurgePercent / 100));
   const projectedStockAtTarget = engine.totalUsableStock + incomingBeforeTarget - projectedConsumption;
-  const recommendedOrderAtTarget = Math.max(0, (parsedReserve + projectedConsumption) - (engine.totalUsableStock + incomingBeforeTarget));
+  const advisoryOrderLiters = Math.max(0, Math.round((parsedReserve + projectedConsumption) - (engine.totalUsableStock + incomingBeforeTarget)));
+  const advisoryOrderMt = Math.round(advisoryOrderLiters / engine.litersPerMt);
 
   const filteredFlightFeed = useMemo(() => {
-    if (flightFeedFilter === 'ALL') return engine.liveFlightDemandFeed;
-    return engine.liveFlightDemandFeed.filter(f => f.category === flightFeedFilter);
-  }, [engine.liveFlightDemandFeed, flightFeedFilter]);
-
-  const handleRaisePR = (qtyLiters: number) => {
-    const platts = parseFloat(plattsInput) || 88.5;
-    const res = engine.raiseProcurementPR(qtyLiters, platts);
-    notify(res.message, res.success ? 'success' : 'error');
-  };
-
-  const handleBroadcastAlert = async (alertId: string, title: string, message: string, severity: 'critical' | 'warning' | 'info') => {
-    setBroadcastingId(alertId);
-    try {
-      const mappedSev = severity === 'critical' ? 'critical' : severity === 'warning' ? 'warning' : 'medium';
-      const ok = await engine.broadcastForecastAlert(title, message, mappedSev);
-      notify(ok ? `Alert broadcasted across operations: ${title}` : 'Alert already active or could not be dispatched.', ok ? 'success' : 'warning');
-    } finally {
-      setBroadcastingId(null);
-    }
-  };
+    const q = flightSearch.trim().toLowerCase();
+    return engine.liveFlightDemandFeed.filter(f => {
+      if (flightFeedFilter !== 'ALL' && f.category !== flightFeedFilter) return false;
+      if (q) {
+        return (
+          f.flightNumber.toLowerCase().includes(q) ||
+          f.aircraftType.toLowerCase().includes(q) ||
+          f.endpointAirport.toLowerCase().includes(q) ||
+          f.stand.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [engine.liveFlightDemandFeed, flightFeedFilter, flightSearch]);
 
   const syncFreshnessLabel = useMemo(() => {
     const syncMs = new Date(engine.lastTelemetrySyncAt).getTime();
-    if (isNaN(syncMs)) return 'Synced';
+    if (isNaN(syncMs)) return 'Live';
     const diffSec = Math.max(0, Math.round((engine.serverClock.epochMs - syncMs) / 1000));
-    if (diffSec < 60) return 'Live (<1m)';
-    return `Synced ${Math.floor(diffSec / 60)}m ago`;
+    if (diffSec < 60) return 'Live';
+    return `${Math.floor(diffSec / 60)}m ago`;
   }, [engine.lastTelemetrySyncAt, engine.serverClock.epochMs]);
 
-  const chartAxisTick = { fontSize: 10, fill: 'var(--color-on-surface-dim)', fontWeight: 700 };
+  const modelSourceLabel = useMemo(() => {
+    switch (engine.baselineSource) {
+      case 'BIGQUERY_LIVE': return 'BigQuery History + Active Schedule';
+      case 'SCHEDULE_MODEL': return 'Historical Backlog + Active Schedule';
+      case 'LOCAL_LOGS': return 'Live Ops Logs + Active Schedule';
+      default: return 'VIA Standard Baseline';
+    }
+  }, [engine.baselineSource]);
+
+  const runwayPolicy = useMemo(() => {
+    if (engine.daysStockWillLast < 14) {
+      return {
+        label: 'CRITICAL',
+        pillClass: 'bg-error/15 text-error border-error/30',
+        barClass: 'bg-error',
+        textClass: 'text-error',
+      };
+    }
+    if (engine.daysStockWillLast < 22) {
+      return {
+        label: 'REORDER WINDOW',
+        pillClass: 'bg-warning/15 text-warning border-warning/30',
+        barClass: 'bg-warning',
+        textClass: 'text-warning',
+      };
+    }
+    return {
+      label: 'HEALTHY',
+      pillClass: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30',
+      barClass: 'bg-emerald-500',
+      textClass: 'text-emerald-500',
+    };
+  }, [engine.daysStockWillLast]);
+
+  const nextConfirmedTanker = useMemo(
+    () => engine.upcomingShipments.find(s => s.status !== 'RECOMMENDED') || null,
+    [engine.upcomingShipments]
+  );
+
+  // Channel share proportions for Projected Sales KPI bar
+  const channelMix = useMemo(() => {
+    const b = engine.dailyDemandBreakdown;
+    const total = Math.max(1, b.totalDailyForecast);
+    const intPct = Math.round((b.intScheduled / total) * 100);
+    const domPct = Math.round((b.domScheduled / total) * 100);
+    const seaPct = Math.round((b.seaplane / total) * 100);
+    const marAdhocPct = Math.max(0, 100 - intPct - domPct - seaPct);
+    return { intPct, domPct, seaPct, marAdhocPct };
+  }, [engine.dailyDemandBreakdown]);
+
+  const chartAxisTick = { fontSize: 11, fill: 'var(--color-on-surface-dim)', fontWeight: 600 };
   const tooltipContentStyle: React.CSSProperties = {
     backgroundColor: 'var(--color-surface)',
     border: '1px solid var(--color-outline)',
     borderRadius: '14px',
     color: 'var(--color-on-surface)',
-    fontSize: '11px',
-    boxShadow: '0 12px 30px rgba(0,0,0,0.18)',
+    fontSize: '12px',
+    boxShadow: '0 12px 32px rgba(0,0,0,0.16)',
   };
 
   const navTo = (view?: string) => {
     if (view && setActiveView) setActiveView(view);
   };
 
+  const visibleAlerts = showAllAlerts ? engine.proactiveAlerts : engine.proactiveAlerts.slice(0, 2);
+
   return (
-    <div className="p-3 sm:p-5 lg:p-8 space-y-5 lg:space-y-7 pb-32 max-w-[1920px] mx-auto animate-in fade-in duration-300">
-      {/* ── 1. REAL-TIME COMMAND HEADER ── */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-outline pb-5">
-        <div className="space-y-2">
+    <div className="p-3 sm:p-5 lg:p-8 space-y-6 pb-32 max-w-[1680px] mx-auto animate-in fade-in duration-300">
+
+      {/* ── 1. EXECUTIVE HEADER ── */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-outline">
+        <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-[900] tracking-tighter uppercase text-on-surface flex items-center gap-2">
-              REAL-TIME <span className="text-primary italic font-semibold">FORECAST</span>
+            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-on-surface">
+              Fuel <span className="text-primary">Forecast</span>
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 text-[9px] font-black tracking-widest uppercase">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wider">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               {syncFreshnessLabel}
             </span>
-            <span
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 text-[9px] font-mono font-black uppercase"
-              title={`Main Server Time (${engine.serverClock.syncStatus.source.toUpperCase()} • Offset ${engine.serverClock.syncStatus.offsetMs}ms)`}
-            >
-              <Clock className="w-3 h-3" />
-              {engine.serverClock.mvtDisplayDate} • {engine.serverClock.mvtTime} MVT
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-on-surface-dim">
-            <span>Velana International Airport (VIA)</span>
-            <span className="opacity-30">•</span>
-            <span className="text-primary font-black">
-              Model Source: {engine.baselineSource === 'BIGQUERY_LIVE' ? 'BigQuery 30d Live Baseline' : engine.baselineSource === 'LOCAL_LOGS' ? 'Live Operational Logs' : 'VIA Standard Baseline'}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[10px] font-mono font-bold text-on-surface-dim">
+              <Clock className="w-3 h-3 text-primary" />
+              {engine.serverClock.mvtDisplayDate} · {engine.serverClock.mvtTime} MVT
             </span>
             {engine.hasActiveWhatIf && (
-              <>
-                <span className="opacity-30">•</span>
-                <span className="text-amber-500 font-black">WHAT-IF SIMULATION ACTIVE</span>
-              </>
+              <button
+                onClick={engine.resetWhatIf}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider hover:bg-amber-500/25 transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" /> Scenario Active (Reset)
+              </button>
             )}
           </div>
+          <p className="text-xs text-on-surface-dim">
+            Velana International Airport (MLE) · <span className="font-semibold text-on-surface">{modelSourceLabel}</span>
+            {engine.selectedFuelType === FuelType.JET_A1 && engine.activeDepartureLegsCount > 0 && (
+              <span>
+                {' '}· {engine.activeIntSchedulesCount} INT &amp; {engine.activeDomSchedulesCount} DOM active departure legs
+                {engine.expiredSchedulesCount > 0 && ` (${engine.expiredSchedulesCount} expired auto-excluded)`}
+              </span>
+            )}
+          </p>
         </div>
 
-        {/* Fuel Switcher + Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Fuel Grade Pill Switcher */}
+        {/* Fuel Grade Switcher + Sync + Export */}
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center bg-surface-dim p-1 rounded-2xl border border-outline">
             {[FuelType.JET_A1, FuelType.DIESEL, FuelType.PETROL].map(ft => (
               <button
                 key={ft}
                 onClick={() => engine.setSelectedFuelType(ft)}
-                className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                   engine.selectedFuelType === ft
                     ? 'kinetic-gradient text-white shadow-sm'
                     : 'text-on-surface-dim hover:text-on-surface'
@@ -170,548 +211,396 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
           <button
             onClick={engine.handleRecalculate}
             disabled={engine.isRecalculating}
-            className="min-h-[44px] flex items-center px-4 py-2 bg-surface-dim border border-outline rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/5 active:scale-95 transition-all text-on-surface"
+            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface hover:border-primary/40 active:scale-95 transition-all"
+            title="Sync live stock, ullage, tanker pipeline, FIDS, schedules, and QC status"
           >
-            <RefreshCw className={`w-4 h-4 mr-2 text-primary ${engine.isRecalculating ? 'animate-spin' : ''}`} />
-            {engine.isRecalculating ? 'SYNCING...' : 'SYNC ALL'}
+            <RefreshCw className={`w-3.5 h-3.5 text-primary ${engine.isRecalculating ? 'animate-spin' : ''}`} />
+            {engine.isRecalculating ? 'Syncing…' : 'Sync Live'}
           </button>
-
-          {canModifyOps && (
-            <button
-              onClick={() => handleRaisePR(engine.recommendedOrderVolume || Math.round(engine.effectiveDailyBurnRate * 10))}
-              className="min-h-[44px] flex items-center px-4 py-2 bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-500/25 active:scale-95 transition-all"
-            >
-              <PlusCircle className="w-4 h-4 mr-1.5" />
-              RAISE PR
-            </button>
-          )}
 
           <button
             onClick={engine.exportForecastCSV}
-            className="min-h-[44px] flex items-center px-4 py-2 kinetic-gradient text-white rounded-2xl text-[10px] font-black uppercase tracking-widest shadow-premium active:scale-95 transition-all"
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 bg-surface-dim border border-outline rounded-2xl text-xs font-bold text-on-surface hover:border-primary/40 active:scale-95 transition-all"
+            title="Export forecast projection CSV"
           >
-            <Download className="w-4 h-4 mr-1.5" />
-            CSV
-          </button>
-
-          <button
-            onClick={engine.exportForecastJSON}
-            className="min-h-[44px] flex items-center px-3.5 py-2 bg-surface-dim border border-outline rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-surface-container-high text-on-surface-dim"
-            title="Export JSON telemetry payload"
-          >
-            <Database className="w-4 h-4 mr-1.5 text-primary" />
-            JSON
+            <Download className="w-3.5 h-3.5 text-primary" />
+            Export
           </button>
         </div>
       </div>
 
-      {/* ── 2. LIVE CROSS-MODULE TELEMETRY PULSE STRIP ── */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-[10px] font-black uppercase tracking-[0.2em] text-on-surface-dim flex items-center gap-1.5">
-            <Radio className="w-3.5 h-3.5 text-emerald-500 animate-pulse" />
-            Connected Modules Live Telemetry Feed (Tap any module to inspect)
-          </span>
-        </div>
-        <div className="flex gap-2.5 overflow-x-auto pb-2 snap-x snap-mandatory custom-scrollbar">
-          {engine.modulePulse.map(item => (
-            <button
-              key={item.id}
-              onClick={() => navTo(item.targetView)}
-              className={`snap-start shrink-0 min-w-[168px] sm:min-w-[185px] flex-1 text-left p-3 rounded-2xl border transition-all active:scale-[0.98] bg-surface hover:border-primary/50 ${
-                item.status === 'CRIT'
-                  ? 'border-error/50 bg-error/5'
-                  : item.status === 'WARN'
-                  ? 'border-warning/40 bg-warning/5'
-                  : 'border-outline'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[9px] font-black uppercase tracking-widest text-on-surface-dim truncate">
+      {/* ── 2. SLIM LIVE OPERATIONAL STATUS STRIP (ZERO FINANCE) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+        {engine.modulePulse.map(item => {
+          const canClick = Boolean(setActiveView && item.targetView && (item.targetView !== 'admin' || isAdmin));
+          const cardClasses = `group text-left px-3.5 py-2.5 rounded-2xl border bg-surface transition-all ${
+            canClick ? 'hover:border-primary/45 active:scale-[0.99] cursor-pointer' : 'cursor-default'
+          } ${
+            item.status === 'CRIT'
+              ? 'border-error/45 bg-error/[0.04]'
+              : item.status === 'WARN'
+              ? 'border-warning/40 bg-warning/[0.04]'
+              : 'border-outline'
+          }`;
+
+          const inner = (
+            <>
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-dim truncate">
                   {item.label}
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
                   <span
-                    className={`w-2 h-2 rounded-full ${
+                    className={`w-1.5 h-1.5 rounded-full ${
                       item.status === 'CRIT'
                         ? 'bg-error animate-ping'
                         : item.status === 'WARN'
-                        ? 'bg-warning animate-pulse'
+                        ? 'bg-warning'
                         : 'bg-emerald-500'
                     }`}
                   />
-                  {setActiveView && <ArrowUpRight className="w-3 h-3 text-on-surface-dim opacity-60" />}
+                  {canClick && <ArrowUpRight className="w-3 h-3 text-on-surface-dim opacity-40 group-hover:opacity-100 transition-opacity" />}
                 </span>
               </div>
-              <div className="text-sm sm:text-base font-[900] font-mono text-on-surface leading-tight">
+              <div className="text-sm font-black font-mono text-on-surface mt-0.5 truncate">
                 {item.metric}
               </div>
-              <div className="text-[10px] font-semibold text-on-surface-dim truncate mt-0.5">
+              <div className="text-[10px] text-on-surface-dim truncate">
                 {item.subtext}
               </div>
+            </>
+          );
+
+          return canClick ? (
+            <button key={item.id} onClick={() => navTo(item.targetView)} className={cardClasses}>
+              {inner}
             </button>
-          ))}
-        </div>
+          ) : (
+            <div key={item.id} className={cardClasses}>
+              {inner}
+            </div>
+          );
+        })}
       </div>
 
-      {/* ── 3. PROACTIVE THRESHOLD ALERT BANNER ── */}
-      {engine.proactiveAlerts.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {engine.proactiveAlerts.map(alert => (
-            <div
-              key={alert.id}
-              className={`p-3.5 sm:p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                alert.severity === 'critical'
-                  ? 'bg-error/10 border-error/40'
-                  : alert.severity === 'warning'
-                  ? 'bg-warning/10 border-warning/40'
-                  : 'bg-primary/5 border-primary/25'
-              }`}
-            >
-              <div className="flex items-start gap-3 min-w-0">
-                <div
-                  className={`p-2 rounded-xl shrink-0 ${
-                    alert.severity === 'critical'
-                      ? 'bg-error/20 text-error'
-                      : alert.severity === 'warning'
-                      ? 'bg-warning/20 text-warning'
-                      : 'bg-primary/15 text-primary'
-                  }`}
-                >
-                  {alert.severity === 'critical' ? <ShieldAlert className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-black uppercase tracking-wide text-on-surface leading-snug">
-                    {alert.title}
-                  </div>
-                  <p className="text-[11px] text-on-surface-dim mt-0.5 leading-relaxed">
-                    {alert.message}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                {alert.canBroadcast && canModifyOps && (
-                  <button
-                    onClick={() => handleBroadcastAlert(alert.id, alert.title, alert.message, alert.severity)}
-                    disabled={broadcastingId === alert.id}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-surface border border-outline text-[10px] font-black uppercase tracking-wider text-on-surface hover:border-primary/50 flex items-center gap-1.5"
-                    title="Broadcast operational alert to shift supervisors"
-                  >
-                    <Send className="w-3.5 h-3.5 text-primary" />
-                    Alert
-                  </button>
-                )}
-                {alert.canRaisePR && canModifyOps ? (
-                  <button
-                    onClick={() => handleRaisePR(alert.recommendedQty || engine.recommendedOrderVolume)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl kinetic-gradient text-white text-[10px] font-black uppercase tracking-wider shadow-sm whitespace-nowrap"
-                  >
-                    {alert.actionLabel}
-                  </button>
-                ) : alert.targetView && setActiveView ? (
-                  <button
-                    onClick={() => navTo(alert.targetView)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-surface border border-outline text-[10px] font-black uppercase tracking-wider text-primary hover:bg-primary/10 whitespace-nowrap"
-                  >
-                    {alert.actionLabel}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* ── 4. EXECUTIVE LIVE TELEMETRY KPI CARDS (4-up on xl, 2-up on sm/tablet) ── */}
+      {/* ── 3. EXECUTIVE HERO KPI CARDS (REMAINING STOCK · NFF ULLAGE · COMING SALES · SERVICE TANK) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Card 1: Autonomy Runway */}
-        <div className="card-premium p-5 flex flex-col justify-between border-l-4 border-l-primary">
-          <div className="flex justify-between items-start gap-2 mb-3">
+
+        {/* KPI 1: Remaining Jet A-1 Stock & Runway */}
+        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-65">Autonomy Runway</span>
-              <h3 className="text-xs font-black uppercase tracking-wider text-on-surface mt-0.5">Days Stock Will Last</h3>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+                Remaining {engine.selectedFuelType}
+              </div>
+              <div className="text-xs text-on-surface-dim/80 mt-0.5">Usable Stock &amp; Runway</div>
             </div>
-            <span className={`text-[8px] font-black px-2 py-1 rounded-md uppercase tracking-wider ${
-              engine.daysStockWillLast < 14
-                ? 'bg-error/15 text-error border border-error/30 animate-pulse'
-                : engine.daysStockWillLast < 22
-                ? 'bg-warning/15 text-warning border border-warning/30'
-                : 'bg-success/15 text-success border border-success/30'
-            }`}>
-              {engine.daysStockWillLast < 14 ? 'CRITICAL' : engine.daysStockWillLast < 22 ? 'REORDER' : 'SECURE'}
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${runwayPolicy.pillClass}`}>
+              {runwayPolicy.label}
             </span>
           </div>
 
-          <div className="space-y-2.5">
+          <div>
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-3xl font-[900] text-primary font-mono tracking-tighter">
-                {engine.daysStockWillLast >= 120 ? '120+' : engine.daysStockWillLast}
-                <span className="text-xs font-black uppercase opacity-50 ml-1">Days</span>
-              </span>
-              <span className="text-[10px] font-mono font-black text-on-surface-dim">
-                {fmtCompact(engine.totalUsableStock)} L Usable
-              </span>
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-on-surface">
+                {fmtCompact(engine.totalUsableStock)}
+                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+              </div>
+              <div className="text-right">
+                <div className={`text-sm font-mono font-black ${runwayPolicy.textClass}`}>
+                  {engine.daysStockWillLast >= 120 ? '120+' : engine.daysStockWillLast} days
+                </div>
+                <div className="text-[10px] text-on-surface-dim">P90: {engine.p90DaysStockWillLast}d</div>
+              </div>
             </div>
 
-            {engine.hasActiveWhatIf && engine.daysStockWillLast !== engine.baselineDaysStockWillLast && (
-              <div className="text-[10px] font-mono font-bold text-amber-500">
-                Baseline: {engine.baselineDaysStockWillLast}d ({(engine.daysStockWillLast - engine.baselineDaysStockWillLast).toFixed(1)}d delta)
+            <div className="mt-3 w-full bg-surface-dim h-2 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ${runwayPolicy.barClass}`}
+                style={{ width: `${Math.min(100, (engine.daysStockWillLast / 35) * 100)}%` }}
+              />
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between text-[11px] text-on-surface-dim">
+              <span>Reserve hit: <strong className="text-on-surface font-mono">{engine.criticalDateStr}</strong></span>
+              <span className="font-mono">Gross: {fmtCompact(engine.bulkGrossStock)} L</span>
+            </div>
+          </div>
+        </div>
+
+        {/* KPI 2: NFF Main Tanks Ullage (TK-101, TK-102, TK-103) */}
+        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+                NFF Main Tanks Ullage
+              </div>
+              <div className="text-xs text-on-surface-dim/80 mt-0.5">
+                {engine.selectedFuelType === FuelType.JET_A1 ? 'TK-101 · TK-102 · TK-103' : 'New Fuel Farm'}
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border font-mono ${
+              engine.nffSummary.fillPercent > 90
+                ? 'bg-warning/15 text-warning border-warning/30'
+                : 'bg-sky-500/15 text-sky-500 border-sky-500/25'
+            }`}>
+              {engine.nffSummary.freePercent}% FREE
+            </span>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-sky-500">
+                {fmtCompact(engine.nffSummary.ullageLiters)}
+                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-mono font-bold text-on-surface">
+                  {Math.round(engine.nffSummary.ullageLiters / engine.litersPerMt).toLocaleString()} MT
+                </div>
+                <div className="text-[10px] text-on-surface-dim">
+                  of {fmtCompact(engine.nffSummary.capacityLiters)} L cap
+                </div>
+              </div>
+            </div>
+
+            {/* Individual NFF main tank fill mini-strips */}
+            {engine.nffSummary.tanks.length > 0 ? (
+              <div className="mt-3 grid grid-cols-3 gap-1.5">
+                {engine.nffSummary.tanks.slice(0, 3).map(t => (
+                  <div key={t.id} className="rounded-xl bg-surface-dim/80 border border-outline/60 px-2 py-1">
+                    <div className="flex items-center justify-between text-[9px] font-mono font-bold text-on-surface-dim">
+                      <span>{t.name.replace(/\s*\(NFF\)/i, '')}</span>
+                      <span>{t.fillPercent}%</span>
+                    </div>
+                    <div className="text-[10px] font-mono font-bold text-sky-500 truncate mt-0.5">
+                      {fmtCompact(t.ullageLiters)} L
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3 text-[11px] text-on-surface-dim">
+                Total Farm Ullage: <strong className="font-mono text-on-surface">{fmtCompact(engine.ullageVolume)} L</strong>
               </div>
             )}
-
-            <div className="w-full bg-surface-lowest h-2 rounded-full overflow-hidden border border-outline/30">
-              <div
-                className={`h-full transition-all duration-700 ${
-                  engine.daysStockWillLast < 14 ? 'bg-error' : engine.daysStockWillLast < 22 ? 'bg-warning' : 'bg-primary'
-                }`}
-                style={{ width: `${Math.min(100, (engine.daysStockWillLast / 45) * 100)}%` }}
-              />
-            </div>
-
-            <div className="flex justify-between text-[9px] font-bold text-on-surface-dim font-mono">
-              <span>Crit: {engine.criticalDateStr}</span>
-              <span>Burn: {fmtCompact(engine.effectiveDailyBurnRate)} L/d</span>
-            </div>
           </div>
         </div>
 
-        {/* Card 2: Active Hydrant Service Tank */}
-        <div className="card-premium p-5 flex flex-col justify-between border-l-4 border-l-cyan-500">
-          <div className="flex justify-between items-start gap-2 mb-3">
-            <div className="min-w-0">
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-65">Active Hydrant Supply</span>
-              <h3 className="text-xs font-black uppercase tracking-wider text-on-surface mt-0.5 truncate">
-                {engine.activeServiceTank ? engine.activeServiceTank.name : `${engine.selectedFuelType} Bulk Farm`}
-              </h3>
-            </div>
-            <span className={`text-[8px] font-black px-2 py-1 rounded-md uppercase tracking-wider shrink-0 ${
-              engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE'
-                ? 'bg-error/15 text-error border border-error/30 animate-pulse'
-                : engine.serviceTankStatus === 'MODERATE'
-                ? 'bg-warning/15 text-warning border border-warning/30'
-                : 'bg-cyan-500/15 text-cyan-500 border border-cyan-500/30'
-            }`}>
-              {engine.activeServiceTank ? (engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'SWITCH DUE' : engine.serviceTankStatus) : 'BULK'}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-3xl font-[900] text-cyan-500 font-mono tracking-tighter">
-                {engine.activeServiceTank ? engine.serviceTankHoursRemaining : engine.daysStockWillLast}
-                <span className="text-xs font-black uppercase opacity-50 ml-1">{engine.activeServiceTank ? 'Hrs' : 'Days'}</span>
-              </span>
-              <span className="text-[10px] font-mono font-black text-on-surface-dim">
-                {engine.activeServiceTank ? `${engine.serviceTankPercent}% Full` : `${fmtCompact(engine.ullageVolume)} L Ullage`}
-              </span>
-            </div>
-
-            <div className="w-full bg-surface-lowest h-2 rounded-full overflow-hidden border border-outline/30">
-              <div
-                className={`h-full transition-all duration-700 ${engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'bg-error' : 'bg-cyan-500'}`}
-                style={{ width: `${Math.min(100, engine.activeServiceTank ? engine.serviceTankPercent : (engine.totalCapacity > 0 ? (engine.bulkGrossStock / engine.totalCapacity) * 100 : 0))}%` }}
-              />
-            </div>
-
-            <div className="flex justify-between text-[9px] font-bold text-on-surface-dim font-mono">
-              <span>{engine.activeServiceTank ? `${fmtCompact(engine.serviceTankUsable)} L usable` : `${engine.activeTanks.length} Tanks`}</span>
-              <span className="text-cyan-500 font-black">
-                {engine.projectedSwitchHour ? `Switch ~${engine.projectedSwitchHour} MVT` : 'No switch today'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Intraday Multi-Stream Uplift */}
-        <div className="card-premium p-5 flex flex-col justify-between border-l-4 border-l-emerald-500">
-          <div className="flex justify-between items-start gap-2 mb-3">
+        {/* KPI 3: Projected Sales in Coming Days */}
+        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-65">Live Intraday Outflow</span>
-              <h3 className="text-xs font-black uppercase tracking-wider text-on-surface mt-0.5">Today's Uplift Progress</h3>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">Projected Sales</div>
+              <div className="text-xs text-on-surface-dim/80 mt-0.5">Coming Days Outflow</div>
             </div>
-            <span className="text-[8px] font-black px-2 py-1 rounded-md bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 uppercase tracking-wider">
-              {engine.todayProgressPercent}% DONE
+            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 font-mono">
+              {fmtCompact(engine.projectedSales.dailyAvgLiters)} L/d
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-2xl sm:text-3xl font-[900] text-emerald-500 font-mono tracking-tighter">
-                {fmtCompact(engine.todayDeliveredLiters)}
-                <span className="text-xs font-black uppercase opacity-50 ml-1">L</span>
-              </span>
-              <span className="text-[10px] font-mono font-black text-on-surface-dim">
-                Rem: {fmtCompact(engine.todayRemainingScheduledLiters)} L
-              </span>
+          <div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-surface-dim/70 border border-outline/60 px-3 py-2">
+                <div className="text-[9px] font-bold uppercase text-on-surface-dim">Next 7 Days</div>
+                <div className="text-lg sm:text-xl font-black font-mono text-on-surface leading-tight mt-0.5">
+                  {fmtCompact(engine.projectedSales.next7DaysLiters)} L
+                </div>
+                <div className="text-[10px] font-mono text-on-surface-dim">
+                  {engine.projectedSales.next7DaysMt.toLocaleString()} MT
+                </div>
+              </div>
+              <div className="rounded-xl bg-surface-dim/70 border border-outline/60 px-3 py-2">
+                <div className="text-[9px] font-bold uppercase text-on-surface-dim">Next 30 Days</div>
+                <div className="text-lg sm:text-xl font-black font-mono text-primary leading-tight mt-0.5">
+                  {fmtCompact(engine.projectedSales.next30DaysLiters)} L
+                </div>
+                <div className="text-[10px] font-mono text-on-surface-dim">
+                  {engine.projectedSales.next30DaysMt.toLocaleString()} MT
+                </div>
+              </div>
             </div>
 
-            <div className="w-full bg-surface-lowest h-2 rounded-full overflow-hidden border border-outline/30">
+            {engine.selectedFuelType === FuelType.JET_A1 ? (
+              <>
+                <div className="mt-2.5 w-full h-1.5 rounded-full overflow-hidden flex bg-surface-dim">
+                  <div className="bg-sky-500 h-full" style={{ width: `${channelMix.intPct}%` }} />
+                  <div className="bg-cyan-400 h-full" style={{ width: `${channelMix.domPct}%` }} />
+                  <div className="bg-indigo-400 h-full" style={{ width: `${channelMix.seaPct}%` }} />
+                  <div className="bg-amber-400 h-full" style={{ width: `${channelMix.marAdhocPct}%` }} />
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[9px] text-on-surface-dim font-mono">
+                  <span>INT {channelMix.intPct}%</span>
+                  <span>DOM {channelMix.domPct}%</span>
+                  <span>SEA {channelMix.seaPct}%</span>
+                  <span>MAR/AH {channelMix.marAdhocPct}%</span>
+                </div>
+              </>
+            ) : (
+              <div className="mt-2.5 text-[10px] text-on-surface-dim font-mono">
+                LFS / AFS Daily Avg: {fmtCompact(engine.projectedSales.dailyAvgLiters)} L/day
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* KPI 4: Today's Uplift & Hydrant Service Tank */}
+        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+                {engine.activeServiceTank ? 'Service Tank & Today' : "Today's Uplift"}
+              </div>
+              <div className="text-xs text-on-surface-dim/80 mt-0.5 truncate">
+                {engine.activeServiceTank ? engine.activeServiceTank.name : `${engine.selectedFuelType} Outflow`}
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 font-mono ${
+              engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE'
+                ? 'bg-error/15 text-error border-error/30'
+                : 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25'
+            }`}>
+              {engine.activeServiceTank
+                ? (engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'SWITCH DUE' : `${engine.serviceTankHoursRemaining}h LEFT`)
+                : `${engine.todayProgressPercent}% DONE`}
+            </span>
+          </div>
+
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-emerald-500">
+                {fmtCompact(engine.todayDeliveredLiters)}
+                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-mono font-bold text-on-surface">
+                  Rem: {fmtCompact(engine.todayRemainingScheduledLiters)} L
+                </div>
+                <div className="text-[10px] text-on-surface-dim">
+                  {engine.projectedSwitchHour ? `Switch ~${engine.projectedSwitchHour}` : `${engine.todayProgressPercent}% delivered`}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 w-full bg-surface-dim h-2 rounded-full overflow-hidden">
               <div
-                className="h-full bg-emerald-500 transition-all duration-700"
+                className="h-full bg-emerald-500 rounded-full transition-all duration-700"
                 style={{ width: `${Math.min(100, engine.todayProgressPercent)}%` }}
               />
             </div>
 
-            <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[9px] font-mono font-bold text-on-surface-dim">
+            <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-on-surface-dim">
               {engine.selectedFuelType === FuelType.JET_A1 ? (
                 <>
                   <span>ITP {fmtCompact(engine.todayIntoPlane)}</span>
                   <span>SEA {fmtCompact(engine.todaySeaplane)}</span>
                   <span>MAR {fmtCompact(engine.todayMarineLoading)}</span>
-                  <span className="text-primary">BRG {fmtCompact(engine.todayBridgingInternal)}</span>
+                  <span>{engine.operationalDispensersCount}HD/{engine.operationalRefuellersCount}RF</span>
                 </>
               ) : (
                 <>
-                  <span>LFS/AFS {fmtCompact(engine.todayFillingStation)}</span>
-                  <span>MPD {fmtCompact(engine.todayMpdSales)}</span>
+                  <span>LFS/AFS {fmtCompact(engine.todayFillingStation)} L</span>
+                  <span>{engine.activeTanks.length} Tanks</span>
                 </>
               )}
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Card 4: Next 6h Turnaround & Fleet Load */}
-        <div className="card-premium p-5 flex flex-col justify-between border-l-4 border-l-amber-500">
-          <div className="flex justify-between items-start gap-2 mb-3">
-            <div>
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-65">Next 6h Turnaround</span>
-              <h3 className="text-xs font-black uppercase tracking-wider text-on-surface mt-0.5">Fleet & Crew Readiness</h3>
-            </div>
-            <span className={`text-[8px] font-black px-2 py-1 rounded-md uppercase tracking-wider ${
-              engine.bottleneckSeverity === 'CRITICAL'
-                ? 'bg-error/15 text-error border border-error/30 animate-pulse'
-                : engine.bottleneckSeverity === 'ELEVATED'
-                ? 'bg-warning/15 text-warning border border-warning/30'
-                : 'bg-success/15 text-success border border-success/30'
-            }`}>
-              {engine.bottleneckSeverity}
-            </span>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-3xl font-[900] text-amber-500 font-mono tracking-tighter">
-                {engine.upcomingFlightsNext6h}
-                <span className="text-xs font-black uppercase opacity-50 ml-1">Flights</span>
-              </span>
-              <span className="text-[10px] font-mono font-black text-on-surface-dim">
-                {fmtCompact(engine.upcomingDemandNext6h)} L Est.
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="bg-surface-dim rounded-lg py-1 px-1.5 border border-outline/60">
-                <div className="text-[8px] font-bold text-on-surface-dim uppercase">Hydrant</div>
-                <div className="text-[11px] font-mono font-black text-on-surface">{engine.upcomingHydrantFlightsNext6h}/{engine.operationalDispensersCount} HD</div>
-              </div>
-              <div className="bg-surface-dim rounded-lg py-1 px-1.5 border border-outline/60">
-                <div className="text-[8px] font-bold text-on-surface-dim uppercase">Bowser</div>
-                <div className="text-[11px] font-mono font-black text-on-surface">{engine.upcomingRefuellerFlightsNext6h}/{engine.operationalRefuellersCount} RF</div>
-              </div>
-              <div className="bg-surface-dim rounded-lg py-1 px-1.5 border border-outline/60">
-                <div className="text-[8px] font-bold text-on-surface-dim uppercase">Crew / C31</div>
-                <div className="text-[11px] font-mono font-black text-on-surface">
-                  {engine.activeShiftCrewCount} / <span className={engine.todayFuelDelaysCount > 0 ? 'text-error' : 'text-emerald-500'}>{engine.todayFuelDelaysCount}</span>
+      {/* ── 4. OPERATIONAL ADVISORY ALERTS ── */}
+      {engine.proactiveAlerts.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {visibleAlerts.map(alert => (
+              <div
+                key={alert.id}
+                className={`px-4 py-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
+                  alert.severity === 'critical'
+                    ? 'bg-error/[0.07] border-error/35'
+                    : alert.severity === 'warning'
+                    ? 'bg-warning/[0.07] border-warning/35'
+                    : 'bg-primary/[0.05] border-primary/25'
+                }`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className={`p-2 rounded-xl shrink-0 mt-0.5 ${
+                    alert.severity === 'critical' ? 'bg-error/15 text-error'
+                    : alert.severity === 'warning' ? 'bg-warning/15 text-warning'
+                    : 'bg-primary/15 text-primary'
+                  }`}>
+                    {alert.severity === 'critical' ? <ShieldAlert className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-on-surface">{alert.title}</div>
+                    <p className="text-[11px] text-on-surface-dim mt-0.5 leading-relaxed">{alert.message}</p>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 5. INTERACTIVE WHAT-IF STRESS SIMULATOR ── */}
-      <div className="card-premium p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-primary" />
-            <h2 className="text-xs font-black uppercase tracking-widest text-on-surface">
-              Real-Time What-If Stress Simulator
-            </h2>
-            {engine.hasActiveWhatIf && (
-              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-500 text-[9px] font-black uppercase">
-                Modified
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { label: 'Nominal', fn: () => engine.resetWhatIf() },
-              { label: 'Peak +20%', fn: () => { engine.setDemandSurgePercent(20); engine.setExtraChartersPerDay(3); } },
-              { label: 'Monsoon -15%', fn: () => { engine.setDemandSurgePercent(-15); engine.setExtraChartersPerDay(0); } },
-              { label: 'Tanker +5d Delay', fn: () => engine.setVesselDelayDays(5) },
-            ].map(preset => (
-              <button
-                key={preset.label}
-                onClick={preset.fn}
-                className="min-h-[36px] px-3 py-1 rounded-xl bg-surface-dim border border-outline text-[10px] font-black uppercase tracking-wider text-on-surface-dim hover:text-primary hover:border-primary/40 transition-all"
-              >
-                {preset.label}
-              </button>
-            ))}
-            {engine.hasActiveWhatIf && (
-              <button
-                onClick={engine.resetWhatIf}
-                className="min-h-[36px] px-3 py-1 rounded-xl bg-error/10 border border-error/30 text-error text-[10px] font-black uppercase tracking-wider flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" /> Reset
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-surface-dim/60 p-3.5 rounded-2xl border border-outline/70">
-            <div className="flex justify-between text-[10px] font-black uppercase mb-2">
-              <span className="text-on-surface-dim">Demand Surge / Drop</span>
-              <span className={`font-mono ${engine.demandSurgePercent > 0 ? 'text-error' : engine.demandSurgePercent < 0 ? 'text-emerald-500' : 'text-primary'}`}>
-                {engine.demandSurgePercent > 0 ? `+${engine.demandSurgePercent}%` : `${engine.demandSurgePercent}%`}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={-30}
-              max={60}
-              step={5}
-              value={engine.demandSurgePercent}
-              onChange={e => engine.setDemandSurgePercent(Number(e.target.value))}
-              className="w-full accent-primary cursor-pointer"
-            />
-          </div>
-
-          <div className="bg-surface-dim/60 p-3.5 rounded-2xl border border-outline/70">
-            <div className="flex justify-between text-[10px] font-black uppercase mb-2">
-              <span className="text-on-surface-dim">Tanker Arrival Delay</span>
-              <span className={`font-mono ${engine.vesselDelayDays > 0 ? 'text-warning' : 'text-primary'}`}>
-                +{engine.vesselDelayDays} Days
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={14}
-              step={1}
-              value={engine.vesselDelayDays}
-              onChange={e => engine.setVesselDelayDays(Number(e.target.value))}
-              className="w-full accent-primary cursor-pointer"
-            />
-          </div>
-
-          <div className="bg-surface-dim/60 p-3.5 rounded-2xl border border-outline/70">
-            <div className="flex justify-between text-[10px] font-black uppercase mb-2">
-              <span className="text-on-surface-dim">Extra Ad-Hoc Charters / Day</span>
-              <span className={`font-mono ${engine.extraChartersPerDay > 0 ? 'text-amber-500' : 'text-primary'}`}>
-                +{engine.extraChartersPerDay} ({fmtCompact(engine.extraChartersPerDay * 32000)} L)
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={15}
-              step={1}
-              value={engine.extraChartersPerDay}
-              onChange={e => engine.setExtraChartersPerDay(Number(e.target.value))}
-              disabled={engine.selectedFuelType !== FuelType.JET_A1}
-              className="w-full accent-primary cursor-pointer disabled:opacity-40"
-            />
-          </div>
-        </div>
-
-        {/* Tank Outage Isolation Pills */}
-        {engine.activeTanks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="text-[9px] font-black uppercase tracking-widest text-on-surface-dim mr-1">
-              Simulate Tank Outage:
-            </span>
-            {engine.activeTanks
-              .filter(t => t.id !== 'tk106' && !t.name.toLowerCase().includes('recovery'))
-              .map(tank => {
-                const isIso = engine.isolatedTankIds.includes(tank.id);
-                return (
+                {alert.targetView && setActiveView && (
                   <button
-                    key={tank.id}
-                    onClick={() => engine.toggleIsolatedTank(tank.id)}
-                    className={`min-h-[34px] px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold border transition-all ${
-                      isIso
-                        ? 'bg-error/15 text-error border-error/40 line-through'
-                        : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
-                    }`}
+                    onClick={() => navTo(alert.targetView)}
+                    className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-xl bg-surface border border-outline text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors whitespace-nowrap"
                   >
-                    {tank.name} ({fmtCompact(tank.currentLevel)})
+                    {alert.actionLabel}
                   </button>
-                );
-              })}
-          </div>
-        )}
-      </div>
-
-      {/* ── 6. DUAL LIVE TELEMETRY CHARTS ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Chart A: 24-Hour Intraday Demand vs Supply & Service Tank Trajectory */}
-        <div className="xl:col-span-5 card-premium p-4 sm:p-5 flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <span className="text-[9px] font-black uppercase tracking-widest text-primary">24-Hour MVT Live Curve</span>
-              <h3 className="text-sm font-black uppercase tracking-tight text-on-surface">
-                Intraday Demand vs Service Tank
-              </h3>
-            </div>
-            <span className="text-[10px] font-mono font-black px-2.5 py-1 rounded-lg bg-primary/10 text-primary">
-              NOW {String(engine.serverClock.mvtParts.hour).padStart(2, '0')}:00
-            </span>
-          </div>
-
-          <div className="w-full h-[270px] sm:h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={engine.intradayHourlyCurve} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
-                <XAxis dataKey="hour" tick={chartAxisTick} interval="preserveStartEnd" minTickGap={22} />
-                <YAxis yAxisId="left" tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} />
-                {engine.activeServiceTank && (
-                  <YAxis yAxisId="right" orientation="right" tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} />
                 )}
-                <Tooltip
-                  contentStyle={tooltipContentStyle}
-                  formatter={(value: any, name: any) => [`${Number(value || 0).toLocaleString()} L`, name]}
-                />
-                <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                <ReferenceLine
-                  yAxisId="left"
-                  x={`${String(engine.serverClock.mvtParts.hour).padStart(2, '0')}:00`}
-                  stroke="#ef4444"
-                  strokeDasharray="4 4"
-                  label={{ value: 'NOW', position: 'top', fill: '#ef4444', fontSize: 10, fontWeight: 900 }}
-                />
-                <Bar yAxisId="left" dataKey="actualLiters" name="Actual Delivered" stackId="a" fill="#10b981" radius={[3, 3, 0, 0]} />
-                <Bar yAxisId="left" dataKey="remainingScheduledLiters" name="Scheduled Queue" stackId="a" fill="#0ea5e9" opacity={0.75} radius={[3, 3, 0, 0]} />
-                <Line yAxisId="left" type="monotone" dataKey="historicalAvgLiters" name="Hist. Profile" stroke="#94a3b8" strokeWidth={1.5} strokeDasharray="4 4" dot={false} />
-                {engine.activeServiceTank && (
-                  <Line yAxisId="right" type="monotone" dataKey="projectedServiceTankLiters" name="Service Tank Usable" stroke="#f59e0b" strokeWidth={2.5} dot={false} />
-                )}
-              </ComposedChart>
-            </ResponsiveContainer>
+              </div>
+            ))}
           </div>
+          {engine.proactiveAlerts.length > 2 && (
+            <button
+              onClick={() => setShowAllAlerts(v => !v)}
+              className="text-[11px] font-bold text-primary hover:underline inline-flex items-center gap-1"
+            >
+              {showAllAlerts ? (
+                <>Hide extra advisories <ChevronUp className="w-3.5 h-3.5" /></>
+              ) : (
+                <>Show {engine.proactiveAlerts.length - 2} more advisory notice(s) <ChevronDown className="w-3.5 h-3.5" /></>
+              )}
+            </button>
+          )}
         </div>
+      )}
 
-        {/* Chart B: Multi-Day Depletion & Tanker Arrival Runway */}
-        <div className="xl:col-span-7 card-premium p-4 sm:p-5 flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <div>
-              <span className="text-[9px] font-black uppercase tracking-widest text-primary">Strategic Tank Farm Runway</span>
-              <h3 className="text-sm font-black uppercase tracking-tight text-on-surface">
-                {engine.horizonDays}-Day Stock Depletion & Tanker Replenishment
-              </h3>
+      {/* ── 5. PRIMARY EXECUTIVE CHART (STOCK RUNWAY WITH P10–P90 BAND ↔ 24H INTRADAY) ── */}
+      <div className="card-premium p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex bg-surface-dim p-1 rounded-xl border border-outline">
+              <button
+                onClick={() => setHeroChartMode('runway')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  heroChartMode === 'runway' ? 'bg-primary text-white shadow-sm' : 'text-on-surface-dim hover:text-on-surface'
+                }`}
+              >
+                {engine.horizonDays}-Day Stock Runway
+              </button>
+              <button
+                onClick={() => setHeroChartMode('intraday')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  heroChartMode === 'intraday' ? 'bg-primary text-white shadow-sm' : 'text-on-surface-dim hover:text-on-surface'
+                }`}
+              >
+                Today 24h Intraday
+              </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Horizon Selector */}
+            {heroChartMode === 'runway' && nextConfirmedTanker && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 text-[11px] font-semibold">
+                <Ship className="w-3.5 h-3.5" />
+                Next Tanker: {nextConfirmedTanker.vessel} in {nextConfirmedTanker.etaDays}d ({fmtCompact(nextConfirmedTanker.quantityLiters)} L)
+              </span>
+            )}
+          </div>
+
+          {heroChartMode === 'runway' ? (
+            <div className="flex flex-wrap items-center gap-2">
               <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline">
                 {([14, 30, 60, 90] as const).map(d => (
                   <button
                     key={d}
                     onClick={() => engine.setHorizonDays(d)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[10px] font-black font-mono transition-all ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all ${
                       engine.horizonDays === d ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
                     }`}
                   >
@@ -720,63 +609,104 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                 ))}
               </div>
 
-              {/* Model Mode */}
               <select
                 value={engine.predictionModelMode}
                 onChange={e => engine.setPredictionModelMode(e.target.value as any)}
-                className="input-compact min-h-[34px] px-2.5 py-1 rounded-xl bg-surface-dim border border-outline text-[10px] font-black uppercase text-on-surface"
+                className="min-h-[34px] px-3 py-1 rounded-xl bg-surface-dim border border-outline text-xs font-semibold text-on-surface outline-none focus:border-primary"
               >
-                <option value="hybrid">Hybrid Model</option>
+                <option value="hybrid">Hybrid (Schedule + History)</option>
                 <option value="schedule">Schedule Only</option>
-                <option value="historical">Historical Only</option>
+                <option value="historical">Historical 30d Only</option>
               </select>
 
               <button
-                onClick={() => setShowHistoricalOverlay(v => !v)}
-                className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[10px] font-black uppercase ${
-                  showHistoricalOverlay ? 'bg-primary/10 text-primary border-primary/30' : 'bg-surface-dim text-on-surface-dim border-outline'
+                onClick={() => setShowConfidenceBand(v => !v)}
+                className={`min-h-[34px] px-3 py-1 rounded-xl border text-xs font-semibold transition-colors ${
+                  showConfidenceBand
+                    ? 'bg-primary/10 text-primary border-primary/30'
+                    : 'bg-surface-dim text-on-surface-dim border-outline'
                 }`}
               >
-                Hist. Line
+                P10–P90 Band
               </button>
             </div>
-          </div>
+          ) : (
+            <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-primary/10 text-primary self-start md:self-auto">
+              Current Hour: {String(engine.serverClock.mvtParts.hour).padStart(2, '0')}:00 MVT
+            </span>
+          )}
+        </div>
 
-          <div className="w-full h-[270px] sm:h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={engine.simulationData} margin={{ top: 8, right: 12, left: -6, bottom: 0 }}>
+        <div className="w-full h-[320px] sm:h-[360px]">
+          <ResponsiveContainer width="100%" height="100%">
+            {heroChartMode === 'runway' ? (
+              <ComposedChart data={engine.simulationData} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="forecastStockGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.35} />
+                  <linearGradient id="p50StockFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#0284c7" stopOpacity={0.28} />
                     <stop offset="95%" stopColor="#0284c7" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
-                <XAxis dataKey="day" tick={chartAxisTick} interval="preserveStartEnd" minTickGap={24} />
-                <YAxis tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.4} />
+                <XAxis dataKey="dateShort" tick={chartAxisTick} interval="preserveStartEnd" minTickGap={26} />
+                <YAxis tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} width={56} />
                 <Tooltip
                   contentStyle={tooltipContentStyle}
-                  labelFormatter={(label, payload) => {
+                  labelFormatter={(_, payload) => {
                     const row = payload?.[0]?.payload;
-                    return row ? `${label} (${row.date})` : String(label);
+                    if (!row) return '';
+                    return `${row.day} · ${row.date}${row.shipmentLabel ? ` · Tanker: ${row.shipmentLabel}` : ''}`;
                   }}
-                  formatter={(value: any, name: any) => [`${Number(value || 0).toLocaleString()} L`, name]}
+                  formatter={(value: any, name: any) => {
+                    if (Array.isArray(value)) {
+                      return [`${fmtCompact(value[0])} L – ${fmtCompact(value[1])} L`, name];
+                    }
+                    return [`${Number(value || 0).toLocaleString()} L`, name];
+                  }}
                 />
-                <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
                 <ReferenceLine
                   y={engine.safeReserveThreshold}
                   stroke="#ef4444"
                   strokeDasharray="6 4"
-                  label={{ value: `Safe Reserve (${fmtCompact(engine.safeReserveThreshold)} L)`, position: 'insideTopRight', fill: '#ef4444', fontSize: 10, fontWeight: 800 }}
+                  strokeWidth={1.5}
+                  label={{
+                    value: `Safe Reserve (${fmtCompact(engine.safeReserveThreshold)} L · ${engine.safeReserveDays}d)`,
+                    position: 'insideTopRight',
+                    fill: '#ef4444',
+                    fontSize: 11,
+                    fontWeight: 700,
+                  }}
                 />
+                {showConfidenceBand && (
+                  <Area
+                    type="monotone"
+                    dataKey="confidenceBand"
+                    name="P10–P90 Risk Envelope"
+                    stroke="none"
+                    fill="#38bdf8"
+                    fillOpacity={0.16}
+                  />
+                )}
                 <Area
                   type="monotone"
                   dataKey="stockLevel"
-                  name={engine.hasActiveWhatIf ? 'What-If Usable Stock' : 'Projected Usable Stock'}
+                  name={engine.hasActiveWhatIf ? 'Simulated Usable Stock (P50)' : 'Expected Usable Stock (P50)'}
                   stroke="#0284c7"
-                  strokeWidth={2.5}
-                  fill="url(#forecastStockGrad)"
+                  strokeWidth={2.75}
+                  fill="url(#p50StockFill)"
                 />
+                {showConfidenceBand && (
+                  <Line
+                    type="monotone"
+                    dataKey="stockP90"
+                    name="High-Demand Stress (P90)"
+                    stroke="#f59e0b"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                    dot={false}
+                  />
+                )}
                 {engine.hasActiveWhatIf && (
                   <Line
                     type="monotone"
@@ -788,43 +718,69 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     dot={false}
                   />
                 )}
-                {showHistoricalOverlay && (
-                  <Line
-                    type="monotone"
-                    dataKey="historicalLevel"
-                    name="30d Historical Burn"
-                    stroke="#94a3b8"
-                    strokeWidth={1.5}
-                    strokeDasharray="3 3"
-                    dot={false}
-                  />
-                )}
-                <Bar dataKey="shipmentInflow" name="Tanker Arrival Inflow" fill="#10b981" barSize={14} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="shipmentInflow" name="Confirmed Tanker Arrival" fill="#10b981" barSize={16} radius={[5, 5, 0, 0]} />
               </ComposedChart>
-            </ResponsiveContainer>
-          </div>
+            ) : (
+              <ComposedChart data={engine.intradayHourlyCurve} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.4} />
+                <XAxis dataKey="hour" tick={chartAxisTick} interval="preserveStartEnd" minTickGap={20} />
+                <YAxis yAxisId="left" tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} width={56} />
+                {engine.activeServiceTank && (
+                  <YAxis yAxisId="right" orientation="right" tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} width={56} />
+                )}
+                <Tooltip
+                  contentStyle={tooltipContentStyle}
+                  formatter={(value: any, name: any) => [`${Number(value || 0).toLocaleString()} L`, name]}
+                />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
+                <ReferenceLine
+                  yAxisId="left"
+                  x={`${String(engine.serverClock.mvtParts.hour).padStart(2, '0')}:00`}
+                  stroke="#ef4444"
+                  strokeDasharray="4 4"
+                  label={{ value: 'NOW', position: 'top', fill: '#ef4444', fontSize: 11, fontWeight: 800 }}
+                />
+                <Bar yAxisId="left" dataKey="actualLiters" name="Actual Delivered" stackId="a" fill="#10b981" radius={[3, 3, 0, 0]} />
+                <Bar yAxisId="left" dataKey="remainingScheduledLiters" name="Scheduled Queue" stackId="a" fill="#0ea5e9" opacity={0.78} radius={[3, 3, 0, 0]} />
+                <Line yAxisId="left" type="monotone" dataKey="historicalAvgLiters" name="30d Hourly Profile" stroke="#94a3b8" strokeWidth={1.75} strokeDasharray="4 4" dot={false} />
+                {engine.activeServiceTank && (
+                  <Line yAxisId="right" type="monotone" dataKey="projectedServiceTankLiters" name={`${engine.activeServiceTank.name} Usable`} stroke="#f59e0b" strokeWidth={2.5} dot={false} />
+                )}
+              </ComposedChart>
+            )}
+          </ResponsiveContainer>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/60 text-[11px] text-on-surface-dim">
+          <span>
+            {heroChartMode === 'runway'
+              ? 'Usable Jet A-1 runway excludes tank bottoms & TK-106 recovery. Confirmed future tanker arrivals are shown in green.'
+              : 'Real-time MVT hourly demand combining completed fueling tickets with remaining scheduled flights.'}
+          </span>
+          <span className="font-mono font-semibold text-on-surface">
+            NFF Main Ullage: {fmtCompact(engine.nffSummary.ullageLiters)} L ({engine.nffSummary.freePercent}% free)
+          </span>
         </div>
       </div>
 
-      {/* ── 7. 4-TAB OPERATIONAL INTELLIGENCE DECK ── */}
-      <div className="space-y-4">
+      {/* ── 6. STREAMLINED 3-TAB MANAGEMENT WORKSPACE ── */}
+      <div className="space-y-5">
         <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
           {[
-            { id: 'flights' as DeckTab, label: `Live Flight Demand (${engine.liveFlightDemandFeed.length})`, icon: Plane },
-            { id: 'bottleneck' as DeckTab, label: '12h Fleet Bottleneck Matrix', icon: Gauge },
-            { id: 'supply' as DeckTab, label: 'Tanks, Tankers & Order Estimator', icon: Ship },
-            { id: 'schedule_commercial' as DeckTab, label: 'Schedule Horizon & Commercial', icon: DollarSign },
+            { id: 'demand' as ManagementTab, label: 'Sales Outlook & Carriers', icon: TrendingUp },
+            { id: 'supply' as ManagementTab, label: 'NFF Ullage & Tanker Planning', icon: Ship },
+            { id: 'scenarios' as ManagementTab, label: 'Scenario Lab & Ramp Ops', icon: Sliders },
           ].map(tab => {
             const Icon = tab.icon;
-            const active = activeDeckTab === tab.id;
+            const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveDeckTab(tab.id)}
-                className={`min-h-[44px] shrink-0 flex items-center gap-2 px-4 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest border transition-all ${
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[44px] shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all ${
                   active
                     ? 'kinetic-gradient text-white border-transparent shadow-premium'
-                    : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface'
+                    : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface hover:border-primary/35'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -834,330 +790,609 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
           })}
         </div>
 
-        {/* TAB 1: LIVE FLIGHT UPLIFT DEMAND & VARIANCE FEED */}
-        {activeDeckTab === 'flights' && (
-          <div className="card-premium p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-tight text-on-surface">
-                  Live Intraday Flight Uplift Demand vs Actual Delivered
-                </h3>
-                <p className="text-[11px] text-on-surface-dim">
-                  Unified live stream from FIDS, Into-Plane Jobs, Domestic, Ad-Hoc Charters, and Master Schedules
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 bg-surface-dim p-1 rounded-xl border border-outline self-start sm:self-auto">
-                {(['ALL', 'INT', 'DOM', 'ADHOC'] as const).map(cat => (
-                  <button
-                    key={cat}
-                    onClick={() => setFlightFeedFilter(cat)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-[10px] font-black uppercase ${
-                      flightFeedFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* TAB 1: SALES OUTLOOK & OPERATING CARRIERS                             */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'demand' && (
+          <div className="space-y-5">
 
-            <div className="overflow-x-auto -mx-4 sm:mx-0">
-              <table className="w-full text-left border-collapse min-w-[760px]">
-                <thead>
-                  <tr className="border-b border-outline text-[10px] font-black uppercase tracking-widest text-on-surface-dim bg-surface-dim/40">
-                    <th className="py-3 px-3">Flight / Cat</th>
-                    <th className="py-3 px-3">Aircraft / Reg</th>
-                    <th className="py-3 px-3">STD/ETA</th>
-                    <th className="py-3 px-3">Stand / Equip</th>
-                    <th className="py-3 px-3 text-right">Planned (L)</th>
-                    <th className="py-3 px-3 text-right">Actual (L)</th>
-                    <th className="py-3 px-3 text-right">Variance</th>
-                    <th className="py-3 px-3 text-right">Status / Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline/50 text-xs">
-                  {filteredFlightFeed.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-10 text-center text-on-surface-dim font-bold">
-                        No flights matched for today ({engine.serverClock.mvtDate} MVT) under filter {flightFeedFilter}.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredFlightFeed.slice(0, 60).map(f => (
-                      <tr key={f.id} className="hover:bg-surface-dim/40 transition-colors">
-                        <td className="py-3 px-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-black text-on-surface">{f.flightNumber}</span>
-                            <span className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase ${
-                              f.category === 'ADHOC'
-                                ? 'bg-purple-500/15 text-purple-500'
-                                : f.category === 'DOM'
-                                ? 'bg-cyan-500/15 text-cyan-500'
-                                : 'bg-primary/15 text-primary'
-                            }`}>
-                              {f.category}
-                            </span>
-                            {f.isSwapOrAddition && (
-                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-warning/15 text-warning font-black uppercase" title={f.swapNote}>
-                                SWAP/ADD
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3 font-mono text-[11px] text-on-surface-dim">
-                          <span className="font-bold text-on-surface">{f.aircraftType}</span> • {f.aircraftReg}
-                        </td>
-                        <td className="py-3 px-3 font-mono font-bold text-on-surface">{f.scheduledTime}</td>
-                        <td className="py-3 px-3">
-                          <span className="font-mono font-bold text-on-surface mr-1.5">{f.stand}</span>
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded font-black ${
-                            f.equipmentUsage === 'HYDRANT' ? 'bg-sky-500/15 text-sky-500' : 'bg-amber-500/15 text-amber-500'
-                          }`}>
-                            {f.equipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono font-bold text-on-surface">
-                          {f.plannedLiters.toLocaleString()}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono font-black text-emerald-500">
-                          {f.actualLiters > 0 ? f.actualLiters.toLocaleString() : '—'}
-                        </td>
-                        <td className="py-3 px-3 text-right font-mono font-bold">
-                          {f.actualLiters > 0 ? (
-                            <span className={f.varianceLiters > 0 ? 'text-amber-500' : 'text-emerald-500'}>
-                              {f.varianceLiters > 0 ? '+' : ''}{f.variancePercent}%
-                            </span>
-                          ) : (
-                            <span className="text-on-surface-dim opacity-50">Pending</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <span className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase ${
-                              f.status === 'COMPLETED'
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : f.status === 'IN_PROGRESS'
-                                ? 'bg-primary/15 text-primary animate-pulse'
-                                : 'bg-surface-dim text-on-surface-dim border border-outline'
-                            }`}>
-                              {f.status}
-                            </span>
-                            {onStartJob && f.rawJob && f.status !== 'COMPLETED' && (
-                              <button
-                                onClick={() => onStartJob(f.rawJob!)}
-                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[9px] font-black uppercase"
-                              >
-                                Fuel
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 2: 12-HOUR PEAK BOTTLENECK & BRIDGING MATRIX */}
-        {activeDeckTab === 'bottleneck' && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <div className="xl:col-span-7 card-premium p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-black uppercase text-on-surface">
-                    Next 12-Hour Hydrant (HD) vs Refueller (RF) Turnaround Load
-                  </h3>
-                  <p className="text-[11px] text-on-surface-dim">
-                    Live turnaround capacity: {engine.operationalDispensersCount} HD units (~{Math.round(engine.operationalDispensersCount * 2.2)} flts/hr) • {engine.operationalRefuellersCount} RF units (~{Math.round(engine.operationalRefuellersCount * 1.6)} flts/hr)
-                  </p>
-                </div>
-                {setActiveView && (
-                  <button
-                    onClick={() => navTo('equipment')}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-[10px] font-black uppercase"
-                  >
-                    Open Fleet
-                  </button>
-                )}
-              </div>
-
-              <div className="w-full h-[260px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={engine.hourlyBottleneckMatrix} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
-                    <XAxis dataKey="hourLabel" tick={chartAxisTick} interval="preserveStartEnd" />
-                    <YAxis tick={chartAxisTick} allowDecimals={false} />
-                    <Tooltip contentStyle={tooltipContentStyle} />
-                    <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                    <Bar dataKey="hydrantFlights" name="Hydrant Flights" stackId="flt" fill="#0ea5e9" radius={[0, 0, 0, 0]} />
-                    <Bar dataKey="refuellerFlights" name="Refueller Flights" stackId="flt" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-
-            <div className="xl:col-span-5 card-premium p-4 sm:p-5 space-y-4">
-              <h3 className="text-sm font-black uppercase text-on-surface">Bowser Onboard Fuel & Bridging Readiness</h3>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">Onboard Bowser Stock</div>
-                  <div className="text-xl font-mono font-black text-primary mt-1">
-                    {fmtCompact(engine.mobileUsableStock)} L
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              {/* Daily Projected Sales Stacked Bar Chart */}
+              <div className="xl:col-span-7 card-premium p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface">
+                      Projected Daily Sales ({engine.forecastDaysCount} Days)
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      Scheduled flights (historical backlog calibrated) + Seaplane + Marine Loading + Ad-Hoc
+                    </p>
                   </div>
-                  <div className="text-[10px] text-on-surface-dim mt-0.5">{engine.operationalRefuellersCount} active refuellers</div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">6h RF Queued Demand</div>
-                  <div className="text-xl font-mono font-black text-amber-500 mt-1">
-                    {fmtCompact(engine.upcomingRefuellerDemandNext6h)} L
-                  </div>
-                  <div className="text-[10px] text-on-surface-dim mt-0.5">{engine.upcomingRefuellerFlightsNext6h} bowser flights</div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">Today's Bridging Moves</div>
-                  <div className="text-xl font-mono font-black text-emerald-500 mt-1">
-                    {fmtCompact(engine.todayBridgingInternal)} L
-                  </div>
-                  <div className="text-[10px] text-on-surface-dim mt-0.5">{engine.todayBridgingTrips} loading trips</div>
-                </div>
-                <div className={`p-3.5 rounded-2xl border ${
-                  engine.bowserBridgingDeficitNext6h > 0 ? 'bg-error/10 border-error/40' : 'bg-emerald-500/10 border-emerald-500/30'
-                }`}>
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">6h Bridging Deficit</div>
-                  <div className={`text-xl font-mono font-black mt-1 ${engine.bowserBridgingDeficitNext6h > 0 ? 'text-error' : 'text-emerald-500'}`}>
-                    {engine.bowserBridgingDeficitNext6h > 0 ? `${fmtCompact(engine.bowserBridgingDeficitNext6h)} L` : 'COVERED'}
-                  </div>
-                  <div className="text-[10px] text-on-surface-dim mt-0.5">
-                    {engine.bowserBridgingDeficitNext6h > 0 ? 'Dispatch bridging load' : 'Sufficient bowser stock'}
+                  <div className="flex items-center gap-1.5">
+                    {engine.selectedFuelType === FuelType.JET_A1 && (
+                      <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline">
+                        {(['ALL', 'INT', 'DOM'] as const).map(cat => (
+                          <button
+                            key={cat}
+                            onClick={() => engine.setForecastCategoryFilter(cat)}
+                            className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                              engine.forecastCategoryFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    <select
+                      value={engine.forecastDaysCount}
+                      onChange={e => engine.setForecastDaysCount(Number(e.target.value))}
+                      className="min-h-[32px] px-2.5 py-1 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface"
+                    >
+                      <option value={7}>7 Days</option>
+                      <option value={14}>14 Days</option>
+                      <option value={30}>30 Days</option>
+                    </select>
                   </div>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap gap-2 pt-1">
-                {setActiveView && (
+                {engine.selectedFuelType !== FuelType.JET_A1 ? (
+                  <div className="w-full h-[290px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={engine.simulationData.slice(0, engine.forecastDaysCount)} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
+                        <XAxis dataKey="dateShort" tick={chartAxisTick} interval="preserveStartEnd" />
+                        <YAxis tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} width={52} />
+                        <Tooltip contentStyle={tooltipContentStyle} formatter={(v: any, name: any) => [`${Number(v || 0).toLocaleString()} L`, name]} />
+                        <Bar dataKey="dailyDemand" name={`Projected ${engine.selectedFuelType} Sales`} fill="#0284c7" radius={[5, 5, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                ) : engine.predictiveScheduleData.length === 0 ? (
+                  <div className="py-12 px-4 text-center rounded-2xl border border-dashed border-outline space-y-2">
+                    <Calendar className="w-7 h-7 text-on-surface-dim/50 mx-auto" />
+                    <p className="text-xs font-bold text-on-surface">No Active Master Schedules Loaded</p>
+                    <p className="text-xs text-on-surface-dim max-w-md mx-auto">
+                      Seasonal flight schedules are managed by System Administrators to drive flight-level demand projections.
+                    </p>
+                    {isAdmin && setActiveView && (
+                      <button
+                        onClick={() => navTo('admin')}
+                        className="mt-2 px-3.5 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20"
+                      >
+                        Open System Settings
+                      </button>
+                    )}
+                  </div>
+                ) : (
                   <>
-                    <button onClick={() => navTo('bridging')} className="min-h-[42px] flex-1 px-3 py-2 rounded-xl bg-primary/10 text-primary text-[10px] font-black uppercase">
-                      Open Bridging
-                    </button>
-                    <button onClick={() => navTo('briefing')} className="min-h-[42px] flex-1 px-3 py-2 rounded-xl bg-surface-dim border border-outline text-on-surface text-[10px] font-black uppercase">
-                      Shift Crew ({engine.activeShiftCrewCount})
-                    </button>
+                    <div className="w-full h-[290px]">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={engine.predictiveScheduleData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
+                          <XAxis dataKey="dateShort" tick={chartAxisTick} interval="preserveStartEnd" />
+                          <YAxis tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} width={52} />
+                          <Tooltip
+                            contentStyle={tooltipContentStyle}
+                            labelFormatter={(_, payload) => {
+                              const r = payload?.[0]?.payload;
+                              if (!r) return '';
+                              const extra = r.singleDayNotes && r.singleDayNotes.length > 0
+                                ? ` · Single-Day: ${r.singleDayNotes.join(', ')}`
+                                : '';
+                              return `${r.dayName}, ${r.date} (${r.scheduledFlightCount} dep. flights)${extra}`;
+                            }}
+                            formatter={(v: any, name: any) => [`${Number(v || 0).toLocaleString()} L`, name]}
+                          />
+                          <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
+                          {engine.forecastCategoryFilter !== 'DOM' && (
+                            <Bar dataKey="intBlendedUplift" name="Scheduled INT" stackId="demand" fill="#0284c7" />
+                          )}
+                          {engine.forecastCategoryFilter !== 'INT' && (
+                            <Bar dataKey="domBlendedUplift" name="Scheduled DOM" stackId="demand" fill="#06b6d4" />
+                          )}
+                          {engine.forecastCategoryFilter === 'ALL' && engine.predictiveScheduleData.some(d => d.seaplaneUplift > 0) && (
+                            <Bar dataKey="seaplaneUplift" name="Seaplane" stackId="demand" fill="#6366f1" />
+                          )}
+                          {engine.forecastCategoryFilter === 'ALL' && engine.predictiveScheduleData.some(d => d.marineUplift > 0) && (
+                            <Bar dataKey="marineUplift" name="Marine Loading" stackId="demand" fill="#f59e0b" />
+                          )}
+                          {engine.forecastCategoryFilter === 'ALL' && engine.predictiveScheduleData.some(d => d.adhocUplift > 0) && (
+                            <Bar dataKey="adhocUplift" name="Ad-Hoc Movements" stackId="demand" fill="#a855f7" radius={[4, 4, 0, 0]} />
+                          )}
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/50 text-[10px] font-mono text-on-surface-dim">
+                      <span>
+                        Non-scheduled baseline: Seaplane {fmtCompact(engine.effectiveSeaplaneDailyAvg)}/d · Ad-Hoc {fmtCompact(engine.effectiveAdhocDailyAvg)}/d · Marine {fmtCompact(engine.effectiveMarineDailyAvg)}/d
+                      </span>
+                      {engine.upcomingSingleDayProjections.length > 0 && (
+                        <span className="text-primary font-bold">
+                          +{engine.upcomingSingleDayProjections.length} single-day projection(s) active
+                        </span>
+                      )}
+                    </div>
                   </>
                 )}
               </div>
+
+              {/* Top Operating Carriers (Historical-Calibrated & Frequency-Transparent) */}
+              <div className="xl:col-span-5 card-premium p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface flex items-center gap-1.5">
+                      Top Carriers by Projected Uplift
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      Next {engine.forecastDaysCount}d · Historical avg/flt × active schedule frequency
+                    </p>
+                  </div>
+                </div>
+
+                {engine.topAirlinesSummary.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-on-surface-dim">
+                    {engine.selectedFuelType === FuelType.JET_A1
+                      ? 'No scheduled Jet A-1 carriers found in the selected window.'
+                      : 'Carrier breakdown applies to Jet A-1 aviation schedules.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-[295px] overflow-y-auto custom-scrollbar pr-1">
+                    {engine.topAirlinesSummary.slice(0, 12).map(row => (
+                      <div key={`${row.airline}-${row.scope}`} className="p-2.5 rounded-xl bg-surface-dim/60 border border-outline/60 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-bold text-on-surface truncate">{row.airline}</span>
+                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
+                              row.scope === 'DOM'
+                                ? 'bg-cyan-500/15 text-cyan-500'
+                                : 'bg-primary/15 text-primary'
+                            }`}>
+                              {row.scope}
+                            </span>
+                          </div>
+                          <div className="font-mono font-bold text-on-surface shrink-0">
+                            {fmtCompact(row.avgDailyUpliftLiters)} L/d
+                            <span className="text-[10px] text-on-surface-dim font-normal ml-1.5">({row.sharePercent}%)</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 rounded-full bg-surface overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${row.scope === 'DOM' ? 'bg-cyan-500' : 'bg-primary'}`}
+                              style={{ width: `${Math.min(100, row.sharePercent * 2.5)}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-mono text-on-surface-dim shrink-0">
+                            ~{fmtCompact(row.avgPerFlightLiters)} L/flt · {row.avgDailyFlights}/d ({row.totalFlights} flts)
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="text-[10px] text-on-surface-dim flex items-center gap-1.5 pt-1 border-t border-outline/50">
+                  <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>Calibrated from MACL historical refueling backlog (reflects actual airline tankering).</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Expandable Today's Live Flight Fuel Queue */}
+            <div className="card-premium p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowLiveFlightQueue(v => !v)}
+                  className="flex items-center gap-2.5 text-left"
+                >
+                  <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                    <Plane className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                      Today&apos;s Live Flight Fuel Queue ({engine.liveFlightDemandFeed.length} Flights)
+                      {showLiveFlightQueue ? <ChevronUp className="w-4 h-4 text-on-surface-dim" /> : <ChevronDown className="w-4 h-4 text-on-surface-dim" />}
+                    </h3>
+                    <p className="text-xs text-on-surface-dim">
+                      Live FIDS, Into-Plane, Domestic &amp; Ad-Hoc planned vs actual uplift variance
+                    </p>
+                  </div>
+                </button>
+
+                {showLiveFlightQueue && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-on-surface-dim absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={flightSearch}
+                        onChange={e => setFlightSearch(e.target.value)}
+                        placeholder="Flight, dest, A/C…"
+                        className="pl-8 pr-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs text-on-surface outline-none focus:border-primary w-40"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 bg-surface-dim p-0.5 rounded-xl border border-outline">
+                      {(['ALL', 'INT', 'DOM', 'ADHOC'] as const).map(cat => (
+                        <button
+                          key={cat}
+                          onClick={() => setFlightFeedFilter(cat)}
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${
+                            flightFeedFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {showLiveFlightQueue && (
+                <div className="overflow-x-auto -mx-5 sm:mx-0">
+                  <table className="w-full text-left border-collapse min-w-[740px]">
+                    <thead>
+                      <tr className="border-b border-outline text-[10px] font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
+                        <th className="py-2.5 px-3">Flight / Scope</th>
+                        <th className="py-2.5 px-3">Destination</th>
+                        <th className="py-2.5 px-3">Aircraft</th>
+                        <th className="py-2.5 px-3">STD / Stand</th>
+                        <th className="py-2.5 px-3 text-right">Planned (L)</th>
+                        <th className="py-2.5 px-3 text-right">Actual (L)</th>
+                        <th className="py-2.5 px-3 text-right">Variance</th>
+                        <th className="py-2.5 px-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline/50 text-xs">
+                      {filteredFlightFeed.length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="py-8 text-center text-on-surface-dim">
+                            No flights matched for today ({engine.serverClock.mvtDate} MVT).
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredFlightFeed.slice(0, 60).map(f => (
+                          <tr key={f.id} className="hover:bg-surface-dim/40 transition-colors">
+                            <td className="py-2.5 px-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-bold text-on-surface">{f.flightNumber}</span>
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded font-black uppercase ${
+                                  f.category === 'ADHOC' ? 'bg-purple-500/15 text-purple-500'
+                                  : f.category === 'DOM' ? 'bg-cyan-500/15 text-cyan-500'
+                                  : 'bg-primary/15 text-primary'
+                                }`}>
+                                  {f.category}
+                                </span>
+                                {f.isSwapOrAddition && (
+                                  <span className="text-[9px] px-1.5 py-0.5 rounded bg-warning/15 text-warning font-bold" title={f.swapNote}>
+                                    SWAP
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono font-bold text-on-surface">{f.endpointAirport}</td>
+                            <td className="py-2.5 px-3 text-on-surface-dim">
+                              <span className="font-semibold text-on-surface">{f.aircraftType}</span>
+                              {f.aircraftReg && f.aircraftReg !== 'TBA' && <span className="ml-1 opacity-70">· {f.aircraftReg}</span>}
+                            </td>
+                            <td className="py-2.5 px-3 font-mono">
+                              <span className="font-bold text-on-surface">{f.scheduledTime}</span>
+                              <span className="text-on-surface-dim ml-1.5">{f.stand}</span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold text-on-surface">
+                              {f.plannedLiters.toLocaleString()}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-500">
+                              {f.actualLiters > 0 ? f.actualLiters.toLocaleString() : '—'}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-mono font-semibold">
+                              {f.actualLiters > 0 ? (
+                                <span className={Math.abs(f.variancePercent) > 15 ? 'text-amber-500' : 'text-emerald-500'}>
+                                  {f.varianceLiters > 0 ? '+' : ''}{f.variancePercent}%
+                                </span>
+                              ) : (
+                                <span className="text-on-surface-dim opacity-50">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                                  f.status === 'COMPLETED'
+                                    ? 'bg-emerald-500/15 text-emerald-500'
+                                    : f.status === 'IN_PROGRESS'
+                                    ? 'bg-primary/15 text-primary'
+                                    : 'bg-surface-dim text-on-surface-dim border border-outline'
+                                }`}>
+                                  {f.status}
+                                </span>
+                                {onStartJob && f.rawJob && f.status !== 'COMPLETED' && (
+                                  <button
+                                    onClick={() => onStartJob(f.rawJob!)}
+                                    className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/20 text-[10px] font-bold"
+                                  >
+                                    Fuel
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* TAB 3: TANK FARM MATRIX, TANKER PIPELINE & ORDER ESTIMATOR */}
-        {activeDeckTab === 'supply' && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            {/* Tanker Replenishment Pipeline */}
-            <div className="xl:col-span-7 card-premium p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-black uppercase text-on-surface">
-                    Live Tanker Replenishment Pipeline ({engine.selectedFuelType})
-                  </h3>
-                  <p className="text-[11px] text-on-surface-dim">
-                    Synced across Executive, Tanker Discharge & Forecast with projected arrival ullage check
-                  </p>
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* TAB 2: NFF ULLAGE, TANK FARM & TANKER PLANNING (ZERO FINANCE!)        */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'supply' && (
+          <div className="space-y-5">
+            {/* NFF MAIN TANKS ULLAGE BREAKDOWN CARD */}
+            {engine.nffSummary.tanks.length > 0 && (
+              <div className="card-premium p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                      <Droplets className="w-4 h-4 text-sky-500" />
+                      New Fuel Farm (NFF) Main Tanks — Stock &amp; Available Ullage
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      Primary tanker receiving capacity across {engine.nffSummary.tankCount} NFF main tanks ({fmtCompact(engine.nffSummary.capacityLiters)} L total capacity)
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs font-mono">
+                    <span className="px-3 py-1 rounded-xl bg-sky-500/10 text-sky-500 border border-sky-500/25 font-bold">
+                      Available Ullage: {fmtCompact(engine.nffSummary.ullageLiters)} L ({engine.nffSummary.freePercent}%)
+                    </span>
+                    {setActiveView && (
+                      <button
+                        onClick={() => navTo('stock')}
+                        className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20"
+                      >
+                        Open Stock
+                      </button>
+                    )}
+                  </div>
                 </div>
-                {setActiveView && (
-                  <button
-                    onClick={() => navTo('marine')}
-                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-[10px] font-black uppercase"
-                  >
-                    Tanker Ops
-                  </button>
-                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {engine.nffSummary.tanks.map(tank => (
+                    <div
+                      key={tank.id}
+                      className={`p-4 rounded-2xl border space-y-2.5 ${
+                        tank.isIsolated
+                          ? 'bg-error/[0.05] border-error/30 opacity-75'
+                          : tank.isServiceTank
+                          ? 'bg-primary/[0.05] border-primary/35'
+                          : 'bg-surface-dim/60 border-outline/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-on-surface">{tank.name}</span>
+                        {tank.isIsolated ? (
+                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-error/15 text-error">ISOLATED</span>
+                        ) : tank.isServiceTank ? (
+                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-primary/15 text-primary">SERVICE TANK</span>
+                        ) : (
+                          <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-surface text-on-surface-dim border border-outline">STANDBY</span>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                        <div>
+                          <div className="text-[9px] uppercase text-on-surface-dim">Usable Stock</div>
+                          <div className="text-base font-black text-on-surface">{fmtCompact(tank.usableLiters)} L</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-[9px] uppercase text-sky-500">Available Ullage</div>
+                          <div className="text-base font-black text-sky-500">{fmtCompact(tank.ullageLiters)} L</div>
+                        </div>
+                      </div>
+
+                      <div className="w-full h-2.5 rounded-full bg-surface overflow-hidden border border-outline/40">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all duration-500"
+                          style={{ width: `${tank.fillPercent}%` }}
+                        />
+                      </div>
+
+                      <div className="flex justify-between text-[10px] font-mono text-on-surface-dim">
+                        <span>Gross: {fmtCompact(tank.grossLiters)} L ({tank.fillPercent}%)</span>
+                        <span>Cap: {fmtCompact(tank.capacityLiters)} L</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              {/* All Tank Farm Zones Breakdown */}
+              <div className="xl:col-span-6 card-premium p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface">
+                      Full Depot Inventory ({engine.selectedFuelType})
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      Excludes tank bottoms ({fmtCompact(engine.deadStockVolume)} L) &amp; recovery ({fmtCompact(engine.recoveryTankVolume)} L)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {engine.tankFarmBreakdown.map(zone => (
+                    <div key={zone.zone} className="p-3.5 rounded-2xl bg-surface-dim/60 border border-outline/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="font-bold text-on-surface">{zone.zone}</span>
+                          <span className="text-[11px] text-on-surface-dim ml-2">({zone.tankCount} units)</span>
+                        </div>
+                        <div className="font-mono font-bold text-on-surface">
+                          {fmtCompact(zone.usableLiters)} L usable
+                          <span className="text-on-surface-dim font-normal ml-1.5">/ {fmtCompact(zone.capacityLiters)} L</span>
+                        </div>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all duration-500"
+                          style={{ width: `${zone.fillPercent}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[10px] font-mono text-on-surface-dim">
+                        <span>Gross: {fmtCompact(zone.grossLiters)} L ({zone.fillPercent}%)</span>
+                        <span>Ullage: {fmtCompact(zone.ullageLiters)} L</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <div className="overflow-x-auto -mx-4 sm:mx-0">
-                <table className="w-full text-left border-collapse min-w-[620px]">
-                  <thead>
-                    <tr className="border-b border-outline text-[10px] font-black uppercase tracking-widest text-on-surface-dim bg-surface-dim/40">
-                      <th className="py-2.5 px-3">Vessel / Parcel</th>
-                      <th className="py-2.5 px-3">ETA (MVT)</th>
-                      <th className="py-2.5 px-3 text-right">Volume</th>
-                      <th className="py-2.5 px-3 text-right">Proj. Ullage</th>
-                      <th className="py-2.5 px-3 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline/50 text-xs">
-                    {engine.upcomingShipments.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-on-surface-dim font-bold">
-                          No tankers scheduled for {engine.selectedFuelType}.
-                        </td>
-                      </tr>
-                    ) : (
-                      engine.upcomingShipments.map(ship => (
-                        <tr key={ship.id} className="hover:bg-surface-dim/40">
-                          <td className="py-3 px-3">
-                            <div className="font-black text-on-surface">{ship.vessel}</div>
-                            <div className="text-[10px] font-mono text-on-surface-dim">{ship.shipmentNo}</div>
-                          </td>
-                          <td className="py-3 px-3 font-mono">
-                            <div className="font-bold text-on-surface">{ship.adjustedArrivalDate}</div>
-                            <div className="text-[10px] text-primary font-bold">in {ship.etaDays} days</div>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono font-black text-on-surface">
-                            {fmtCompact(ship.quantityLiters)} L
-                            <div className="text-[10px] text-on-surface-dim font-normal">{ship.orderQtyMt.toLocaleString()} MT</div>
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono">
-                            <span className={ship.ullageRisk ? 'text-error font-black' : 'text-emerald-500 font-bold'}>
-                              {fmtCompact(ship.projectedUllageOnArrival || 0)} L
-                            </span>
-                            {ship.ullageRisk && (
-                              <div className="text-[9px] font-black text-error uppercase">Ullage Overflow!</div>
-                            )}
-                          </td>
-                          <td className="py-3 px-3 text-right">
-                            <span className={`text-[9px] px-2 py-0.5 rounded-full font-black uppercase ${
-                              ship.status === 'CONFIRMED' || ship.status === 'DISCHARGING'
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : ship.status === 'DELAYED'
-                                ? 'bg-warning/15 text-warning'
-                                : 'bg-primary/15 text-primary'
-                            }`}>
-                              {ship.status}
-                            </span>
-                          </td>
+              {/* Upcoming Tanker Pipeline (Strictly Future/Active Arrivals!) */}
+              <div className="xl:col-span-6 card-premium p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                      <Ship className="w-4 h-4 text-emerald-500" />
+                      Upcoming Tanker Arrivals
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      Active &amp; future vessels checked against NFF receiving ullage (ASTM {engine.litersPerMt} L/MT)
+                    </p>
+                  </div>
+                  {setActiveView && (
+                    <button
+                      onClick={() => navTo('marine')}
+                      className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20"
+                    >
+                      Tanker Ops
+                    </button>
+                  )}
+                </div>
+
+                {engine.upcomingShipments.length === 0 ? (
+                  <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-outline space-y-1.5">
+                    <Ship className="w-7 h-7 text-on-surface-dim/50 mx-auto" />
+                    <p className="text-xs font-bold text-on-surface">No Upcoming {engine.selectedFuelType} Tankers Scheduled</p>
+                    <p className="text-xs text-on-surface-dim">
+                      Add future confirmed arrivals in Executive or Tanker Discharge to automatically include inflows.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto -mx-5 sm:mx-0">
+                    <table className="w-full text-left border-collapse min-w-[500px]">
+                      <thead>
+                        <tr className="border-b border-outline text-[10px] font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
+                          <th className="py-2.5 px-3">Vessel</th>
+                          <th className="py-2.5 px-3">ETA (MVT)</th>
+                          <th className="py-2.5 px-3 text-right">Parcel</th>
+                          <th className="py-2.5 px-3 text-right">NFF Ullage on ETA</th>
+                          <th className="py-2.5 px-3 text-right">Status</th>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      </thead>
+                      <tbody className="divide-y divide-outline/50 text-xs">
+                        {engine.upcomingShipments.map(ship => (
+                          <tr key={ship.id} className="hover:bg-surface-dim/40">
+                            <td className="py-3 px-3">
+                              <div className="font-bold text-on-surface">{ship.vessel}</div>
+                              <div className="text-[10px] font-mono text-on-surface-dim">{ship.shipmentNo}</div>
+                            </td>
+                            <td className="py-3 px-3 font-mono">
+                              <div className="font-semibold text-on-surface">{ship.adjustedArrivalDate}</div>
+                              <div className="text-[10px] text-primary font-bold">in {ship.etaDays} days</div>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono">
+                              <div className="font-bold text-on-surface">{fmtCompact(ship.quantityLiters)} L</div>
+                              <div className="text-[10px] text-on-surface-dim">{ship.orderQtyMt.toLocaleString()} MT</div>
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono">
+                              <span className={ship.ullageRisk ? 'text-error font-bold' : 'text-emerald-500 font-semibold'}>
+                                {fmtCompact(ship.projectedUllageOnArrival)} L
+                              </span>
+                              <div className={`text-[10px] font-bold ${ship.ullageRisk ? 'text-error' : 'text-emerald-500/80'}`}>
+                                {ship.ullageRisk ? 'Ullage Tight' : 'Fits Safely'}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-right">
+                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                                ship.status === 'CONFIRMED' || ship.status === 'DISCHARGING'
+                                  ? 'bg-emerald-500/15 text-emerald-500'
+                                  : ship.status === 'DELAYED'
+                                  ? 'bg-warning/15 text-warning'
+                                  : 'bg-primary/15 text-primary'
+                              }`}>
+                                {ship.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {engine.pastShipmentsHiddenCount > 0 && (
+                  <div className="text-[11px] text-on-surface-dim flex items-center gap-1.5">
+                    <Info className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <span>{engine.pastShipmentsHiddenCount} past/completed vessel arrival(s) automatically excluded from upcoming inflows.</span>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-surface-dim/60 border border-outline/60 text-[11px] text-on-surface-dim flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-on-surface">JIG 2 / EI-JIG 1530 Settling Reminder:</strong> Plan receiving NFF tanks for minimum 1 hr/ft settling and lab recertification before hydrant release.
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Shipments-Aware Order Estimator + 1-Click Raise PR */}
-            <div className="xl:col-span-5 card-premium p-4 sm:p-5 space-y-4">
-              <h3 className="text-sm font-black uppercase text-on-surface">
-                Shipments-Aware Procurement Estimator
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Standalone Operational Replenishment Planning Worksheet (NO Finance Coupling!) */}
+            <div className="card-premium p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
-                    Daily Burn Rate (L/day)
+                  <h3 className="text-sm font-black text-on-surface">Replenishment Planning Worksheet</h3>
+                  <p className="text-xs text-on-surface-dim mt-0.5">
+                    Estimate required replenishment volume in Liters &amp; Metric Tons based on remaining usable stock, upcoming tankers, and target cover date
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[10px] font-bold text-on-surface-dim">
+                  <Info className="w-3 h-3 text-primary" /> Operational Advisory Only
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
+                    Target Cover Date
+                  </label>
+                  <input
+                    type="date"
+                    value={targetDate}
+                    onChange={e => setTargetDate(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
+                    Daily Sales Rate (L/day)
                   </label>
                   <input
                     type="text"
                     inputMode="decimal"
                     value={engine.burnRateInput}
                     onChange={e => engine.setBurnRateInput(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-bold text-sm text-on-surface"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
                   />
                 </div>
                 <div>
-                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
                     Safe Reserve Buffer (L)
                   </label>
                   <input
@@ -1165,194 +1400,285 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     inputMode="decimal"
                     value={engine.customReserveInput}
                     onChange={e => engine.setCustomReserveInput(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-bold text-sm text-on-surface"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
-                    Target Horizon Date
-                  </label>
-                  <input
-                    type="date"
-                    value={targetDate}
-                    onChange={e => setTargetDate(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-bold text-sm text-on-surface"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
-                    Platts Reference (USD/bbl)
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={plattsInput}
-                    onChange={e => setPlattsInput(e.target.value)}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-bold text-sm text-on-surface"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
                   />
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-surface-dim border border-outline space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-on-surface-dim">Confirmed Arrivals ({diffDays}d):</span>
-                  <span className="font-mono font-bold text-emerald-500">+{incomingBeforeTarget.toLocaleString()} L</span>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
+                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Projected Sales ({diffDays}d)</div>
+                  <div className="text-lg font-mono font-black text-on-surface mt-1">
+                    {fmtCompact(projectedConsumption)} L
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-on-surface-dim">Projected Stock on {targetDate}:</span>
-                  <span className={`font-mono font-black ${projectedStockAtTarget < parsedReserve ? 'text-error' : 'text-on-surface'}`}>
-                    {Math.round(projectedStockAtTarget).toLocaleString()} L
-                  </span>
+                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Upcoming Tankers ({diffDays}d)</div>
+                  <div className="text-lg font-mono font-black text-emerald-500 mt-1">
+                    +{fmtCompact(incomingBeforeTarget)} L
+                  </div>
                 </div>
-                <div className="flex justify-between pt-2 border-t border-outline">
-                  <span className="font-black uppercase text-on-surface">Recommended Order:</span>
-                  <span className="font-mono font-black text-base text-primary">
-                    {recommendedOrderAtTarget.toLocaleString()} L
-                  </span>
+                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Proj. Stock on {targetDate}</div>
+                  <div className={`text-lg font-mono font-black mt-1 ${projectedStockAtTarget < parsedReserve ? 'text-error' : 'text-on-surface'}`}>
+                    {fmtCompact(projectedStockAtTarget)} L
+                  </div>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-primary/[0.08] border border-primary/25">
+                  <div className="text-[10px] font-bold uppercase text-primary">Suggested Replenishment</div>
+                  <div className="text-lg font-mono font-black text-primary mt-1">
+                    {advisoryOrderLiters > 0 ? `${fmtCompact(advisoryOrderLiters)} L` : 'Sufficient'}
+                  </div>
+                  {advisoryOrderLiters > 0 && (
+                    <div className="text-[10px] font-mono text-on-surface-dim">≈ {advisoryOrderMt.toLocaleString()} MT</div>
+                  )}
                 </div>
               </div>
-
-              {canModifyOps && (
-                <button
-                  onClick={() => handleRaisePR(recommendedOrderAtTarget || Math.round(engine.effectiveDailyBurnRate * 10))}
-                  className="w-full min-h-[46px] rounded-2xl kinetic-gradient text-white text-xs font-black uppercase tracking-widest shadow-premium flex items-center justify-center gap-2 active:scale-[0.98] transition-all"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  Create Finance Procurement PR ({fmtCompact(recommendedOrderAtTarget || Math.round(engine.effectiveDailyBurnRate * 10))} L)
-                </button>
-              )}
             </div>
           </div>
         )}
 
-        {/* TAB 4: PREDICTIVE SCHEDULE HORIZON & COMMERCIAL PROJECTION */}
-        {activeDeckTab === 'schedule_commercial' && (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            {/* Predictive Schedule Horizon */}
-            <div className="xl:col-span-7 card-premium p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {/* TAB 3: SCENARIO LAB & RAMP OPERATIONS                                 */}
+        {/* ══════════════════════════════════════════════════════════════════════ */}
+        {activeTab === 'scenarios' && (
+          <div className="space-y-5">
+            <div className="card-premium p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-black uppercase text-on-surface">
-                    Predictive Schedule Horizon ({engine.forecastDaysCount} Days)
+                  <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                    <Sliders className="w-4 h-4 text-primary" />
+                    What-If Stress Testing Lab
                   </h3>
-                  <p className="text-[11px] text-on-surface-dim">
-                    Uploaded Master Schedules blended with historical uplift trends (scoped independently from main tank farm curve)
+                  <p className="text-xs text-on-surface-dim mt-0.5">
+                    Simulate demand surges, tanker delays, extra charters, or NFF tank isolation safely without altering live data
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline">
-                    {(['ALL', 'INT', 'DOM'] as const).map(cat => (
-                      <button
-                        key={cat}
-                        onClick={() => engine.setForecastCategoryFilter(cat)}
-                        className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[10px] font-black uppercase ${
-                          engine.forecastCategoryFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                  <select
-                    value={engine.forecastDaysCount}
-                    onChange={e => engine.setForecastDaysCount(Number(e.target.value))}
-                    className="input-compact min-h-[34px] px-2.5 py-1 rounded-xl bg-surface-dim border border-outline text-[10px] font-black"
-                  >
-                    <option value={7}>7 Days</option>
-                    <option value={14}>14 Days</option>
-                    <option value={30}>30 Days</option>
-                  </select>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { label: 'Baseline', fn: () => engine.resetWhatIf() },
+                    { label: 'Peak +20%', fn: () => { engine.setDemandSurgePercent(20); engine.setExtraChartersPerDay(3); } },
+                    { label: 'Monsoon -15%', fn: () => { engine.setDemandSurgePercent(-15); engine.setExtraChartersPerDay(0); } },
+                    { label: 'Tanker +5d Delay', fn: () => engine.setVesselDelayDays(5) },
+                  ].map(preset => (
+                    <button
+                      key={preset.label}
+                      onClick={preset.fn}
+                      className="min-h-[34px] px-3 py-1 rounded-xl bg-surface-dim border border-outline text-xs font-semibold text-on-surface-dim hover:text-primary hover:border-primary/40 transition-colors"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                  {engine.hasActiveWhatIf && (
+                    <button
+                      onClick={engine.resetWhatIf}
+                      className="min-h-[34px] px-3 py-1 rounded-xl bg-error/10 border border-error/30 text-error text-xs font-bold inline-flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Reset
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {engine.predictiveScheduleData.length === 0 ? (
-                <div className="py-12 text-center text-xs text-on-surface-dim border border-dashed border-outline rounded-2xl">
-                  No active Jet A-1 master schedules loaded for predictive horizon.
+              {engine.hasActiveWhatIf && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="font-bold text-amber-500">Scenario Impact vs Baseline</div>
+                  <div className="flex flex-wrap items-center gap-4 font-mono">
+                    <span className="text-on-surface-dim">
+                      Baseline: <strong className="text-on-surface">{engine.baselineDaysStockWillLast}d</strong>
+                    </span>
+                    <span className="text-on-surface-dim">
+                      Simulated: <strong className="text-amber-500">{engine.daysStockWillLast}d</strong>
+                      <span className="ml-1">
+                        ({(engine.daysStockWillLast - engine.baselineDaysStockWillLast) >= 0 ? '+' : ''}
+                        {(engine.daysStockWillLast - engine.baselineDaysStockWillLast).toFixed(1)}d)
+                      </span>
+                    </span>
+                    <span className="text-on-surface-dim">
+                      Reserve Hit: <strong className="text-on-surface">{engine.criticalDateStr}</strong>
+                    </span>
+                  </div>
                 </div>
-              ) : (
-                <div className="w-full h-[260px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={engine.predictiveScheduleData} margin={{ top: 8, right: 8, left: -10, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
-                      <XAxis dataKey="dayName" tick={chartAxisTick} interval="preserveStartEnd" />
-                      <YAxis tick={chartAxisTick} tickFormatter={v => fmtCompact(v)} />
-                      <Tooltip
-                        contentStyle={tooltipContentStyle}
-                        formatter={(v: any, name: any) => [`${Number(v || 0).toLocaleString()} L`, name]}
-                      />
-                      <Legend wrapperStyle={{ fontSize: '10px', fontWeight: 700 }} />
-                      <Bar dataKey="blendedEstimateUplift" name="Blended Estimate" fill="#0284c7" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="predictedScheduleUplift" name="Schedule Model" fill="#10b981" opacity={0.7} radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-surface-dim/60 p-4 rounded-2xl border border-outline/70">
+                  <div className="flex justify-between text-xs font-bold mb-2">
+                    <span className="text-on-surface-dim">Demand Change</span>
+                    <span className={`font-mono ${engine.demandSurgePercent > 0 ? 'text-error' : engine.demandSurgePercent < 0 ? 'text-emerald-500' : 'text-primary'}`}>
+                      {engine.demandSurgePercent > 0 ? `+${engine.demandSurgePercent}%` : `${engine.demandSurgePercent}%`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-30}
+                    max={60}
+                    step={5}
+                    value={engine.demandSurgePercent}
+                    onChange={e => engine.setDemandSurgePercent(Number(e.target.value))}
+                    className="w-full accent-primary cursor-pointer"
+                  />
+                </div>
+
+                <div className="bg-surface-dim/60 p-4 rounded-2xl border border-outline/70">
+                  <div className="flex justify-between text-xs font-bold mb-2">
+                    <span className="text-on-surface-dim">Tanker Arrival Delay</span>
+                    <span className={`font-mono ${engine.vesselDelayDays > 0 ? 'text-warning' : 'text-primary'}`}>
+                      +{engine.vesselDelayDays} Days
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={14}
+                    step={1}
+                    value={engine.vesselDelayDays}
+                    onChange={e => engine.setVesselDelayDays(Number(e.target.value))}
+                    className="w-full accent-primary cursor-pointer"
+                  />
+                </div>
+
+                <div className="bg-surface-dim/60 p-4 rounded-2xl border border-outline/70">
+                  <div className="flex justify-between text-xs font-bold mb-2">
+                    <span className="text-on-surface-dim">Extra Ad-Hoc Charters / Day</span>
+                    <span className={`font-mono ${engine.extraChartersPerDay > 0 ? 'text-amber-500' : 'text-primary'}`}>
+                      +{engine.extraChartersPerDay} ({fmtCompact(engine.extraChartersPerDay * 32000)} L)
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={15}
+                    step={1}
+                    value={engine.extraChartersPerDay}
+                    onChange={e => engine.setExtraChartersPerDay(Number(e.target.value))}
+                    disabled={engine.selectedFuelType !== FuelType.JET_A1}
+                    className="w-full accent-primary cursor-pointer disabled:opacity-40"
+                  />
+                </div>
+              </div>
+
+              {engine.activeTanks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] font-bold text-on-surface-dim mr-1">
+                    Simulate Tank Outage:
+                  </span>
+                  {engine.activeTanks
+                    .filter(t => t.id !== 'tk106' && !t.name.toLowerCase().includes('recovery'))
+                    .map(tank => {
+                      const isIso = engine.isolatedTankIds.includes(tank.id);
+                      return (
+                        <button
+                          key={tank.id}
+                          onClick={() => engine.toggleIsolatedTank(tank.id)}
+                          className={`min-h-[32px] px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold border transition-all ${
+                            isIso
+                              ? 'bg-error/15 text-error border-error/40 line-through'
+                              : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
+                          }`}
+                        >
+                          {tank.name} ({fmtCompact(tank.currentLevel)})
+                        </button>
+                      );
+                    })}
                 </div>
               )}
             </div>
 
-            {/* Live Commercial & Finance Watch */}
-            <div className="xl:col-span-5 card-premium p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-black uppercase text-on-surface">
-                  Live Commercial & Finance Pulse
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+              <div className="xl:col-span-7 card-premium p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                      <Gauge className="w-4 h-4 text-primary" />
+                      Next 12-Hour Ramp Turnaround Load
+                    </h3>
+                    <p className="text-xs text-on-surface-dim mt-0.5">
+                      QC-verified fleet: {engine.operationalDispensersCount} HD (~{Math.round(engine.operationalDispensersCount * 2.2)} flt/h) · {engine.operationalRefuellersCount} RF (~{Math.round(engine.operationalRefuellersCount * 1.6)} flt/h)
+                    </p>
+                  </div>
+                  {setActiveView && (
+                    <button
+                      onClick={() => navTo('equipment')}
+                      className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20"
+                    >
+                      Open Fleet
+                    </button>
+                  )}
+                </div>
+
+                <div className="w-full h-[250px]">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={engine.hourlyBottleneckMatrix} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline)" opacity={0.35} />
+                      <XAxis dataKey="hourLabel" tick={chartAxisTick} interval="preserveStartEnd" />
+                      <YAxis tick={chartAxisTick} allowDecimals={false} />
+                      <Tooltip contentStyle={tooltipContentStyle} />
+                      <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 600 }} />
+                      <Bar dataKey="hydrantFlights" name="Hydrant Flights" stackId="flt" fill="#0ea5e9" />
+                      <Bar dataKey="refuellerFlights" name="Bowser Flights" stackId="flt" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="xl:col-span-5 card-premium p-5 space-y-4">
+                <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-cyan-500" />
+                  Bowser Bridging, QC &amp; Shift Readiness
                 </h3>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Bowser Onboard</div>
+                    <div className="text-lg font-mono font-black text-primary mt-1">
+                      {fmtCompact(engine.mobileUsableStock)} L
+                    </div>
+                    <div className="text-[10px] text-on-surface-dim">{engine.operationalRefuellersCount} active RF</div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Next 6h RF Demand</div>
+                    <div className="text-lg font-mono font-black text-amber-500 mt-1">
+                      {fmtCompact(engine.upcomingRefuellerDemandNext6h)} L
+                    </div>
+                    <div className="text-[10px] text-on-surface-dim">{engine.upcomingRefuellerFlightsNext6h} bowser flts</div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Shift Crew / Delays</div>
+                    <div className="text-lg font-mono font-black text-on-surface mt-1">
+                      {engine.activeShiftCrewCount}
+                      <span className="text-xs font-normal text-on-surface-dim mx-1">/</span>
+                      <span className={engine.todayFuelDelaysCount > 0 ? 'text-error' : 'text-emerald-500'}>
+                        {engine.todayFuelDelaysCount} C31
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-on-surface-dim">Today bridging: {fmtCompact(engine.todayBridgingInternal)} L</div>
+                  </div>
+                  <div className={`p-3.5 rounded-2xl border ${
+                    engine.bowserBridgingDeficitNext6h > 0 ? 'bg-error/10 border-error/35' : 'bg-emerald-500/10 border-emerald-500/25'
+                  }`}>
+                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">6h Bridging Status</div>
+                    <div className={`text-lg font-mono font-black mt-1 ${engine.bowserBridgingDeficitNext6h > 0 ? 'text-error' : 'text-emerald-500'}`}>
+                      {engine.bowserBridgingDeficitNext6h > 0 ? `${fmtCompact(engine.bowserBridgingDeficitNext6h)} L` : 'COVERED'}
+                    </div>
+                    <div className="text-[10px] text-on-surface-dim">
+                      {engine.qcHeldUnitIds.length > 0 ? `QC Hold: ${engine.qcHeldUnitIds.join(', ')}` : 'All QC checks clear'}
+                    </div>
+                  </div>
+                </div>
+
                 {setActiveView && (
-                  <button
-                    onClick={() => navTo('finance')}
-                    className="min-h-[36px] px-3 py-1 rounded-xl bg-primary/10 text-primary text-[10px] font-black uppercase"
-                  >
-                    Open Finance
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">Today Revenue Est.</div>
-                  <div className="text-lg font-mono font-black text-emerald-500 mt-1">
-                    ${engine.commercialProjection.todayRevenueUsd.toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-on-surface-dim">
-                    @ ${engine.commercialProjection.activeRateUsd.toFixed(4)}/L
-                  </div>
-                </div>
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[9px] font-black uppercase text-on-surface-dim">30-Day Revenue Proj.</div>
-                  <div className="text-lg font-mono font-black text-primary mt-1">
-                    ${(engine.commercialProjection.projected30dRevenueUsd / 1_000_000).toFixed(2)}M
-                  </div>
-                  <div className="text-[10px] text-on-surface-dim">
-                    Open PRs: {engine.commercialProjection.openPRsCount} ({fmtCompact(engine.commercialProjection.openPRsLiters)} L)
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <div className="text-[10px] font-black uppercase tracking-wider text-on-surface-dim mb-2">
-                  Advance Customer Low-Balance Watch (&lt;5d cover)
-                </div>
-                {engine.commercialProjection.lowBalanceCustomers.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-xs font-bold text-emerald-500 flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 shrink-0" />
-                    All advance airline accounts hold ≥5 days of fuel sales coverage.
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-[190px] overflow-y-auto custom-scrollbar pr-1">
-                    {engine.commercialProjection.lowBalanceCustomers.map(cust => (
-                      <div
-                        key={cust.id}
-                        className="p-3 rounded-xl bg-warning/10 border border-warning/30 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-black text-on-surface truncate">{cust.name}</div>
-                          <div className="text-[10px] font-mono text-on-surface-dim">
-                            Bal: {cust.currency} {cust.balance.toLocaleString()}
-                          </div>
-                        </div>
-                        <span className="shrink-0 px-2 py-1 rounded-lg bg-warning/20 text-warning font-mono font-black text-[10px]">
-                          {cust.coverageDays}d left
-                        </span>
-                      </div>
-                    ))}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button onClick={() => navTo('bridging')} className="min-h-[38px] flex-1 px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface hover:border-primary/40">
+                      Bridging
+                    </button>
+                    <button onClick={() => navTo('qc')} className="min-h-[38px] flex-1 px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface hover:border-primary/40">
+                      Quality Control
+                    </button>
+                    <button onClick={() => navTo('briefing')} className="min-h-[38px] flex-1 px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface hover:border-primary/40">
+                      Shift Briefing
+                    </button>
                   </div>
                 )}
               </div>

@@ -984,7 +984,7 @@ const ScreenDashboard: React.FC<{
     if (isDomestic) {
       const parts = route.split(/\s+/);
       const dest = parts[parts.length - 1];
-      return <span className={customClass}>{dest}</span>;
+      return <span className={`${customClass} text-xs sm:text-[10px]`}>{dest}</span>;
     }
     const parts = route.split(/\s+/);
     return (
@@ -992,19 +992,19 @@ const ScreenDashboard: React.FC<{
         {parts.map((part, idx) => {
           if (part === 'MLE') {
             return (
-              <span key={idx} className="text-[0.75em] text-on-surface-dim opacity-35 mx-[1px] font-bold leading-none relative top-[1px]">
+              <span key={idx} className="text-[7.5px] sm:text-[0.75em] text-on-surface-dim opacity-35 mx-[1px] font-bold leading-none relative top-[1px]">
                 {part}
               </span>
             );
           }
           if (part === '➔' || part === '->') {
             return (
-              <span key={idx} className="opacity-25 mx-[0.5px] font-bold text-[0.8em] leading-none relative top-[0.5px]">
+              <span key={idx} className="opacity-25 mx-[0.5px] font-bold text-[8px] sm:text-[0.8em] leading-none relative top-[0.5px]">
                 {part}
               </span>
             );
           }
-          return <span key={idx} className="mx-[1px] leading-none">{part}</span>;
+          return <span key={idx} className="mx-[1px] leading-none text-xs sm:text-[1em]">{part}</span>;
         })}
       </span>
     );
@@ -1024,7 +1024,7 @@ const ScreenDashboard: React.FC<{
       const assigneeName = assignee?.name || job.assignedTo || 'Unassigned';
       const isRefueller = job.equipmentUsage === 'REFUELLER';
       const isMockOfficer = !job.assignedOfficer || /^u\d+b?$/i.test(job.assignedOfficer);
-      const officer = (isRefueller && !isMockOfficer) ? usersList.find(u => u.id === job.assignedOfficer || u.name.toLowerCase() === (job.assignedOfficer || '').toLowerCase()) : null;
+      const officer = !isMockOfficer ? usersList.find(u => u.id === job.assignedOfficer || u.name.toLowerCase() === (job.assignedOfficer || '').toLowerCase()) : null;
       const officerName = officer?.name || null;
       const delayed = isDelayed(job.sta, job.eta);
       
@@ -1094,9 +1094,9 @@ const ScreenDashboard: React.FC<{
                                   {/* Flight Number */}
                                   <h3 className="text-2xl sm:text-3xl font-[900] text-on-surface tracking-tighter leading-none shrink-0 whitespace-nowrap">{job.flightNumber}</h3>
 
-                                  {/* Tail Logo right next to flight number (visible on both mobile and desktop) */}
+                                  {/* Tail Logo right next to flight number (enlarged on mobile) */}
                                   {!(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && logoUrl && (
-                                      <div className="flex w-6 h-6 sm:w-8 sm:h-8 flex-shrink-0 items-center justify-center">
+                                      <div className="flex w-9 h-9 sm:w-8 sm:h-8 flex-shrink-0 items-center justify-center">
                                           <img
                                               src={logoUrl}
                                               alt=""
@@ -1106,13 +1106,25 @@ const ScreenDashboard: React.FC<{
                                           />
                                       </div>
                                   )}
+
+                                  {/* Mobile Edit Aircraft Pencil right next to tail logo */}
+                                  {canEditAircraft && !isDomesticOrAdhoc && (
+                                      <button
+                                          type="button"
+                                          onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
+                                          className="md:hidden p-1.5 rounded-lg hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-70 hover:opacity-100 cursor-pointer inline-flex items-center justify-center shrink-0"
+                                          title="Edit Aircraft & Stand"
+                                      >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                      </button>
+                                  )}
                               </div>
 
                               {/* Domestic airline logo & name next to flight number */}
                               {(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && (
                                   <div className="flex items-center gap-1.5 shrink-0">
                                       {logoUrl && (
-                                          <div className="w-5 h-5 sm:w-6 sm:h-6 flex-shrink-0 flex items-center justify-center">
+                                          <div className="w-8 h-8 sm:w-6 sm:h-6 flex-shrink-0 flex items-center justify-center">
                                               <img
                                                   src={logoUrl}
                                                   alt=""
@@ -1441,35 +1453,27 @@ const ScreenDashboard: React.FC<{
                               )}
                           </div>
                       ) : (
-                          /* For International: Airline Name + Reg + Type + Route */
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-2 text-on-surface-dim text-[11px] font-bold md:hidden">
+                          /* For International: Airline Name | Type | Route (always single row on mobile) */
+                          <div className="flex flex-nowrap items-center gap-1.5 mt-1.5 text-on-surface-dim text-[11px] font-bold md:hidden min-w-0">
                               {airlineName && (
-                                  <span className="text-[11px] font-black text-on-surface-dim opacity-70 uppercase tracking-wider">
+                                  <span className="text-[11px] font-black text-on-surface-dim opacity-70 uppercase tracking-wider truncate min-w-0">
                                       {airlineName}
                                   </span>
                               )}
                               {job.aircraftReg && job.aircraftReg !== '8Q-TBA' && !job.aircraftReg.startsWith('8Q-DOM') && (
                                   <>
                                       <span className="opacity-20 shrink-0">|</span>
-                                      <span className="font-black text-on-surface tracking-tight whitespace-nowrap">{job.aircraftReg}</span>
+                                      <span className="font-black text-on-surface tracking-tight whitespace-nowrap shrink-0">{job.aircraftReg}</span>
                                   </>
                               )}
                               <span className="opacity-20 shrink-0">|</span>
-                              <span className="bg-surface-container-low px-2 py-0.5 rounded-md text-[9px] font-black text-on-surface-dim border-transparent uppercase tracking-wider whitespace-nowrap">{cleanAircraftTypeName(job.aircraftType)}</span>
-                              {canEditAircraft && (
-                                  <button
-                                      type="button"
-                                      onClick={(e) => { e.stopPropagation(); setEditingJob(job); }}
-                                      className="touch-visible p-1.5 rounded-lg hover:bg-surface-container text-on-surface-dim hover:text-primary transition-all opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:opacity-100 cursor-pointer min-w-[40px] min-h-[40px] inline-flex items-center justify-center"
-                                      title="Edit Aircraft & Stand"
-                                  >
-                                      <Pencil className="w-3 h-3" />
-                                  </button>
-                              )}
+                              <span className="bg-surface-container-low px-2 py-0.5 rounded-md text-[9px] font-black text-on-surface-dim border-transparent uppercase tracking-wider whitespace-nowrap shrink-0">{cleanAircraftTypeName(job.aircraftType)}</span>
                               {job.route && (
                                   <>
                                       <span className="opacity-20 shrink-0">|</span>
-                                      {renderRoute(job.route, "text-primary text-[9px] tracking-wide whitespace-nowrap", false)}
+                                      <span className="shrink-0">
+                                          {renderRoute(job.route, "text-primary text-[9px] tracking-wide whitespace-nowrap", false)}
+                                      </span>
                                   </>
                               )}
                           </div>
@@ -1536,7 +1540,7 @@ const ScreenDashboard: React.FC<{
 
                   {/* Compact Bottom Details (International flights only) */}
                   {!isDomesticOrAdhoc && (
-                    <div className="mt-2.5 pt-2.5 border-t border-outline/40 space-y-2.5">
+                    <div className="mt-2.5 space-y-2.5">
                       {/* Timings displayed on mobile + tablet view */}
                       <div 
                           onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
@@ -1546,21 +1550,21 @@ const ScreenDashboard: React.FC<{
                           title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
                       >
                           <div className="text-center border-r border-outline/30">
-                              <p className="text-[8px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest mb-0.5">STA</p>
-                              <p className="text-[11px] font-[900] text-on-surface">{job.sta || '--:--'}</p>
+                              <p className="text-[9px] font-black text-on-surface-dim opacity-45 uppercase tracking-widest mb-0.5">STA</p>
+                              <p className="text-sm font-[900] text-on-surface tracking-tight">{job.sta || '--:--'}</p>
                           </div>
                           <div className="text-center border-r border-outline/30">
-                              <p className={`text-[8px] font-black uppercase tracking-widest mb-0.5 ${delayed ? 'text-error opacity-60' : 'text-primary opacity-60'}`}>ETA</p>
-                              <p className={`text-[11px] font-[900] ${delayed ? 'text-error' : 'text-primary'}`}>{job.eta || '--:--'}</p>
+                              <p className={`text-[9px] font-black uppercase tracking-widest mb-0.5 ${delayed ? 'text-error opacity-65' : 'text-primary opacity-65'}`}>ETA</p>
+                              <p className={`text-sm font-[900] tracking-tight ${delayed ? 'text-error' : 'text-primary'}`}>{job.eta || '--:--'}</p>
                           </div>
                           <div className={`text-center ${job.tobt ? 'border-r border-outline/30' : ''}`}>
-                              <p className="text-[8px] font-black text-warning opacity-60 uppercase tracking-widest mb-0.5">STD</p>
-                              <p className="text-[11px] font-[900] text-warning">{job.std || '--:--'}</p>
+                              <p className="text-[9px] font-black text-warning opacity-65 uppercase tracking-widest mb-0.5">STD</p>
+                              <p className="text-sm font-[900] text-warning tracking-tight">{job.std || '--:--'}</p>
                           </div>
                           {job.tobt && (
                               <div className="text-center">
-                                  <p className="text-[8px] font-black text-amber-500 uppercase tracking-widest mb-0.5">TOBT</p>
-                                  <p className="text-[11px] font-[900] text-amber-400">{job.tobt}</p>
+                                  <p className="text-[9px] font-black text-amber-500 uppercase tracking-widest mb-0.5">TOBT</p>
+                                  <p className="text-sm font-[900] text-amber-400 tracking-tight">{job.tobt}</p>
                               </div>
                           )}
                       </div>

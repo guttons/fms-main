@@ -113,7 +113,7 @@ interface OperationalDataContextType {
   deleteAllInternationalSchedules: () => Promise<void>;
   toggleInternationalScheduleActive: (id: string, isActive: boolean) => Promise<void>;
   crossCheckDailyFlights: (dateStr?: string) => ScheduleCrossCheckResult[];
-  getPredictiveUpliftForecast: (startDateStr?: string, daysCount?: number, categoryFilter?: 'ALL' | 'INT' | 'DOM') => PredictiveUpliftForecast[];
+  getPredictiveUpliftForecast: (startDateStr?: string, daysCount?: number, categoryFilter?: 'ALL' | 'INT' | 'DOM', liveBigQueryFlightAvgs?: Record<string, number>) => PredictiveUpliftForecast[];
   delayLogs: DelayLog[];
   createDelayLog: (log: Omit<DelayLog, 'id'>) => Promise<DelayLog>;
   updateDelayLog: (id: string, updates: Partial<DelayLog>) => Promise<void>;
@@ -1117,7 +1117,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       // Fetch external flights in parallel without blocking
       refreshExternalFlights();
 
-      const [fetchedTanks, fetchedJobs, fetchedBriefing, fetchedAlerts, fetchedEq, fetchedLogs, fetchedStaff, fetchedDomAssign, fetchedDelays, fetchedQcEq, fetchedQcSampling] = await Promise.all([
+      const [fetchedTanks, fetchedJobs, fetchedBriefing, fetchedAlerts, fetchedEq, fetchedLogs, fetchedStaff, fetchedDomAssign, fetchedDelays, fetchedQcEq, fetchedQcSampling, fetchedSchedules] = await Promise.all([
         supabaseService.getTanks(),
         supabaseService.getFlightJobs(),
         supabaseService.getShiftBriefingInfo(selectedBriefingDate, selectedBriefingShift),
@@ -1128,10 +1128,12 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         supabaseService.getDomesticAssignments(selectedBriefingDate),
         supabaseService.getDelayLogs(),
         qcService.getEquipmentChecks(45),
-        qcService.getSamplingLogs(65)
+        qcService.getSamplingLogs(65),
+        supabaseService.getInternationalSchedules().catch(() => null),
       ]);
       if (fetchedQcEq) setQcEquipmentChecks(fetchedQcEq);
       if (fetchedQcSampling) setQcSamplingLogs(fetchedQcSampling);
+      if (Array.isArray(fetchedSchedules)) setInternationalSchedules(fetchedSchedules);
 
       if (fetchedTanks && fetchedTanks.length > 0) {
         setTanks(prev => {
@@ -1476,6 +1478,16 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       })
       .subscribe();
 
+    const channelSchedules = supabase
+      .channel('public:international_schedules')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'international_schedules' }, () => {
+        supabaseService.getInternationalSchedules().then(data => {
+          if (Array.isArray(data)) setInternationalSchedules(data);
+          markTelemetrySync();
+        }).catch(() => {});
+      })
+      .subscribe();
+
     const unsubscribeQc = qcService.subscribeToQcChanges(
       () => {
         qcService.getEquipmentChecks(45).then(data => {
@@ -1534,6 +1546,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       if (channelDomAssign) channelDomAssign.unsubscribe();
       if (channelBriefing) channelBriefing.unsubscribe();
       if (channelDelayLogs) channelDelayLogs.unsubscribe();
+      if (channelSchedules) channelSchedules.unsubscribe();
       if (unsubscribeQc) unsubscribeQc();
       if (channelTelemetryPulse) supabase.removeChannel(channelTelemetryPulse);
     };
@@ -2634,14 +2647,15 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     );
   };
 
-  const getPredictiveUpliftForecast = (startDateStr?: string, daysCount: number = 14, categoryFilter: 'ALL' | 'INT' | 'DOM' = 'ALL'): PredictiveUpliftForecast[] => {
+  const getPredictiveUpliftForecast = (startDateStr?: string, daysCount: number = 14, categoryFilter: 'ALL' | 'INT' | 'DOM' = 'ALL', liveBigQueryFlightAvgs?: Record<string, number>): PredictiveUpliftForecast[] => {
     const targetDate = startDateStr || serverTimeService.getServerDate();
     return scheduleImportService.generatePredictiveUpliftForecast(
       targetDate,
       daysCount,
       internationalSchedules || [],
       flightLogs || [],
-      categoryFilter
+      categoryFilter,
+      liveBigQueryFlightAvgs
     );
   };
 

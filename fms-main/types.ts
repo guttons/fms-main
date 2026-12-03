@@ -1,4 +1,6 @@
 
+import { isRouteDomestic } from './utils/airportClassification';
+
 export enum UserRole {
   ADMIN = 'ADMIN',
   ITP_MANAGER = 'ITP_MANAGER',
@@ -342,6 +344,9 @@ export interface ScheduleCrossCheckResult {
   date: string;
   flightNumber: string;
   airlineName: string;
+  origin?: string;
+  destination?: string;
+  route?: string;
   status: CrossCheckStatus;
   isDomestic?: boolean;
   scheduledSta?: string;
@@ -359,10 +364,14 @@ export interface PredictiveUpliftForecast {
   date: string;
   dayName: string;
   scheduledFlightCount: number;
-  predictedScheduleUplift: number; // Based on uploaded schedule
+  intFlightCount?: number;
+  domFlightCount?: number;
+  predictedScheduleUplift: number; // Based on uploaded schedule (departure legs only)
   historicalBaselineUplift: number; // Based on historical logs
-  blendedEstimateUplift: number;   // Hybrid model estimate
-  airlineBreakdown: { airline: string; flightCount: number; estimatedUplift: number }[];
+  blendedEstimateUplift: number;   // Empirical Bayesian shrinkage hybrid estimate
+  intBlendedUplift?: number;
+  domBlendedUplift?: number;
+  airlineBreakdown: { airline: string; flightCount: number; estimatedUplift: number; scope?: 'INT' | 'DOM' }[];
 }
 
 export interface StaffActivityEntry {
@@ -384,13 +393,19 @@ export interface StaffActivityEntry {
 
 export const isDomesticFlight = (flight: any): boolean => {
   if (!flight) return false;
-  const no = (flight.flightNumber || '').replace(/\s+/g, '').toUpperCase();
-  if (no.startsWith('VP') || no.startsWith('NR') || no.startsWith('Q2')) return true;
-  if (flight.isDomestic === true) return true;
-  if (flight.flightCategory && String(flight.flightCategory).toLowerCase() === 'domestic') return true;
-  if (flight.category && String(flight.category).toLowerCase() === 'domestic') return true;
-  if (typeof flight.id === 'string' && (flight.id.startsWith('dom-') || flight.id.startsWith('d-'))) return true;
-  return false;
+  return isRouteDomestic({
+    destination: flight.destination,
+    origin: flight.origin,
+    route: flight.route,
+    flightNumber: flight.flightNumber,
+    airlineName: flight.airlineName,
+    airline: flight.airline,
+    isDomestic: flight.isDomestic,
+    intDom: flight.intDom,
+    flightCategory: flight.flightCategory,
+    category: flight.category,
+    id: flight.id,
+  });
 };
 
 export const isAdhocFlight = (flight: any, briefingInfo?: any): boolean => {

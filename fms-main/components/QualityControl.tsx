@@ -706,12 +706,21 @@ export const QualityControl: React.FC<QualityControlProps> = ({
         </button>
       </div>
 
-      {/* Sub-Navigation Tabs — Icon-only on mobile (5-col fit) with tap tooltip, Icon + Label on sm+ */}
+      {/* Sub-Navigation Tabs — Icon-only on mobile with Schedule-style speech-bubble tooltip; Icon + Label on sm+ */}
       <div className="grid grid-cols-5 sm:flex sm:items-center gap-1.5 sm:gap-2 pb-1">
-        {tabs.map((tab) => {
+        {tabs.map((tab, idx) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           const showMobileTip = mobileTooltipTab === tab.id;
+          const isFirst = idx === 0;
+          const isLast = idx === tabs.length - 1;
+          const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : '';
+          const arrowPos = isFirst
+            ? 'left-5'
+            : isLast
+            ? 'right-5'
+            : 'left-1/2 -translate-x-1/2';
+
           return (
             <button
               key={tab.id}
@@ -724,7 +733,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                 setMobileTooltipTab(tab.id);
                 window.setTimeout(() => {
                   setMobileTooltipTab((prev) => (prev === tab.id ? null : prev));
-                }, 1800);
+                }, 1500);
               }}
               className={`relative flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
                 active
@@ -733,9 +742,13 @@ export const QualityControl: React.FC<QualityControlProps> = ({
               }`}
             >
               {showMobileTip && (
-                <span className="sm:hidden absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[9px] font-black uppercase tracking-wider shadow-lg border border-white/15 whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                <div
+                  className={`sm:hidden absolute bottom-full mb-3 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 pointer-events-none`}
+                >
                   {tab.label}
-                </span>
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container`} />
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]`} />
+                </div>
               )}
               <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
               <span className="hidden sm:inline">{tab.label}</span>

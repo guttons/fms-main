@@ -567,9 +567,10 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
           COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
           EXTRACT(HOUR FROM TIMESTAMP_ADD(COALESCE(timestamp_final_end, timestamp_start, created_at), INTERVAL 5 HOUR)) AS mvt_hour,
           UPPER(COALESCE(log_type, 'FLIGHT')) AS log_type,
-          UPPER(COALESCE(flight_number, '')) AS flight_number,
+          UPPER(TRIM(COALESCE(flight_number, ''))) AS flight_number,
           UPPER(COALESCE(int_dom, '')) AS int_dom,
           is_domestic,
+          is_adhoc,
           COALESCE(volume, 0) AS volume,
           is_deleted,
           ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
@@ -591,6 +592,7 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
           WHEN log_type = 'SEAPLANE' OR STARTS_WITH(flight_number, 'SEAPLANE-') OR int_dom = 'SEA' THEN 'SEAPLANE'
           WHEN log_type = 'MARINE' OR STARTS_WITH(flight_number, 'VESSEL-') THEN 'MARINE'
           WHEN log_type = 'BRIDGING' THEN 'BRIDGING'
+          WHEN is_adhoc = TRUE OR flight_number IN ('', 'N/A', '-') THEN 'ADHOC'
           WHEN is_domestic = TRUE OR int_dom = 'DOM' THEN 'DOM'
           ELSE 'INT'
         END AS channel,
@@ -598,6 +600,38 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
         COUNT(1) AS ops_count
       FROM clean
       GROUP BY op_date, mvt_hour, channel
+    `;
+
+    // Live 180-day per-flight & per-(carrier+aircraft) historical uplift averages from BigQuery
+    const flightHistorySql = `
+      WITH dedup AS (
+        SELECT
+          COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
+          UPPER(COALESCE(log_type, 'FLIGHT')) AS log_type,
+          REGEXP_REPLACE(UPPER(COALESCE(flight_number, '')), r'[\\s\\-/]', '') AS clean_flt,
+          UPPER(COALESCE(aircraft_type, '')) AS aircraft_type,
+          UPPER(COALESCE(int_dom, '')) AS int_dom,
+          COALESCE(volume, 0) AS volume,
+          is_deleted,
+          ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+        FROM ${TABLE_REF}
+      )
+      SELECT
+        clean_flt,
+        ROUND(AVG(volume)) AS avg_liters,
+        COUNT(1) AS sample_count
+      FROM dedup
+      WHERE rn = 1
+        AND (is_deleted IS NULL OR is_deleted = FALSE)
+        AND int_dom != 'VOID'
+        AND log_type NOT IN ('SEAPLANE', 'MARINE', 'BRIDGING', 'FILLING_STATION')
+        AND clean_flt NOT IN ('', 'NA', 'N/A')
+        AND op_date >= DATE_SUB(DATE(@mvtToday), INTERVAL 180 DAY)
+        AND op_date <= DATE(@mvtToday)
+        AND volume > 100
+      GROUP BY clean_flt
+      HAVING COUNT(1) >= 2
+      LIMIT 800
     `;
 
     const stationSummarySql = `
@@ -626,16 +660,25 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
       GROUP BY op_date, station, fuel_type
     `;
 
-    const [[opsRows], [stationRows]] = await Promise.all([
+    const [[opsRows], [stationRows], [flightHistRows]] = await Promise.all([
       bigquery.query({ query: opsSummarySql, params: { mvtToday, days }, location: 'US' }),
       bigquery.query({ query: stationSummarySql, params: { mvtToday, days }, location: 'US' }).catch(() => [[] as any[]]),
+      bigquery.query({ query: flightHistorySql, params: { mvtToday }, location: 'US' }).catch(() => [[] as any[]]),
     ]);
+
+    const flightAverages180d: Record<string, number> = {};
+    for (const raw of (flightHistRows || [])) {
+      const r = cleanBigQueryRow(raw);
+      const flt = String(r.clean_flt || '').trim();
+      const avg = Math.round(Number(r.avg_liters || 0));
+      if (flt && avg > 0) flightAverages180d[flt] = avg;
+    }
 
     const todayDateMs = new Date(`${mvtToday}T00:00:00Z`).getTime();
     const dailyJetA1 = new Map<string, number>();
     const dailyDiesel = new Map<string, number>();
     const dailyPetrol = new Map<string, number>();
-    const channelTotals30d: Record<string, number> = { INT: 0, DOM: 0, SEAPLANE: 0, MARINE: 0, BRIDGING: 0, DIESEL_STATION: 0, PETROL_STATION: 0 };
+    const channelTotals30d: Record<string, number> = { INT: 0, DOM: 0, SEAPLANE: 0, MARINE: 0, ADHOC: 0, BRIDGING: 0, DIESEL_STATION: 0, PETROL_STATION: 0 };
     const hourlyJetA1 = Array.from({ length: 24 }, (_, h) => ({ hour: h, totalLiters: 0, opsCount: 0 }));
 
     const activeDays7 = new Set<string>();
@@ -701,25 +744,96 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
     }
 
     const totalJetDays = Math.max(1, dailyJetA1.size);
+    const activeJetDays30 = Math.max(1, activeDays30.size);
+    const avg7dJet = activeDays7.size > 0 ? Math.round(jet7 / activeDays7.size) : 0;
+    const avg30dJet = activeDays30.size > 0 ? Math.round(jet30 / activeDays30.size) : 0;
+    const avgWindowJet = dailyJetA1.size > 0 ? Math.round(jetAll / totalJetDays) : 0;
+
+    // Compute 30-day standard deviation & day-of-week seasonality multipliers (Mon=0..Sun=6) for aviation P10/P50/P90 bands
+    const jetByDaySorted = Array.from(dailyJetA1.entries())
+      .map(([date, liters]) => ({ date, liters: Math.round(liters), flights: 0 }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    const recent30JetVals = jetByDaySorted
+      .filter(row => {
+        const age = Math.floor((todayDateMs - new Date(`${row.date}T00:00:00Z`).getTime()) / 86400000);
+        return age >= 0 && age < 30 && row.liters > 0;
+      })
+      .map(row => row.liters);
+
+    const computeStdDev = (vals: number[], mean: number) => {
+      if (vals.length < 3 || mean <= 0) return Math.round(mean * 0.11);
+      const variance = vals.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / vals.length;
+      return Math.round(Math.sqrt(variance));
+    };
+
+    const dowSums = new Array(7).fill(0);
+    const dowCounts = new Array(7).fill(0);
+    for (const row of jetByDaySorted) {
+      if (row.liters <= 0) continue;
+      const jsDay = new Date(`${row.date}T12:00:00Z`).getUTCDay();
+      const monIdx = jsDay === 0 ? 6 : jsDay - 1;
+      dowSums[monIdx] += row.liters;
+      dowCounts[monIdx] += 1;
+    }
+    const dowFactors = dowSums.map((sum, idx) => {
+      if (dowCounts[idx] === 0 || avgWindowJet <= 0) return 1;
+      const rawFactor = (sum / dowCounts[idx]) / avgWindowJet;
+      return Math.round(Math.min(1.35, Math.max(0.7, rawFactor)) * 1000) / 1000;
+    });
+
+    const dieselAvg30 = dieselDays30.size > 0 ? Math.round(diesel30 / dieselDays30.size) : 0;
+    const petrolAvg30 = petrolDays30.size > 0 ? Math.round(petrol30 / petrolDays30.size) : 0;
+
+    const hourlyProfileArr = hourlyJetA1.map(h => Math.round(h.totalLiters / totalJetDays));
+    const channelDailyAvg30d = {
+      INT: Math.round(channelTotals30d.INT / activeJetDays30),
+      DOM: Math.round(channelTotals30d.DOM / activeJetDays30),
+      SEAPLANE: Math.round(channelTotals30d.SEAPLANE / activeJetDays30),
+      MARINE: Math.round(channelTotals30d.MARINE / activeJetDays30),
+      ADHOC: Math.round((channelTotals30d.ADHOC || 0) / activeJetDays30),
+      BRIDGING: Math.round(channelTotals30d.BRIDGING / activeJetDays30),
+      DIESEL_STATION: dieselAvg30,
+      PETROL_STATION: petrolAvg30,
+    };
+
     const payload = {
       generatedAt: new Date().toISOString(),
       mvtDate: mvtToday,
       windowDays: days,
+      flightAverages180d,
       jetA1: {
-        avg7d: activeDays7.size > 0 ? Math.round(jet7 / activeDays7.size) : 0,
-        avg30d: activeDays30.size > 0 ? Math.round(jet30 / activeDays30.size) : 0,
-        avgWindow: dailyJetA1.size > 0 ? Math.round(jetAll / totalJetDays) : 0,
+        dailyAverage: avg30dJet || avgWindowJet,
+        avg7d: avg7dJet,
+        avg30d: avg30dJet,
+        avgWindow: avgWindowJet,
+        daysObserved: activeDays30.size || dailyJetA1.size,
         activeDays30d: activeDays30.size,
+        stdDev30d: computeStdDev(recent30JetVals, avg30dJet || avgWindowJet),
+        dowFactors,
+        hourlyProfile: hourlyProfileArr,
+        byDay: jetByDaySorted.slice(-30),
       },
       diesel: {
-        avg30d: dieselDays30.size > 0 ? Math.round(diesel30 / dieselDays30.size) : 0,
+        dailyAverage: dieselAvg30,
+        avg30d: dieselAvg30,
+        daysObserved: dieselDays30.size,
         activeDays30d: dieselDays30.size,
+        byDay: Array.from(dailyDiesel.entries()).map(([date, liters]) => ({ date, liters: Math.round(liters) })).sort((a, b) => a.date.localeCompare(b.date)).slice(-30),
       },
       petrol: {
-        avg30d: petrolDays30.size > 0 ? Math.round(petrol30 / petrolDays30.size) : 0,
+        dailyAverage: petrolAvg30,
+        avg30d: petrolAvg30,
+        daysObserved: petrolDays30.size,
         activeDays30d: petrolDays30.size,
+        byDay: Array.from(dailyPetrol.entries()).map(([date, liters]) => ({ date, liters: Math.round(liters) })).sort((a, b) => a.date.localeCompare(b.date)).slice(-30),
+      },
+      bridging: {
+        dailyAverage: channelDailyAvg30d.BRIDGING,
+        avgDailyTrips: 0,
       },
       channelTotals30d,
+      channelDailyAvg30d,
       hourlyProfileJetA1: hourlyJetA1.map(h => ({
         hour: h.hour,
         label: `${String(h.hour).padStart(2, '0')}:00`,

@@ -286,10 +286,13 @@ interface FinanceDataContextType {
   generateProforma: (customerId: string, period: string, amount: number) => void;
   approveVariance: (varianceId: string, notes?: string, physicalCheckFile?: boolean) => void;
   createProcurementPR: (fuelType: string, quantityLiters: number, plattsRate: number) => void;
+  updateProcurementPR: (prId: string, updates: Partial<Pick<ProcurementPR, 'fuelType' | 'quantityLiters' | 'plattsRate' | 'date' | 'prNumber' | 'status'>>) => void;
+  deleteProcurementPR: (prId: string) => void;
   verifyVendorInvoice: (prId: string) => void;
   raisePO: (prId: string, poNumber: string) => void;
   enterAPInvoice: (prId: string, oracleInvoiceNumber: string) => void;
   addSurcharge: (grnNumber: string, amount: number, notes: string) => void;
+  refreshFinanceData: () => Promise<void>;
   resetAllFinanceMockData: () => void;
 
   // Jet A-1 Fuel Rates Schedule (USD & MVR)
@@ -1704,7 +1707,7 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'fin_procurement_prs' }, () => {
         supabaseService.getFinProcurementPRs().then(data => {
-          if (data && data.length > 0) setProcurementPRs(data);
+          if (Array.isArray(data)) setProcurementPRs(data);
         }).catch(() => {});
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'fin_mpd_sales' }, () => {
@@ -2177,6 +2180,49 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
 
     if (user) {
       supabaseService.createFinProcurementPR(newPR).catch(err => console.error(err));
+    }
+  };
+
+  const updateProcurementPR = (
+    prId: string,
+    updates: Partial<Pick<ProcurementPR, 'fuelType' | 'quantityLiters' | 'plattsRate' | 'date' | 'prNumber' | 'status'>>
+  ) => {
+    let finalUpdates: Partial<ProcurementPR> | null = null;
+    setProcurementPRs(prev =>
+      prev.map(pr => {
+        if (pr.id !== prId) return pr;
+        const nextQty = updates.quantityLiters !== undefined ? Math.max(0, Number(updates.quantityLiters)) : pr.quantityLiters;
+        const nextPlatts = updates.plattsRate !== undefined ? Math.max(0, Number(updates.plattsRate)) : pr.plattsRate;
+        const nextFob = Math.round((nextQty / 159) * nextPlatts);
+        const merged: ProcurementPR = {
+          ...pr,
+          ...updates,
+          quantityLiters: nextQty,
+          plattsRate: nextPlatts,
+          fobValue: nextFob,
+        };
+        finalUpdates = {
+          prNumber: merged.prNumber,
+          date: merged.date,
+          fuelType: merged.fuelType,
+          quantityLiters: merged.quantityLiters,
+          plattsRate: merged.plattsRate,
+          fobValue: merged.fobValue,
+          status: merged.status,
+        };
+        return merged;
+      })
+    );
+
+    if (user && finalUpdates) {
+      supabaseService.updateFinProcurementPR(prId, finalUpdates).catch(err => console.error(err));
+    }
+  };
+
+  const deleteProcurementPR = (prId: string) => {
+    setProcurementPRs(prev => prev.filter(pr => pr.id !== prId));
+    if (user) {
+      supabaseService.deleteFinProcurementPR(prId).catch(err => console.error(err));
     }
   };
 
@@ -3118,10 +3164,13 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     generateProforma,
     approveVariance,
     createProcurementPR,
+    updateProcurementPR,
+    deleteProcurementPR,
     verifyVendorInvoice,
     raisePO,
     enterAPInvoice,
     addSurcharge,
+    refreshFinanceData: refreshData,
     resetAllFinanceMockData
   }), [
     customers,
@@ -3157,10 +3206,13 @@ export const FinanceDataProvider: React.FC<{ children: React.ReactNode; user?: U
     generateProforma,
     approveVariance,
     createProcurementPR,
+    updateProcurementPR,
+    deleteProcurementPR,
     verifyVendorInvoice,
     raisePO,
     enterAPInvoice,
     addSurcharge,
+    refreshData,
     resetAllFinanceMockData
   ]);
 

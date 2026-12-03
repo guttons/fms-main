@@ -4336,7 +4336,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   >
                     <Zap className="w-6 h-6" />
                   </button>
-                  <h3 className="text-xs font-black opacity-40 uppercase tracking-[0.3em]">Ad-Hoc Flights</h3>
+                  <h3 className="text-xs font-black opacity-40 uppercase tracking-[0.3em]">AD-HOC</h3>
                 </div>
                 <div className="flex items-center space-x-2.5">
                   {canEdit && (

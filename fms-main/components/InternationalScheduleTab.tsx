@@ -1,15 +1,39 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   Upload, Download, FileSpreadsheet, Plus, Trash2, CheckCircle2, 
   AlertTriangle, RefreshCw, Search, Calendar, Globe, Clock, Plane, 
-  Eye, Check, X, ShieldAlert, Layers, Filter, ToggleLeft, ToggleRight, Pencil
+  Eye, Check, X, ShieldAlert, Layers, Filter, ToggleLeft, ToggleRight, Pencil,
+  Anchor, Lock
 } from 'lucide-react';
-import { InternationalSchedule, ScheduleCrossCheckResult, CrossCheckStatus } from '../types';
+import { InternationalSchedule, ScheduleCrossCheckResult, CrossCheckStatus, UserRole } from '../types';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { scheduleImportService } from '../services/scheduleImportService';
 import type { NotificationType } from '../context/NotificationContext';
 import { serverTimeService } from '../services/serverTimeService';
+import {
+  isRouteDomestic,
+  extractIataAirlineCode,
+  isDepartureFuelingLeg,
+  classifyFlightScope,
+  getScheduleValidityStatus,
+  isScheduleExpired,
+} from '../utils/airportClassification';
+import { lookupHistoricalBacklogUplift, HISTORICAL_CHANNEL_DAILY_DEFAULTS } from '../services/historicalUpliftBaselines';
+import {
+  ForecastManualProjections,
+  NonScheduledChannelKey,
+  ProjectionPeriod,
+  SingleDayProjectionEntry,
+  SingleDayProjectionMode,
+  ChannelProjectionSetting,
+  loadCachedManualProjections,
+  fetchRemoteManualProjections,
+  saveManualProjectionsAndSync,
+  subscribeManualProjections,
+  getChannelRecurringDailyLiters,
+  resolveChannelLitersForDate,
+} from '../services/forecastProjectionService';
 
 interface InternationalScheduleTabProps {
   push: (msg: string, type?: NotificationType) => void;
@@ -33,10 +57,183 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     selectedBriefingDate
   } = useOperationalData();
 
-  const [activeSubTab, setActiveSubTab] = useState<'master' | 'crosscheck'>('master');
+  const [activeSubTab, setActiveSubTab] = useState<'master' | 'crosscheck' | 'projections'>('master');
   const [searchQuery, setSearchQuery] = useState('');
   const [airlineFilter, setAirlineFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'UPCOMING' | 'EXPIRED' | 'INACTIVE'>('ALL');
+  const todayMvtStr = serverTimeService.getServerDate();
+  const isAdmin = currentUser?.role === UserRole.ADMIN;
+
+  // Non-Scheduled Projections State (Marine Loading, Ad-Hoc Movements, Seaplane + Single-Day Entries)
+  const [manualProjections, setManualProjections] = useState<ForecastManualProjections>(() => loadCachedManualProjections());
+  const [singleDayChannel, setSingleDayChannel] = useState<NonScheduledChannelKey>('marineLoading');
+  const [singleDayDate, setSingleDayDate] = useState<string>(() => serverTimeService.getServerDate());
+  const [singleDayLiters, setSingleDayLiters] = useState<string>('');
+  const [singleDayMode, setSingleDayMode] = useState<SingleDayProjectionMode>('ADD');
+  const [singleDayNotes, setSingleDayNotes] = useState<string>('');
+  const [editingSingleDayId, setEditingSingleDayId] = useState<string | null>(null);
+  const [showPastSingleDays, setShowPastSingleDays] = useState<boolean>(false);
+  const singleDayFormRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchRemoteManualProjections().then(remote => {
+      if (active && remote) setManualProjections(remote);
+    });
+    const unsub = subscribeManualProjections(next => {
+      if (active) setManualProjections(next);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, []);
+
+  const persistProjections = (next: ForecastManualProjections) => {
+    setManualProjections(next);
+    void saveManualProjectionsAndSync(next, currentUser?.name || 'System Admin');
+  };
+
+  const handleUpdateRecurringProjection = (
+    channel: NonScheduledChannelKey,
+    patch: Partial<ChannelProjectionSetting>
+  ) => {
+    if (!isAdmin) {
+      push('Only System Administrators can edit fuel projections.', 'warning');
+      return;
+    }
+    const next: ForecastManualProjections = {
+      ...manualProjections,
+      [channel]: { ...manualProjections[channel], ...patch },
+    };
+    persistProjections(next);
+  };
+
+  const handleSaveSingleDayProjection = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) {
+      push('Only System Administrators can add or edit single-day projections.', 'warning');
+      return;
+    }
+    const litersNum = Math.round(Number(singleDayLiters) || 0);
+    if (!singleDayDate || !/^\d{4}-\d{2}-\d{2}$/.test(singleDayDate)) {
+      push('Please select a valid date for the single-day projection.', 'warning');
+      return;
+    }
+    if (litersNum <= 0) {
+      push('Please enter a projected volume greater than 0 L.', 'warning');
+      return;
+    }
+
+    const entry: SingleDayProjectionEntry = {
+      id: editingSingleDayId || `sdp-${singleDayDate}-${singleDayChannel}-${serverTimeService.getServerEpochMs()}`,
+      date: singleDayDate,
+      channel: singleDayChannel,
+      liters: litersNum,
+      mode: singleDayMode,
+      notes: singleDayNotes.trim(),
+      createdBy: currentUser?.name || 'System Admin',
+      createdAt: serverTimeService.getServerIso(),
+    };
+
+    const existing = manualProjections.singleDayProjections || [];
+    const updatedList = editingSingleDayId
+      ? existing.map(item => (item.id === editingSingleDayId ? entry : item))
+      : [...existing, entry];
+
+    persistProjections({
+      ...manualProjections,
+      singleDayProjections: updatedList,
+    });
+
+    const channelLabel =
+      singleDayChannel === 'marineLoading'
+        ? 'Marine Loading'
+        : singleDayChannel === 'adhocMovements'
+        ? 'Ad-Hoc Movements'
+        : 'Seaplane Operations';
+
+    push(
+      `${editingSingleDayId ? 'Updated' : 'Added'} single-day ${channelLabel} projection (${litersNum.toLocaleString()} L on ${singleDayDate}).`,
+      'success'
+    );
+    setEditingSingleDayId(null);
+    setSingleDayLiters('');
+    setSingleDayNotes('');
+  };
+
+  const handleEditSingleDayProjection = (entry: SingleDayProjectionEntry) => {
+    if (!isAdmin) return;
+    setEditingSingleDayId(entry.id);
+    setSingleDayChannel(entry.channel);
+    setSingleDayDate(entry.date);
+    setSingleDayLiters(String(entry.liters));
+    setSingleDayMode(entry.mode);
+    setSingleDayNotes(entry.notes || '');
+    singleDayFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const handleDeleteSingleDayProjection = (entry: SingleDayProjectionEntry) => {
+    if (!isAdmin) return;
+    confirm(
+      `Remove single-day projection of ${entry.liters.toLocaleString()} L on ${entry.date}?`,
+      () => {
+        const updatedList = (manualProjections.singleDayProjections || []).filter(e => e.id !== entry.id);
+        persistProjections({
+          ...manualProjections,
+          singleDayProjections: updatedList,
+        });
+        if (editingSingleDayId === entry.id) {
+          setEditingSingleDayId(null);
+          setSingleDayLiters('');
+          setSingleDayNotes('');
+        }
+        push('Single-day projection removed.', 'info');
+      }
+    );
+  };
+
+  const handleClearPastSingleDayProjections = () => {
+    if (!isAdmin) return;
+    const pastCount = (manualProjections.singleDayProjections || []).filter(e => e.date < todayMvtStr).length;
+    if (pastCount === 0) return;
+    confirm(`Clear ${pastCount} past single-day projection(s) before ${todayMvtStr}?`, () => {
+      const remaining = (manualProjections.singleDayProjections || []).filter(e => e.date >= todayMvtStr);
+      persistProjections({
+        ...manualProjections,
+        singleDayProjections: remaining,
+      });
+      push(`Cleared ${pastCount} expired single-day projection(s).`, 'info');
+    });
+  };
+
+  const recurringDailyByChannel = useMemo(() => ({
+    marineLoading: getChannelRecurringDailyLiters(manualProjections.marineLoading, HISTORICAL_CHANNEL_DAILY_DEFAULTS.MARINE_LOADING),
+    adhocMovements: getChannelRecurringDailyLiters(manualProjections.adhocMovements, HISTORICAL_CHANNEL_DAILY_DEFAULTS.ADHOC),
+    seaplane: getChannelRecurringDailyLiters(manualProjections.seaplane, HISTORICAL_CHANNEL_DAILY_DEFAULTS.SEAPLANE),
+  }), [manualProjections]);
+
+  const upcomingSingleDayCount = useMemo(
+    () => (manualProjections.singleDayProjections || []).filter(e => e.date >= todayMvtStr).length,
+    [manualProjections.singleDayProjections, todayMvtStr]
+  );
+
+  const pastSingleDayCount = useMemo(
+    () => (manualProjections.singleDayProjections || []).filter(e => e.date < todayMvtStr).length,
+    [manualProjections.singleDayProjections, todayMvtStr]
+  );
+
+  const visibleSingleDayProjections = useMemo(() => {
+    const all = manualProjections.singleDayProjections || [];
+    return showPastSingleDays ? all : all.filter(e => e.date >= todayMvtStr);
+  }, [manualProjections.singleDayProjections, showPastSingleDays, todayMvtStr]);
+
+  const fmtCompactL = (liters: number) => {
+    const abs = Math.abs(liters);
+    if (abs >= 1_000_000) return `${(liters / 1_000_000).toFixed(2)}M`;
+    if (abs >= 1_000) return `${(liters / 1_000).toFixed(1)}k`;
+    return `${Math.round(liters)}`;
+  };
 
   // File Upload State
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -76,6 +273,15 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     new Set(internationalSchedules.map(s => scheduleImportService.normalizeAirlineName(s.airlineName)))
   ).sort();
 
+  const resolveScheduleDomestic = (sch: InternationalSchedule): boolean =>
+    isRouteDomestic({
+      origin: sch.origin,
+      destination: sch.destination,
+      isDomestic: sch.isDomestic,
+      flightNumber: sch.flightNumber,
+      airlineName: sch.airlineName,
+    });
+
   const filteredSchedules = internationalSchedules.filter(s => {
     const q = searchQuery.toLowerCase();
     const normalizedAirline = scheduleImportService.normalizeAirlineName(s.airlineName);
@@ -87,19 +293,20 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
       s.origin.toLowerCase().includes(q) ||
       s.destination.toLowerCase().includes(q);
 
-    const isDomestic = s.origin !== 'MLE' && s.destination !== 'MLE' ? false : (
-      ['NR', 'VP', 'Q2'].some(code => s.flightNumber.startsWith(code)) ||
-      ['MANTA', 'FLYME', 'MALDIVIAN'].some(name => s.airlineName.toUpperCase().includes(name))
-    );
+    // Always refer to destination/route airports to determine INT vs DOM
+    const isDomestic = resolveScheduleDomestic(s);
 
     const matchesCategory = categoryFilter === 'ALL' ||
       (categoryFilter === 'DOM' && isDomestic) ||
       (categoryFilter === 'INT' && !isDomestic);
 
     const matchesAirline = airlineFilter === 'ALL' || normalizedAirline === airlineFilter;
-    const matchesStatus = statusFilter === 'ALL' || 
-      (statusFilter === 'ACTIVE' && s.isActive) || 
-      (statusFilter === 'INACTIVE' && !s.isActive);
+    const validity = getScheduleValidityStatus(s, todayMvtStr);
+    const matchesStatus = statusFilter === 'ALL' ||
+      (statusFilter === 'ACTIVE' && validity === 'ACTIVE') ||
+      (statusFilter === 'UPCOMING' && validity === 'UPCOMING') ||
+      (statusFilter === 'EXPIRED' && validity === 'EXPIRED') ||
+      (statusFilter === 'INACTIVE' && (validity === 'INACTIVE' || validity === 'EXPIRED'));
 
     return matchesSearch && matchesCategory && matchesAirline && matchesStatus;
   });
@@ -107,7 +314,20 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
   const renderRouteBadge = (sch: InternationalSchedule) => {
     const orig = (sch.origin || 'INT').toUpperCase();
     const dest = (sch.destination || 'MLE').toUpperCase();
+    const hasSta = Boolean(sch.sta && sch.sta.trim() && sch.sta !== '-' && sch.sta !== '--:--');
+    const hasStd = Boolean(sch.std && sch.std.trim() && sch.std !== '-' && sch.std !== '--:--');
 
+    // Arrival-only leg (no STD): display accurate one-way route instead of false round-trip
+    if (orig !== 'MLE' && dest === 'MLE' && hasSta && !hasStd) {
+      return (
+        <span className="px-2.5 py-1 rounded-xl bg-surface-container-low border border-outline/40 text-[10px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm">
+          <span className="text-on-surface">{orig}</span>
+          <span className="text-[8.5px] font-semibold text-on-surface-dim opacity-40">➔</span>
+          <span className="text-on-surface-dim">MLE</span>
+          <span className="text-[8px] font-black px-1 py-0.5 rounded bg-surface-dim text-on-surface-dim uppercase">ARR</span>
+        </span>
+      );
+    }
     if (orig !== 'MLE' && dest === 'MLE') {
       return (
         <span className="px-2.5 py-1 rounded-xl bg-surface-container-low border border-outline/40 text-[10px] font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shadow-sm">
@@ -248,21 +468,33 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
     if (!flightNumber.trim()) return push('Flight number is required', 'warning');
     if (!airlineName.trim()) return push('Airline name is required', 'warning');
 
+    const cleanOrigin = origin.trim().toUpperCase();
+    const cleanDest = destination.trim().toUpperCase();
+    const cleanFlt = flightNumber.trim().toUpperCase();
+    const resolvedDomestic = isRouteDomestic({
+      origin: cleanOrigin,
+      destination: cleanDest,
+      flightNumber: cleanFlt,
+      airlineName,
+    });
+
     const item: InternationalSchedule = {
       id: editingSchedule ? editingSchedule.id : `intl-sch-${serverTimeService.getServerEpochMs()}`,
-      flightNumber: flightNumber.toUpperCase(),
-      airlineCode: airlineCode.toUpperCase() || flightNumber.slice(0, 2).toUpperCase(),
+      flightNumber: cleanFlt,
+      airlineCode: airlineCode.trim().toUpperCase() || extractIataAirlineCode(cleanFlt),
       airlineName,
-      origin: origin.toUpperCase(),
-      destination: destination.toUpperCase(),
+      origin: cleanOrigin,
+      destination: cleanDest,
       sta,
       std,
       daysOfWeek,
       aircraftType,
-      estimatedUpliftLiters: Number(estimatedUpliftLiters) || 45000,
+      estimatedUpliftLiters: Number(estimatedUpliftLiters) || (resolvedDomestic ? 2000 : 18000),
       effectiveFrom,
       effectiveTo,
       isActive: editingSchedule ? editingSchedule.isActive : true,
+      isDomestic: resolvedDomestic,
+      season: editingSchedule?.season,
       uploadedAt: editingSchedule ? editingSchedule.uploadedAt : serverTimeService.getServerIso(),
       uploadedBy: currentUser?.name || 'System Admin',
       sourceFilename: editingSchedule ? editingSchedule.sourceFilename : 'Manual Entry'
@@ -270,11 +502,49 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
 
     try {
       await saveInternationalSchedule(item);
-      push(`Schedule ${flightNumber.toUpperCase()} ${editingSchedule ? 'updated' : 'created'} successfully`, 'success');
+      push(`Schedule ${cleanFlt} (${resolvedDomestic ? 'DOMESTIC' : 'INTL'} by destination) ${editingSchedule ? 'updated' : 'created'} successfully`, 'success');
       setModalOpen(false);
     } catch (err: any) {
       push('Failed to save schedule: ' + err.message, 'error');
     }
+  };
+
+  const handleReclassifyAllByDestination = () => {
+    if (internationalSchedules.length === 0) return;
+    confirm(
+      `Recalibrate all ${internationalSchedules.length} schedules: verify INT/DOM by destination, calibrate per-flight uplifts from MACL historical backlog data, and auto-deactivate schedules expired before ${todayMvtStr}?`,
+      async () => {
+        try {
+          const reclassified = internationalSchedules.map(sch => {
+            const resolvedDom = resolveScheduleDomestic(sch);
+            const normalizedAc = scheduleImportService.normalizeAircraftType(sch.aircraftType);
+            const code = (sch.airlineCode && sch.airlineCode.trim().length >= 2)
+              ? sch.airlineCode.trim().toUpperCase()
+              : extractIataAirlineCode(sch.flightNumber);
+            const routeCombined = `${sch.origin || ''}-${sch.destination || ''}`;
+            const histMatch = lookupHistoricalBacklogUplift(sch.flightNumber, normalizedAc, code);
+            const updatedUplift = histMatch && histMatch.liters > 0
+              ? histMatch.liters
+              : scheduleImportService.estimateUpliftByRouteAndAircraft(0, normalizedAc, routeCombined, resolvedDom);
+            const expired = isScheduleExpired(sch, todayMvtStr);
+            return {
+              ...sch,
+              airlineCode: code,
+              isDomestic: resolvedDom,
+              isActive: expired ? false : sch.isActive,
+              estimatedUpliftLiters: updatedUplift,
+            };
+          });
+          await importInternationalSchedules(reclassified);
+          const intCount = reclassified.filter(s => !s.isDomestic).length;
+          const domCount = reclassified.length - intCount;
+          const expCount = reclassified.filter(s => isScheduleExpired(s, todayMvtStr)).length;
+          push(`Calibrated ${reclassified.length} schedules (${intCount} INTL, ${domCount} DOMESTIC, ${expCount} expired auto-deactivated).`, 'success');
+        } catch (err: any) {
+          push('Failed to calibrate schedules: ' + err.message, 'error');
+        }
+      }
+    );
   };
 
   const handleDeleteSchedule = (id: string, flightNo: string) => {
@@ -298,12 +568,14 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
   const crossCheckResults = crossCheckDailyFlights(selectedBriefingDate);
 
   const isItemDomestic = (r: ScheduleCrossCheckResult) => {
-    if (r.isDomestic !== undefined) return r.isDomestic;
-    const fNo = (r.flightNumber || '').toUpperCase();
-    const aName = (r.airlineName || '').toUpperCase();
-    if (['NR', 'VP', 'Q2'].some(code => fNo.startsWith(code))) return true;
-    if (['MANTA', 'FLYME', 'MALDIVIAN', 'VILLA'].some(name => aName.includes(name))) return true;
-    return false;
+    return isRouteDomestic({
+      origin: r.origin,
+      destination: r.destination,
+      route: r.route,
+      isDomestic: r.isDomestic,
+      flightNumber: r.flightNumber,
+      airlineName: r.airlineName,
+    });
   };
 
   const filteredCrossCheckResults = crossCheckResults.filter(r => {
@@ -381,6 +653,16 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
               <Plus className="w-4 h-4 text-success" /> Add Schedule
             </button>
 
+            {internationalSchedules.length > 0 && (
+              <button
+                onClick={handleReclassifyAllByDestination}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-black uppercase tracking-wider border border-primary/25 transition-all active:scale-95 shrink-0 whitespace-nowrap"
+                title="Calibrate uplifts from historical backlog, verify INT/DOM by destination, and auto-deactivate expired schedules"
+              >
+                <RefreshCw className="w-3.5 h-3.5" /> Calibrate &amp; Sync
+              </button>
+            )}
+
             <button
               onClick={handleClearAllSchedules}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-error/10 hover:bg-error/20 text-error text-xs font-black uppercase tracking-wider border border-error/30 transition-all active:scale-95 shrink-0 whitespace-nowrap"
@@ -393,10 +675,14 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
 
         {/* Sub Navigation Bar with Animated Kinetic Gradient Sliding Pill */}
         <div className="mt-6 pt-6 border-t border-outline">
-          <div className="bg-surface-dim/80 p-1.5 rounded-2xl sm:rounded-full border border-outline shadow-inner relative grid grid-cols-2 w-full sm:w-[640px] overflow-hidden">
+          <div className="bg-surface-dim/80 p-1.5 rounded-2xl sm:rounded-full border border-outline shadow-inner relative grid grid-cols-3 w-full xl:w-[860px] overflow-hidden">
             <div
-              className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] rounded-xl sm:rounded-full kinetic-gradient transition-transform duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
-                activeSubTab === 'crosscheck' ? 'translate-x-full' : 'translate-x-0'
+              className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(33.333%-4px)] rounded-xl sm:rounded-full kinetic-gradient transition-transform duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
+                activeSubTab === 'master'
+                  ? 'translate-x-0'
+                  : activeSubTab === 'crosscheck'
+                  ? 'translate-x-full'
+                  : 'translate-x-[200%]'
               }`}
             />
             <button
@@ -405,7 +691,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 setActiveSubTab('master');
                 triggerSubTabTooltip('master');
               }}
-              className={`py-2.5 px-3 sm:px-5 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
                 activeSubTab === 'master' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
@@ -426,7 +712,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 setActiveSubTab('crosscheck');
                 triggerSubTabTooltip('crosscheck');
               }}
-              className={`py-2.5 px-3 sm:px-5 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
                 activeSubTab === 'crosscheck' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
@@ -437,14 +723,43 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 </div>
               )}
               <Clock className="w-4 h-4 shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">Daily Flight Cross-Check</span>
+              <span className="hidden sm:inline whitespace-nowrap">Daily Cross-Check</span>
               {retimedCount + swapCount + missingCount > 0 && (
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 transition-colors ${
                   activeSubTab === 'crosscheck'
                     ? 'bg-amber-400 text-on-warning-container shadow-sm'
                     : 'bg-warning text-on-warning'
                 }`}>
-                  {retimedCount + swapCount + missingCount} <span className="hidden sm:inline">Alerts</span>
+                  {retimedCount + swapCount + missingCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSubTab('projections');
+                triggerSubTabTooltip('projections');
+              }}
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+                activeSubTab === 'projections' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+              }`}
+            >
+              {activeSubTabTooltip === 'projections' && (
+                <div className="absolute bottom-full mb-3 bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[10px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-150 sm:hidden">
+                  Marine, Ad-Hoc &amp; Seaplane Projections
+                  <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container" />
+                </div>
+              )}
+              <Anchor className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">Marine / Ad-Hoc / Sea</span>
+              {upcomingSingleDayCount > 0 && (
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 transition-colors ${
+                  activeSubTab === 'projections'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-primary/15 text-primary'
+                }`}>
+                  {upcomingSingleDayCount}d
                 </span>
               )}
             </button>
@@ -496,8 +811,10 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-surface-container-low border border-outline text-xs text-on-surface focus:outline-none focus:border-primary"
               >
                 <option value="ALL">All Status</option>
-                <option value="ACTIVE">Active Only</option>
-                <option value="INACTIVE">Inactive Only</option>
+                <option value="ACTIVE">Active Today</option>
+                <option value="UPCOMING">Upcoming</option>
+                <option value="EXPIRED">Expired (Auto-Inactive)</option>
+                <option value="INACTIVE">All Inactive / Expired</option>
               </select>
             </div>
           </div>
@@ -513,7 +830,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                   <th className="px-6 py-4 text-left text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">STA / STD</th>
                   <th className="px-6 py-4 text-left text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Days of Week</th>
                   <th className="px-6 py-4 text-left text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Aircraft</th>
-                  <th className="px-6 py-4 text-right text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Est. Uplift</th>
+                  <th className="px-6 py-4 text-right text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Est. Uplift (Flt / Wk)</th>
                   <th className="px-6 py-4 text-left text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Validity Period</th>
                   <th className="px-6 py-4 text-center text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Status</th>
                   <th className="px-6 py-4 text-right text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em]">Actions</th>
@@ -535,8 +852,8 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                       <td className="px-6 py-5 whitespace-nowrap">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-bold text-on-surface">{scheduleImportService.normalizeAirlineName(sch.airlineName)}</span>
-                          <span className="opacity-50 text-[10px]">({sch.airlineCode})</span>
-                          {sch.isDomestic ? (
+                          <span className="opacity-50 text-[10px]">({sch.airlineCode && sch.airlineCode.length >= 2 ? sch.airlineCode : extractIataAirlineCode(sch.flightNumber)})</span>
+                          {resolveScheduleDomestic(sch) ? (
                             <span className="px-1.5 py-0.5 rounded text-[9px] font-black uppercase bg-secondary/15 text-secondary border border-secondary/30">
                               DOMESTIC
                             </span>
@@ -581,24 +898,75 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                       <td className="px-6 py-5 whitespace-nowrap text-sm font-bold text-on-surface-dim">
                         {sch.aircraftType}
                       </td>
-                      <td className="px-6 py-5 whitespace-nowrap font-mono font-bold text-right text-success">
-                        {sch.estimatedUpliftLiters.toLocaleString()} L
+                      <td className="px-6 py-5 whitespace-nowrap font-mono text-right">
+                        {isDepartureFuelingLeg(sch) ? (() => {
+                          const code = sch.airlineCode && sch.airlineCode.length >= 2 ? sch.airlineCode : extractIataAirlineCode(sch.flightNumber);
+                          const histMatch = lookupHistoricalBacklogUplift(sch.flightNumber, sch.aircraftType, code);
+                          const perFlt = sch.estimatedUpliftLiters || histMatch?.liters || 0;
+                          const freq = Array.isArray(sch.daysOfWeek) && sch.daysOfWeek.length > 0 ? sch.daysOfWeek.length : 1;
+                          const weeklyTotal = perFlt * freq;
+                          return (
+                            <div className="flex flex-col items-end">
+                              <div className="flex items-center gap-1.5">
+                                {histMatch && (
+                                  <span className="text-[8px] font-sans font-black px-1 py-0.5 rounded bg-primary/10 text-primary uppercase" title="Calibrated from MACL historical refueling backlog">
+                                    HIST
+                                  </span>
+                                )}
+                                <span className="font-bold text-success">{perFlt.toLocaleString()} L/flt</span>
+                              </div>
+                              <span className="text-[10px] text-on-surface-dim font-semibold">
+                                {weeklyTotal.toLocaleString()} L/wk ({freq}×/wk)
+                              </span>
+                            </div>
+                          );
+                        })() : (
+                          <span className="text-on-surface-dim opacity-55 text-[11px] font-semibold" title="Arrival-only leg into MLE — refueled at origin airport (not double-counted in Forecast)">
+                            Arrival Leg
+                          </span>
+                        )}
                       </td>
                       <td className="px-6 py-5 whitespace-nowrap text-xs text-on-surface-dim font-mono">
                         {sch.effectiveFrom} ➔ {sch.effectiveTo}
                       </td>
                       <td className="px-6 py-5 whitespace-nowrap text-center">
-                        <button
-                          onClick={() => toggleInternationalScheduleActive(sch.id, !sch.isActive)}
-                          className={`px-3 py-1 text-[9px] font-black rounded-xl border uppercase tracking-widest transition-all ${
-                            sch.isActive 
-                              ? 'bg-success/10 text-success border-success/20 hover:bg-success/20' 
-                              : 'bg-on-surface-dim/10 text-on-surface-dim border-on-surface-dim/20 hover:bg-on-surface-dim/20'
-                          }`}
-                          title={sch.isActive ? 'Active - Click to Deactivate' : 'Inactive - Click to Activate'}
-                        >
-                          {sch.isActive ? 'ACTIVE' : 'INACTIVE'}
-                        </button>
+                        {(() => {
+                          const validity = getScheduleValidityStatus(sch, todayMvtStr);
+                          if (validity === 'EXPIRED') {
+                            return (
+                              <span
+                                className="inline-block px-3 py-1 text-[9px] font-black rounded-xl border uppercase tracking-widest bg-error/10 text-error/80 border-error/25"
+                                title={`Automatically inactive: validity ended on ${sch.effectiveTo} (today is ${todayMvtStr})`}
+                              >
+                                EXPIRED
+                              </span>
+                            );
+                          }
+                          if (validity === 'UPCOMING') {
+                            return (
+                              <button
+                                onClick={() => toggleInternationalScheduleActive(sch.id, !sch.isActive)}
+                                className="px-3 py-1 text-[9px] font-black rounded-xl border uppercase tracking-widest transition-all bg-amber-500/10 text-amber-500 border-amber-500/30 hover:bg-amber-500/20"
+                                title={`Starts on ${sch.effectiveFrom} — click to disable before start`}
+                              >
+                                UPCOMING
+                              </button>
+                            );
+                          }
+                          return (
+                            <button
+                              onClick={() => toggleInternationalScheduleActive(sch.id, !sch.isActive)}
+                              className={`px-3 py-1 text-[9px] font-black rounded-xl border uppercase tracking-widest transition-all ${
+                                sch.isActive 
+                                  ? 'bg-success/10 text-success border-success/20 hover:bg-success/20' 
+                                  : 'bg-on-surface-dim/10 text-on-surface-dim border-on-surface-dim/20 hover:bg-on-surface-dim/20'
+                              }`}
+                              title={sch.isActive ? 'Active - Click to Deactivate' : 'Inactive - Click to Activate'}
+                            >
+                              {sch.isActive ? 'ACTIVE' : 'INACTIVE'}
+                            </button>
+                          );
+                        })()}
                       </td>
                       <td className="px-6 py-5 whitespace-nowrap text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -803,6 +1171,442 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
         </div>
       )}
 
+      {/* SUB-TAB 3: MARINE LOADING, AD-HOC MOVEMENTS & SEAPLANE PROJECTIONS (ADMIN-ONLY EDITABLE) */}
+      {activeSubTab === 'projections' && (
+        <div className="space-y-6">
+          {!isAdmin && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-xs text-amber-400">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>
+                <strong className="uppercase tracking-wider">Admin Edit Required:</strong> Only System Administrators can modify recurring or single-day non-scheduled fuel projections.
+              </span>
+            </div>
+          )}
+
+          {/* SECTION A: RECURRING BASELINE PROJECTIONS */}
+          <div className="bg-surface-container-low border border-outline rounded-3xl p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-wider text-on-surface flex items-center gap-2">
+                  <Anchor className="w-4 h-4 text-primary" />
+                  Marine Loading, Ad-Hoc Movements &amp; Seaplane Projections
+                </h3>
+                <p className="text-xs text-on-surface-dim mt-0.5">
+                  Configure recurring baseline totals (Per Day / Weekly / Monthly) — saved live to Supabase and reflected immediately in the Forecast module.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-mono font-bold">
+                  Baseline Non-Scheduled: {fmtCompactL(recurringDailyByChannel.marineLoading + recurringDailyByChannel.adhocMovements + recurringDailyByChannel.seaplane)} L/day
+                </span>
+                {upcomingSingleDayCount > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 text-[11px] font-mono font-bold">
+                    +{upcomingSingleDayCount} Single-Day Entry(s)
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {(
+                [
+                  {
+                    key: 'marineLoading' as NonScheduledChannelKey,
+                    title: 'Marine Loading (Barges)',
+                    subtitle: 'Resort / vessel Jet A-1 loading',
+                    accent: 'text-amber-500',
+                    autoVal: HISTORICAL_CHANNEL_DAILY_DEFAULTS.MARINE_LOADING,
+                    effectiveVal: recurringDailyByChannel.marineLoading,
+                    setting: manualProjections.marineLoading,
+                    defaultSingleMode: 'ADD' as SingleDayProjectionMode,
+                  },
+                  {
+                    key: 'adhocMovements' as NonScheduledChannelKey,
+                    title: 'Ad-Hoc Movements',
+                    subtitle: 'Private jets & unscheduled charters (total)',
+                    accent: 'text-purple-400',
+                    autoVal: HISTORICAL_CHANNEL_DAILY_DEFAULTS.ADHOC,
+                    effectiveVal: recurringDailyByChannel.adhocMovements,
+                    setting: manualProjections.adhocMovements,
+                    defaultSingleMode: 'OVERRIDE' as SingleDayProjectionMode,
+                  },
+                  {
+                    key: 'seaplane' as NonScheduledChannelKey,
+                    title: 'Seaplane Operations',
+                    subtitle: 'TMA / Manta / IAS seaplane uplifts',
+                    accent: 'text-indigo-400',
+                    autoVal: HISTORICAL_CHANNEL_DAILY_DEFAULTS.SEAPLANE,
+                    effectiveVal: recurringDailyByChannel.seaplane,
+                    setting: manualProjections.seaplane,
+                    defaultSingleMode: 'OVERRIDE' as SingleDayProjectionMode,
+                  },
+                ]
+              ).map(ch => (
+                <div key={ch.key} className="p-4 rounded-2xl bg-surface-dim/60 border border-outline/80 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-black text-on-surface">{ch.title}</div>
+                      <div className="text-[10px] text-on-surface-dim">{ch.subtitle}</div>
+                    </div>
+                    <div className="flex bg-surface p-0.5 rounded-lg border border-outline shrink-0">
+                      {(['AUTO', 'MANUAL'] as const).map(m => (
+                        <button
+                          key={m}
+                          type="button"
+                          disabled={!isAdmin}
+                          onClick={() => handleUpdateRecurringProjection(ch.key, { mode: m })}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                            ch.setting.mode === m ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                          }`}
+                        >
+                          {m === 'AUTO' ? 'Auto' : 'Manual'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {ch.setting.mode === 'MANUAL' ? (
+                    <div className="grid grid-cols-5 gap-2">
+                      <div className="col-span-3">
+                        <label className="block text-[9px] font-bold uppercase text-on-surface-dim mb-1">
+                          Projected Total (L)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step={5000}
+                          disabled={!isAdmin}
+                          value={ch.setting.totalLiters || ''}
+                          placeholder="e.g. 1500000"
+                          onChange={e =>
+                            handleUpdateRecurringProjection(ch.key, {
+                              totalLiters: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl bg-surface border border-outline font-mono font-bold text-xs text-on-surface focus:border-primary outline-none disabled:opacity-60"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[9px] font-bold uppercase text-on-surface-dim mb-1">
+                          Period
+                        </label>
+                        <select
+                          disabled={!isAdmin}
+                          value={ch.setting.period}
+                          onChange={e =>
+                            handleUpdateRecurringProjection(ch.key, {
+                              period: e.target.value as ProjectionPeriod,
+                            })
+                          }
+                          className="w-full min-h-[38px] px-2 py-1.5 rounded-xl bg-surface border border-outline text-xs font-bold text-on-surface outline-none disabled:opacity-60"
+                        >
+                          <option value="DAILY">Per Day</option>
+                          <option value="WEEKLY">Weekly</option>
+                          <option value="MONTHLY">Monthly</option>
+                        </select>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-3 py-2 rounded-xl bg-surface border border-outline/60 text-[11px] text-on-surface-dim">
+                      Auto live historical rate (~{fmtCompactL(ch.autoVal)} L/day default). Switch to <strong className="text-on-surface">Manual</strong> to override.
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between pt-2 border-t border-outline/50 text-[11px] font-mono">
+                    <div>
+                      <span className={`font-black ${ch.accent}`}>
+                        {fmtCompactL(ch.effectiveVal)} L / day
+                      </span>
+                      <span className="text-on-surface-dim ml-2 text-[10px]">
+                        (30d: {fmtCompactL(ch.effectiveVal * 30)} L)
+                      </span>
+                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSingleDayId(null);
+                          setSingleDayChannel(ch.key);
+                          setSingleDayMode(ch.defaultSingleMode);
+                          singleDayFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary text-[10px] font-sans font-bold transition-colors"
+                        title={`Add a single-day projection for ${ch.title}`}
+                      >
+                        <Plus className="w-3 h-3" /> Single Day
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* SECTION B: SINGLE-DAY PROJECTIONS (SPECIFIC DATES) */}
+          <div ref={singleDayFormRef} className="bg-surface-container-low border border-outline rounded-3xl p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-wider text-on-surface flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  Single-Day Projections (Specific Dates)
+                </h3>
+                <p className="text-xs text-on-surface-dim mt-0.5">
+                  Schedule one-off Marine Loading barges, peak Ad-Hoc charter days, or Seaplane surges on exact dates. Applied directly on that date in Coming Sales and Stock Runway.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowPastSingleDays(v => !v)}
+                  className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-colors ${
+                    showPastSingleDays
+                      ? 'bg-primary/15 text-primary border-primary/30'
+                      : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface'
+                  }`}
+                >
+                  {showPastSingleDays ? `Showing All (${(manualProjections.singleDayProjections || []).length})` : `Upcoming & Today (${upcomingSingleDayCount})`}
+                </button>
+                {isAdmin && pastSingleDayCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleClearPastSingleDayProjections}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-error/10 hover:bg-error/20 text-error border border-error/25 text-[11px] font-bold transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Clear {pastSingleDayCount} Past
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Admin Add / Edit Single-Day Form */}
+            {isAdmin && (
+              <form
+                onSubmit={handleSaveSingleDayProjection}
+                className="p-4 rounded-2xl bg-surface-dim/60 border border-outline/80 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-black uppercase tracking-wider text-primary">
+                    {editingSingleDayId ? 'Edit Single-Day Projection' : 'Add Single-Day Projection'}
+                  </span>
+                  {editingSingleDayId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingSingleDayId(null);
+                        setSingleDayLiters('');
+                        setSingleDayNotes('');
+                      }}
+                      className="text-[11px] font-bold text-on-surface-dim hover:text-on-surface"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                  <div className="lg:col-span-3">
+                    <label className="block text-[10px] font-bold uppercase text-on-surface-dim mb-1">
+                      Fuel Stream
+                    </label>
+                    <select
+                      value={singleDayChannel}
+                      onChange={e => setSingleDayChannel(e.target.value as NonScheduledChannelKey)}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-surface border border-outline text-xs font-bold text-on-surface outline-none focus:border-primary"
+                    >
+                      <option value="marineLoading">Marine Loading (Barges)</option>
+                      <option value="adhocMovements">Ad-Hoc Movements</option>
+                      <option value="seaplane">Seaplane Operations</option>
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <label className="block text-[10px] font-bold uppercase text-on-surface-dim mb-1">
+                      Date (MVT)
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={singleDayDate}
+                      onChange={e => setSingleDayDate(e.target.value)}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-surface border border-outline font-mono text-xs font-bold text-on-surface outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <label className="block text-[10px] font-bold uppercase text-on-surface-dim mb-1">
+                      Volume (Liters)
+                    </label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      step={1000}
+                      value={singleDayLiters}
+                      onChange={e => setSingleDayLiters(e.target.value)}
+                      placeholder="e.g. 180000"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-surface border border-outline font-mono text-xs font-bold text-on-surface outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="lg:col-span-2">
+                    <label className="block text-[10px] font-bold uppercase text-on-surface-dim mb-1">
+                      Application Mode
+                    </label>
+                    <select
+                      value={singleDayMode}
+                      onChange={e => setSingleDayMode(e.target.value as SingleDayProjectionMode)}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-surface border border-outline text-xs font-bold text-on-surface outline-none focus:border-primary"
+                    >
+                      <option value="ADD">Add to Day (+)</option>
+                      <option value="OVERRIDE">Replace Day Total</option>
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-3">
+                    <label className="block text-[10px] font-bold uppercase text-on-surface-dim mb-1">
+                      Reference / Notes (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={singleDayNotes}
+                      onChange={e => setSingleDayNotes(e.target.value)}
+                      placeholder="e.g. Resort Barge / VIP Charter"
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-surface border border-outline text-xs text-on-surface outline-none focus:border-primary"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-on-surface-dim font-mono">
+                    {Number(singleDayLiters) > 0
+                      ? `≈ ${Math.round(Number(singleDayLiters) / 1270).toLocaleString()} MT Jet A-1 · ${singleDayMode === 'ADD' ? 'Adds on top of recurring daily baseline' : 'Replaces recurring baseline on this date'}`
+                      : 'Tip: Use "Add to Day (+)" for individual Marine barges so multiple barges on the same date sum automatically.'}
+                  </span>
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider shadow-premium active:scale-95 transition-all"
+                  >
+                    {editingSingleDayId ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                    {editingSingleDayId ? 'Update Projection' : 'Add Single-Day Projection'}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Single-Day Projections Table */}
+            <div className="overflow-x-auto rounded-2xl border border-outline">
+              <table className="min-w-[760px] w-full divide-y divide-outline text-left">
+                <thead className="bg-surface-dim/50">
+                  <tr>
+                    <th className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Date (MVT)</th>
+                    <th className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Stream</th>
+                    <th className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Mode</th>
+                    <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Entry Volume</th>
+                    <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Day Stream Total</th>
+                    <th className="px-4 py-3 text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Notes</th>
+                    {isAdmin && (
+                      <th className="px-4 py-3 text-right text-[10px] font-black uppercase tracking-wider text-on-surface-dim">Actions</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="bg-surface-container-lowest divide-y divide-outline/60 text-xs">
+                  {visibleSingleDayProjections.length === 0 ? (
+                    <tr>
+                      <td colSpan={isAdmin ? 7 : 6} className="py-10 px-4 text-center text-on-surface-dim">
+                        No {showPastSingleDays ? '' : 'upcoming '}single-day projections added yet.
+                        {isAdmin ? ' Use the form above to schedule a Marine barge, Ad-Hoc surge, or Seaplane single-day uplift.' : ''}
+                      </td>
+                    </tr>
+                  ) : (
+                    visibleSingleDayProjections.map(entry => {
+                      const isPast = entry.date < todayMvtStr;
+                      const isToday = entry.date === todayMvtStr;
+                      const diffDays = Math.round(
+                        (new Date(`${entry.date}T00:00:00+05:00`).getTime() - new Date(`${todayMvtStr}T00:00:00+05:00`).getTime()) / 86400000
+                      );
+                      const dayTotal = resolveChannelLitersForDate(
+                        manualProjections,
+                        entry.date,
+                        entry.channel,
+                        recurringDailyByChannel[entry.channel]
+                      ).liters;
+
+                      const streamMeta =
+                        entry.channel === 'marineLoading'
+                          ? { label: 'Marine Loading', pill: 'bg-amber-500/15 text-amber-500 border-amber-500/25' }
+                          : entry.channel === 'adhocMovements'
+                          ? { label: 'Ad-Hoc Movements', pill: 'bg-purple-500/15 text-purple-400 border-purple-500/25' }
+                          : { label: 'Seaplane Ops', pill: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/25' };
+
+                      return (
+                        <tr key={entry.id} className={`hover:bg-primary/[0.02] transition-colors ${isPast ? 'opacity-55' : ''}`}>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-bold text-on-surface">{entry.date}</span>
+                              <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase ${
+                                isPast
+                                  ? 'bg-surface-dim text-on-surface-dim'
+                                  : isToday
+                                  ? 'bg-emerald-500/15 text-emerald-500'
+                                  : 'bg-primary/15 text-primary'
+                              }`}>
+                                {isPast ? 'PAST' : isToday ? 'TODAY' : `IN ${diffDays}D`}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold ${streamMeta.pill}`}>
+                              {streamMeta.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-md bg-surface-dim border border-outline text-[10px] font-mono font-bold text-on-surface-dim">
+                              {entry.mode === 'OVERRIDE' ? 'SET TOTAL' : '+ ADD'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap text-right font-mono">
+                            <div className="font-black text-on-surface">{entry.liters.toLocaleString()} L</div>
+                            <div className="text-[10px] text-on-surface-dim">~{Math.round(entry.liters / 1270).toLocaleString()} MT</div>
+                          </td>
+                          <td className="px-4 py-3.5 whitespace-nowrap text-right font-mono font-bold text-primary">
+                            {dayTotal.toLocaleString()} L
+                          </td>
+                          <td className="px-4 py-3.5 text-on-surface-dim max-w-[240px] truncate" title={entry.notes || ''}>
+                            {entry.notes || '—'}
+                          </td>
+                          {isAdmin && (
+                            <td className="px-4 py-3.5 whitespace-nowrap text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleEditSingleDayProjection(entry)}
+                                  className="p-1.5 rounded-lg bg-surface-dim hover:bg-primary/15 text-on-surface-dim hover:text-primary transition-colors"
+                                  title="Edit single-day projection"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSingleDayProjection(entry)}
+                                  className="p-1.5 rounded-lg bg-surface-dim hover:bg-error/15 text-on-surface-dim hover:text-error transition-colors"
+                                  title="Delete single-day projection"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* PRE-IMPORT PREVIEW MODAL */}
       {previewModalOpen && createPortal(
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/80 backdrop-blur-xl p-4 sm:p-6 overflow-y-auto">
@@ -839,7 +1643,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
               <div className="text-xs font-bold text-on-surface-dim flex items-center justify-between">
                 <span>Parsed {parsedSchedules.length} valid flight schedule entries ready for import:</span>
                 <span className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-black uppercase">
-                  {parsedSchedules.filter(s => s.isDomestic).length} Domestic / {parsedSchedules.filter(s => !s.isDomestic).length} Intl
+                  {parsedSchedules.filter(s => resolveScheduleDomestic(s)).length} Domestic / {parsedSchedules.filter(s => !resolveScheduleDomestic(s)).length} Intl
                 </span>
               </div>
 
@@ -965,12 +1769,26 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 </div>
               </div>
 
+              <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-surface-container-low/70 border border-outline/50">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-dim">
+                  Auto-Classification by Destination
+                </span>
+                {classifyFlightScope({ origin, destination, flightNumber, airlineName }) === 'DOM' ? (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-secondary/15 text-secondary border border-secondary/30">
+                    DOMESTIC (Maldives Airport)
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase bg-primary/15 text-primary border border-primary/30">
+                    INTERNATIONAL
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase text-on-surface-dim mb-1">STA (Arrival HH:mm)</label>
                   <input
                     type="time"
-                    required
                     value={sta}
                     onChange={e => setSta(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline text-on-surface focus:border-primary"
@@ -981,7 +1799,6 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                   <label className="block text-[10px] font-black uppercase text-on-surface-dim mb-1">STD (Departure HH:mm)</label>
                   <input
                     type="time"
-                    required
                     value={std}
                     onChange={e => setStd(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline text-on-surface focus:border-primary"

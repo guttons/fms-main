@@ -38,7 +38,7 @@ export const FinanceModule: React.FC = () => {
     realtimeDeductions,
     fuelRates, activeUsdToMvrRate, updateFuelRate, addFuelRate, deleteFuelRate,
     reviewSwiftCopy, syncOracleReceipt, runBillingProcess, applyFIFOLogic, 
-    generateProforma, approveVariance, createProcurementPR, verifyVendorInvoice, 
+    generateProforma, approveVariance, createProcurementPR, updateProcurementPR, deleteProcurementPR, verifyVendorInvoice, 
     raisePO, enterAPInvoice, addSurcharge, resetAllFinanceMockData,
     upsertCustomerAccount, deleteCustomerAccount,
     rollbackFlightDeduction
@@ -301,6 +301,45 @@ export const FinanceModule: React.FC = () => {
     generateProforma(proformaCustId, proformaPeriod, parseFloat(proformaAmount));
     notify('Proforma Invoice logged in Register.', 'success');
     setProformaAmount('');
+  };
+
+  const [editingPrId, setEditingPrId] = useState<string | null>(null);
+  const [editPrFuelType, setEditPrFuelType] = useState<string>('Jet A-1');
+  const [editPrQty, setEditPrQty] = useState<string>('');
+  const [editPrPlatts, setEditPrPlatts] = useState<string>('');
+  const [editPrDate, setEditPrDate] = useState<string>('');
+
+  const handleStartEditPR = (pr: typeof procurementPRs[number]) => {
+    setEditingPrId(pr.id);
+    setEditPrFuelType(pr.fuelType);
+    setEditPrQty(String(pr.quantityLiters));
+    setEditPrPlatts(String(pr.plattsRate));
+    setEditPrDate(pr.date);
+  };
+
+  const handleSaveEditPR = (prId: string) => {
+    const qty = parseInt(editPrQty, 10);
+    const platts = parseFloat(editPrPlatts);
+    if (!qty || qty <= 0 || isNaN(platts) || platts <= 0) {
+      notify('Please enter a valid quantity and Platts rate.', 'warning');
+      return;
+    }
+    updateProcurementPR(prId, {
+      fuelType: editPrFuelType,
+      quantityLiters: qty,
+      plattsRate: platts,
+      date: editPrDate,
+    });
+    setEditingPrId(null);
+    notify('Procurement PR updated successfully.', 'success');
+  };
+
+  const handleDeletePR = (prId: string, prNumber: string) => {
+    if (window.confirm(`Delete Procurement PR ${prNumber}? This will permanently remove it from Finance.`)) {
+      deleteProcurementPR(prId);
+      if (editingPrId === prId) setEditingPrId(null);
+      notify(`Procurement PR ${prNumber} deleted.`, 'info');
+    }
   };
 
   const handleCreatePR = (e: React.FormEvent) => {
@@ -1458,18 +1497,106 @@ export const FinanceModule: React.FC = () => {
               <div className="space-y-4">
                 <h4 className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider pb-1">Active Pipeline Orders</h4>
                 <div className="space-y-5">
+                  {procurementPRs.length === 0 && (
+                    <div className="p-6 rounded-2xl border border-dashed border-outline text-center text-xs text-on-surface-dim">
+                      No procurement PR orders recorded. Create one using the form above.
+                    </div>
+                  )}
                   {procurementPRs.map(pr => (
                     <div key={pr.id} className="bg-surface-dim/40 border border-outline p-5 rounded-[22px] space-y-4 text-xs">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-outline pb-3">
-                        <div>
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[10px] font-black text-primary uppercase bg-primary/10 px-2 py-0.5 rounded border border-primary/20">{pr.prNumber}</span>
-                          <span className="text-[9px] text-on-surface-dim uppercase tracking-widest ml-3">Raised on: {pr.date}</span>
+                          <span className="text-[9px] text-on-surface-dim uppercase tracking-widest">Raised on: {pr.date}</span>
                         </div>
-                        <div className="text-right">
-                          <span className="font-black text-on-surface">{pr.quantityLiters.toLocaleString()} Liters of {pr.fuelType}</span>
-                          <span className="block text-[9px] text-on-surface-dim uppercase font-bold">FOB Value: ${pr.fobValue.toLocaleString()}</span>
+                        <div className="flex items-center justify-between sm:justify-end gap-3">
+                          <div className="text-left sm:text-right">
+                            <span className="font-black text-on-surface">{pr.quantityLiters.toLocaleString()} Liters of {pr.fuelType}</span>
+                            <span className="block text-[9px] text-on-surface-dim uppercase font-bold">
+                              Platts ${pr.plattsRate}/bbl • FOB Value: ${pr.fobValue.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => editingPrId === pr.id ? setEditingPrId(null) : handleStartEditPR(pr)}
+                              className="p-2 rounded-xl bg-surface-lowest border border-outline text-primary hover:bg-primary/10 transition-colors"
+                              title="Modify PR"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeletePR(pr.id, pr.prNumber)}
+                              className="p-2 rounded-xl bg-surface-lowest border border-outline text-error hover:bg-error/10 transition-colors"
+                              title="Delete PR"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
+
+                      {editingPrId === pr.id && (
+                        <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 p-3.5 rounded-2xl bg-surface-lowest border border-primary/30">
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-on-surface-dim mb-1">Fuel Type</label>
+                            <select
+                              value={editPrFuelType}
+                              onChange={e => setEditPrFuelType(e.target.value)}
+                              className="w-full bg-surface-dim border border-outline px-2.5 py-2 rounded-xl text-xs font-bold text-on-surface"
+                            >
+                              <option value="Jet A-1">Jet A-1</option>
+                              <option value="Diesel">Diesel</option>
+                              <option value="Petrol">Petrol</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-on-surface-dim mb-1">Quantity (L)</label>
+                            <input
+                              type="number"
+                              value={editPrQty}
+                              onChange={e => setEditPrQty(e.target.value)}
+                              className="w-full bg-surface-dim border border-outline px-2.5 py-2 rounded-xl text-xs font-mono font-bold text-on-surface"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-on-surface-dim mb-1">Platts ($/bbl)</label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              value={editPrPlatts}
+                              onChange={e => setEditPrPlatts(e.target.value)}
+                              className="w-full bg-surface-dim border border-outline px-2.5 py-2 rounded-xl text-xs font-mono font-bold text-on-surface"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-on-surface-dim mb-1">Date</label>
+                            <input
+                              type="date"
+                              value={editPrDate}
+                              onChange={e => setEditPrDate(e.target.value)}
+                              className="w-full bg-surface-dim border border-outline px-2.5 py-2 rounded-xl text-xs font-mono font-bold text-on-surface"
+                            />
+                          </div>
+                          <div className="flex items-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditPR(pr.id)}
+                              className="flex-1 kinetic-gradient text-white font-black py-2 px-3 rounded-xl text-[10px] uppercase tracking-wider"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPrId(null)}
+                              className="px-2.5 py-2 rounded-xl bg-surface-dim border border-outline text-[10px] font-bold text-on-surface-dim"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                         {[

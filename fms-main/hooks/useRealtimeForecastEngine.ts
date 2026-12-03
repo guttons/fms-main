@@ -1,10 +1,33 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useOperationalData } from '../context/OperationalDataContext';
-import { useFinanceData } from '../context/FinanceDataContext';
 import { serverTimeService } from '../services/serverTimeService';
 import { useServerClock } from './useServerClock';
 import { api } from '../services/apiClient';
 import { scheduleImportService } from '../services/scheduleImportService';
+import {
+  HISTORICAL_CHANNEL_DAILY_DEFAULTS,
+  lookupHistoricalBacklogUplift,
+} from '../services/historicalUpliftBaselines';
+import {
+  ProjectionPeriod,
+  NonScheduledChannelKey,
+  SingleDayProjectionMode,
+  ChannelProjectionSetting,
+  SingleDayProjectionEntry,
+  ForecastManualProjections,
+  getChannelRecurringDailyLiters,
+  resolveChannelLitersForDate,
+  loadCachedManualProjections,
+  fetchRemoteManualProjections,
+  saveManualProjectionsAndSync,
+  subscribeManualProjections,
+} from '../services/forecastProjectionService';
+import {
+  isRouteDomestic,
+  isDepartureFuelingLeg,
+  getPrimaryEndpointAirport,
+  isScheduleExpired,
+} from '../utils/airportClassification';
 import {
   FuelType,
   EquipmentType,
@@ -12,21 +35,39 @@ import {
   Tank,
   Equipment,
   FlightJob,
-  UserRole,
   isDomesticFlight,
   isAdhocFlight,
 } from '../types';
+
+export type {
+  ProjectionPeriod,
+  NonScheduledChannelKey,
+  SingleDayProjectionMode,
+  ChannelProjectionSetting,
+  SingleDayProjectionEntry,
+  ForecastManualProjections,
+};
 
 export interface DailySimulationPoint {
   day: string;
   dayIndex: number;
   date: string;
-  stockLevel: number;
+  dateShort: string;
+  stockLevel: number;          // P50 Expected Usable Stock
+  stockP90: number;            // P90 High-Demand Stress Lower Bound
+  stockP10: number;            // P10 Low-Demand Upper Bound
+  confidenceBand: [number, number];
   baselineStockLevel: number;
   threshold: number;
   ullageCeiling: number;
   dailyDemand: number;
+  intDemand: number;
+  domDemand: number;
+  seaplaneDemand: number;
+  marineDemand: number;
+  adhocDemand: number;
   shipmentInflow: number;
+  shipmentLabel?: string;
   historicalLevel: number;
 }
 
@@ -47,6 +88,8 @@ export interface LiveFlightDemandItem {
   flightNumber: string;
   aircraftType: string;
   aircraftReg: string;
+  route: string;
+  endpointAirport: string;
   stand: string;
   category: 'INT' | 'DOM' | 'ADHOC';
   equipmentUsage: 'HYDRANT' | 'REFUELLER';
@@ -87,13 +130,11 @@ export interface ModulePulseItem {
 export interface ProactiveForecastAlert {
   id: string;
   severity: 'critical' | 'warning' | 'info';
-  category: 'STOCK' | 'SERVICE_TANK' | 'ULLAGE' | 'FLEET' | 'SCHEDULE' | 'DELAY' | 'FINANCE';
+  category: 'STOCK' | 'SERVICE_TANK' | 'ULLAGE' | 'FLEET' | 'QC' | 'SCHEDULE' | 'DELAY';
   title: string;
   message: string;
   actionLabel: string;
   targetView?: string;
-  canRaisePR?: boolean;
-  canBroadcast?: boolean;
   recommendedQty?: number;
 }
 
@@ -108,52 +149,143 @@ export interface UnifiedForecastShipment {
   adjustedArrivalDate: string;
   etaDays: number;
   status: 'CONFIRMED' | 'IN-TRANSIT' | 'DISCHARGING' | 'RECOMMENDED' | 'ARRIVED' | 'DELAYED';
-  recommendedQuantity?: number;
-  projectedUllageOnArrival?: number;
-  ullageRisk?: boolean;
+  projectedUllageOnArrival: number;
+  ullageRisk: boolean;
 }
 
-export interface CommercialProjectionSummary {
-  activeRateUsd: number;
-  activeRateMvr: number;
-  usdToMvrRate: number;
-  todayRevenueUsd: number;
-  projectedDailyRevenueUsd: number;
-  projected30dRevenueUsd: number;
-  openPRsCount: number;
-  openPRsLiters: number;
-  lowBalanceCustomers: Array<{
-    id: string;
-    name: string;
-    balance: number;
-    estimated5DaysSales: number;
-    coverageDays: number;
-    currency: string;
-  }>;
+export interface TankFarmZoneSummary {
+  zone: string;
+  tankCount: number;
+  grossLiters: number;
+  deadStockLiters: number;
+  usableLiters: number;
+  capacityLiters: number;
+  ullageLiters: number;
+  fillPercent: number;
+}
+
+export interface NffMainTankItem {
+  id: string;
+  name: string;
+  capacityLiters: number;
+  grossLiters: number;
+  deadStockLiters: number;
+  usableLiters: number;
+  ullageLiters: number;
+  fillPercent: number;
+  isServiceTank: boolean;
+  isIsolated: boolean;
+}
+
+export interface NffUllageSummary {
+  capacityLiters: number;
+  grossLiters: number;
+  deadStockLiters: number;
+  usableLiters: number;
+  ullageLiters: number;
+  fillPercent: number;
+  freePercent: number;
+  tankCount: number;
+  tanks: NffMainTankItem[];
+}
+
+export interface ProjectedSalesSummary {
+  dailyAvgLiters: number;
+  next7DaysLiters: number;
+  next14DaysLiters: number;
+  next30DaysLiters: number;
+  next7DaysMt: number;
+  next30DaysMt: number;
+}
+
+export interface TopAirlineForecastRow {
+  airline: string;
+  scope: 'INT' | 'DOM';
+  totalFlights: number;
+  avgDailyFlights: number;
+  avgPerFlightLiters: number;
+  totalUpliftLiters: number;
+  avgDailyUpliftLiters: number;
+  sharePercent: number;
+}
+
+export interface ForecastAccuracyMetrics {
+  wapePercent: number | null;
+  biasPercent: number | null;
+  evaluatedFlights: number;
+  rating: 'EXCELLENT' | 'GOOD' | 'WATCH' | 'PENDING';
+}
+
+export interface DailyDemandChannelBreakdown {
+  intScheduled: number;
+  domScheduled: number;
+  seaplane: number;
+  marineLoading: number;
+  adhocMovements: number;
+  totalDailyForecast: number;
 }
 
 export interface ForecastAnalyticsBaseline {
   windowDays: number;
   generatedAt: string;
+  flightAverages180d?: Record<string, number>;
   jetA1: {
     dailyAverage: number;
     avg7d: number;
     avg30d: number;
     daysObserved: number;
+    stdDev30d?: number;
+    dowFactors?: number[];
     hourlyProfile: number[];
     byDay: Array<{ date: string; liters: number; flights: number }>;
   };
   diesel: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
   petrol: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
   bridging: { dailyAverage: number; avgDailyTrips: number };
+  channelDailyAvg30d?: {
+    INT: number;
+    DOM: number;
+    SEAPLANE: number;
+    MARINE: number;
+    ADHOC?: number;
+    BRIDGING: number;
+    DIESEL_STATION: number;
+    PETROL_STATION: number;
+  };
+}
+
+export interface PredictiveScheduleDayRow {
+  date: string;
+  dateShort: string;
+  dayName: string;
+  scheduledFlightCount: number;
+  intFlightCount: number;
+  domFlightCount: number;
+  predictedScheduleUplift: number;
+  historicalBaselineUplift: number;
+  blendedEstimateUplift: number;
+  intBlendedUplift: number;
+  domBlendedUplift: number;
+  seaplaneUplift: number;
+  marineUplift: number;
+  adhocUplift: number;
+  totalAirportUplift: number;
+  hasSingleDayProjection?: boolean;
+  singleDayNotes?: string[];
+  airlineBreakdown: { airline: string; flightCount: number; estimatedUplift: number; scope?: 'INT' | 'DOM' }[];
 }
 
 export interface RealtimeForecastEngineResult {
   // Server Clock & Sync
   serverClock: ReturnType<typeof useServerClock>;
   lastTelemetrySyncAt: string;
-  baselineSource: 'BIGQUERY_LIVE' | 'LOCAL_LOGS' | 'FALLBACK_MODEL';
+  baselineSource: 'BIGQUERY_LIVE' | 'LOCAL_LOGS' | 'SCHEDULE_MODEL' | 'FALLBACK_MODEL';
   analyticsBaseline: ForecastAnalyticsBaseline | null;
+  activeSchedulesCount: number;
+  expiredSchedulesCount: number;
+  activeDepartureLegsCount: number;
+  activeIntSchedulesCount: number;
+  activeDomSchedulesCount: number;
 
   // Config & Controls
   selectedFuelType: FuelType;
@@ -183,11 +315,25 @@ export interface RealtimeForecastEngineResult {
   isRecalculating: boolean;
   handleRecalculate: () => Promise<void>;
 
-  // Cross-Module Pulse & Proactive Alerts
+  // Persistent Non-Scheduled Projections (Admin-managed in System Settings → Flight Schedules)
+  manualProjections: ForecastManualProjections;
+  upcomingSingleDayProjections: SingleDayProjectionEntry[];
+  updateManualProjection: (
+    channel: NonScheduledChannelKey,
+    patch: Partial<ChannelProjectionSetting>
+  ) => void;
+  autoMarineDailyAvg: number;
+  autoAdhocDailyAvg: number;
+  autoSeaplaneDailyAvg: number;
+  effectiveMarineDailyAvg: number;
+  effectiveAdhocDailyAvg: number;
+  effectiveSeaplaneDailyAvg: number;
+
+  // Cross-Module Pulse & Advisory Alerts (Zero Finance Connection)
   modulePulse: ModulePulseItem[];
   proactiveAlerts: ProactiveForecastAlert[];
 
-  // Usable Inventory Telemetry
+  // Usable Inventory & NFF Main Tanks Ullage (JIG / IATA Standard)
   bulkGrossStock: number;
   bulkUsableStock: number;
   deadStockVolume: number;
@@ -196,8 +342,10 @@ export interface RealtimeForecastEngineResult {
   totalUsableStock: number;
   totalCapacity: number;
   ullageVolume: number;
+  nffSummary: NffUllageSummary;
   activeTanks: Tank[];
   activeRefuellers: Equipment[];
+  tankFarmBreakdown: TankFarmZoneSummary[];
 
   // Service Tank Autonomy
   activeServiceTank: Tank | null;
@@ -209,19 +357,22 @@ export interface RealtimeForecastEngineResult {
   projectedSwitchHour: string | null;
   serviceTankStatus: 'HEALTHY' | 'MODERATE' | 'CRITICAL_SWITCH_DUE';
 
-  // Multi-Stream Burn Rates
+  // Multi-Stream Burn Rates & Projected Coming Sales
   todayIntoPlane: number;
   todaySeaplane: number;
   todayMarineLoading: number;
   todayFillingStation: number;
   todayBridgingInternal: number;
   todayBridgingTrips: number;
-  todayMpdSales: number;
   todayTotalDelivered: number;
   nominalDailyBurnRate: number;
   effectiveDailyBurnRate: number;
   historicalDailyBurnRate: number;
+  dailyDemandBreakdown: DailyDemandChannelBreakdown;
+  projectedSales: ProjectedSalesSummary;
   safeReserveThreshold: number;
+  safeReserveDays: number;
+  forecastAccuracy: ForecastAccuracyMetrics;
 
   // Intraday Demand Progress & 24h Curve
   todayDeliveredLiters: number;
@@ -232,7 +383,7 @@ export interface RealtimeForecastEngineResult {
   liveFlightDemandFeed: LiveFlightDemandItem[];
   todayScheduleSwapsCount: number;
 
-  // Turnaround, Fleet, Crew & Delay Bottleneck Detector
+  // Turnaround, Fleet, QC, Crew & Delay Readiness
   upcomingFlightsNext6h: number;
   upcomingDemandNext6h: number;
   upcomingHydrantFlightsNext6h: number;
@@ -242,6 +393,7 @@ export interface RealtimeForecastEngineResult {
   operationalRefuellersCount: number;
   operationalDispensersCount: number;
   totalFleetUnitsReady: number;
+  qcHeldUnitIds: string[];
   activeShiftCrewCount: number;
   todayFuelDelaysCount: number;
   isFleetBottleneck: boolean;
@@ -249,32 +401,26 @@ export interface RealtimeForecastEngineResult {
   bottleneckMessage: string;
   hourlyBottleneckMatrix: HourlyBottleneckSlot[];
 
-  // Replenishment Pipeline
+  // Replenishment Pipeline (Upcoming Active Vessels Only — Excludes Past Arrivals)
   upcomingShipments: UnifiedForecastShipment[];
+  pastShipmentsHiddenCount: number;
 
-  // Multi-Day Simulation & What-If Depletion Curve
+  // Multi-Day Simulation & P10/P50/P90 Risk Envelope
   simulationData: DailySimulationPoint[];
   daysStockWillLast: number;
+  p90DaysStockWillLast: number;
   baselineDaysStockWillLast: number;
   daysToCritical: number;
   criticalDateStr: string;
+  p90CriticalDateStr: string;
   recommendedOrderVolume: number;
+  recommendedOrderMt: number;
+  litersPerMt: number;
   coverageRatio: number;
 
-  // Predictive Schedule Horizon Data
-  predictiveScheduleData: any[];
-
-  // Commercial & Financial Projection
-  commercialProjection: CommercialProjectionSummary;
-
-  // Bidirectional Cross-Module Actions
-  raiseProcurementPR: (quantityLiters: number, plattsRate?: number) => { success: boolean; message: string };
-  broadcastForecastAlert: (
-    title: string,
-    message: string,
-    severity?: 'medium' | 'warning' | 'critical',
-    targetRole?: UserRole
-  ) => Promise<boolean>;
+  // Predictive Schedule Horizon & Top Airlines Summary
+  predictiveScheduleData: PredictiveScheduleDayRow[];
+  topAirlinesSummary: TopAirlineForecastRow[];
 
   // Export Utilities
   exportForecastCSV: () => void;
@@ -287,6 +433,13 @@ const DEFAULT_HOURLY_WEIGHTS = [
   0.055, 0.05, 0.045, 0.05, 0.055, 0.055,
   0.045, 0.035, 0.028, 0.02, 0.015, 0.012
 ];
+
+// ASTM D1250 nominal liters per metric ton at 15°C
+const LITERS_PER_MT: Record<FuelType, number> = {
+  [FuelType.JET_A1]: 1270,
+  [FuelType.DIESEL]: 1190,
+  [FuelType.PETROL]: 1350,
+};
 
 function parseTimeToMinutes(timeStr?: string): number | null {
   if (!timeStr) return null;
@@ -328,6 +481,22 @@ function normalizeFlightKey(flightNumber?: string): string {
   return String(flightNumber || '').replace(/[\s\-]/g, '').toUpperCase();
 }
 
+function formatShortDate(isoDate: string): string {
+  if (!isoDate || isoDate.length < 10) return isoDate;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const m = parseInt(isoDate.slice(5, 7), 10);
+  const d = parseInt(isoDate.slice(8, 10), 10);
+  return `${d} ${months[Math.max(0, Math.min(11, m - 1))]}`;
+}
+
+function isNffMainJetTank(t: Tank): boolean {
+  if (!t || t.type !== FuelType.JET_A1) return false;
+  if (t.id === 'tk106' || t.name.toLowerCase().includes('recovery')) return false;
+  const idLower = t.id.toLowerCase();
+  const nameUpper = t.name.toUpperCase();
+  return idLower === 'tk101' || idLower === 'tk102' || idLower === 'tk103' || nameUpper.includes('NFF');
+}
+
 export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   const serverClock = useServerClock(30000);
   const todayStr = serverClock.mvtDate;
@@ -346,6 +515,8 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     briefingInfo,
     internationalSchedules = [],
     delayLogs = [],
+    qcEquipmentChecks = [],
+    qcSamplingLogs = [],
     serviceTankId = 'tk101',
     lastTelemetrySyncAt,
     getPredictiveUpliftForecast,
@@ -353,13 +524,11 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     refreshData,
     refreshExternalFlights,
     refreshSupplementaryLogs,
-    createAlert,
   } = useOperationalData();
 
-  const financeContext = useFinanceData();
-
-  // ── 1. Real BigQuery Historical Baseline Fetch ──
+  // ── 1. Real BigQuery Historical Baseline + Persistent Non-Scheduled Projections ──
   const [analyticsBaseline, setAnalyticsBaseline] = useState<ForecastAnalyticsBaseline | null>(null);
+  const [manualProjections, setManualProjections] = useState<ForecastManualProjections>(() => loadCachedManualProjections());
 
   const loadAnalyticsBaseline = useCallback(async (force = false) => {
     try {
@@ -368,21 +537,57 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         setAnalyticsBaseline(data);
       }
     } catch (err) {
-      // Gracefully fall back to local flight logs / nominal model if BigQuery API is unreachable
       console.warn('[RealtimeForecastEngine] BigQuery baseline fetch skipped:', err);
     }
   }, []);
 
+  const loadManualProjections = useCallback(async () => {
+    try {
+      const remote = await fetchRemoteManualProjections();
+      if (remote) {
+        setManualProjections(remote);
+      }
+    } catch {}
+  }, []);
+
+  const updateManualProjection = useCallback((
+    channel: NonScheduledChannelKey,
+    patch: Partial<ChannelProjectionSetting>
+  ) => {
+    setManualProjections(prev => {
+      const next: ForecastManualProjections = {
+        ...prev,
+        [channel]: { ...prev[channel], ...patch },
+        updatedAt: serverTimeService.getServerIso(),
+      };
+      void saveManualProjectionsAndSync(next);
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     void loadAnalyticsBaseline(false);
-    const interval = setInterval(() => {
+    void loadManualProjections();
+    void refreshSupplementaryLogs?.();
+    const unsubProjections = subscribeManualProjections(next => {
+      setManualProjections(next);
+    });
+    const bqTimer = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void loadAnalyticsBaseline(false);
     }, 5 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [loadAnalyticsBaseline]);
+    const opsTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      void refreshSupplementaryLogs?.();
+    }, 60 * 1000);
+    return () => {
+      unsubProjections();
+      clearInterval(bqTimer);
+      clearInterval(opsTimer);
+    };
+  }, [loadAnalyticsBaseline, loadManualProjections, refreshSupplementaryLogs]);
 
-  // ── 2. Controls & What-If Simulator State ──
+  // ── 2. Controls & Scenario State ──
   const [selectedFuelType, setSelectedFuelType] = useState<FuelType>(FuelType.JET_A1);
   const [demandSurgePercent, setDemandSurgePercent] = useState<number>(0);
   const [vesselDelayDays, setVesselDelayDays] = useState<number>(0);
@@ -395,9 +600,51 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   const [isRecalculating, setIsRecalculating] = useState<boolean>(false);
   const [userEditedBurnRate, setUserEditedBurnRate] = useState<boolean>(false);
 
-  // Compute local flight log rolling daily average as secondary ground truth if BigQuery baseline has no rows
+  const litersPerMt = LITERS_PER_MT[selectedFuelType] || 1270;
+
+  // Destination-classified master schedule counts (automatically excludes expired schedules!)
+  const {
+    activeSchedulesCount,
+    expiredSchedulesCount,
+    activeDepartureLegsCount,
+    activeIntSchedulesCount,
+    activeDomSchedulesCount,
+  } = useMemo(() => {
+    const all = internationalSchedules || [];
+    let expiredCnt = 0;
+    const activeValid = all.filter(s => {
+      if (!s) return false;
+      if (isScheduleExpired(s, todayStr)) {
+        expiredCnt += 1;
+        return false;
+      }
+      return s.isActive !== false;
+    });
+    const depLegs = activeValid.filter(s => isDepartureFuelingLeg(s));
+    let intCnt = 0;
+    let domCnt = 0;
+    depLegs.forEach(s => {
+      if (isRouteDomestic({ origin: s.origin, destination: s.destination, isDomestic: s.isDomestic, flightNumber: s.flightNumber, airlineName: s.airlineName })) {
+        domCnt += 1;
+      } else {
+        intCnt += 1;
+      }
+    });
+    return {
+      activeSchedulesCount: activeValid.length,
+      expiredSchedulesCount: expiredCnt,
+      activeDepartureLegsCount: depLegs.length,
+      activeIntSchedulesCount: intCnt,
+      activeDomSchedulesCount: domCnt,
+    };
+  }, [internationalSchedules, todayStr]);
+
+  // Compute local flight log rolling averages by channel
   const localLogAverages = useMemo(() => {
     const byDayJet: Record<string, number> = {};
+    const byDaySeaplane: Record<string, number> = {};
+    const byDayMarine: Record<string, number> = {};
+    const byDayAdhoc: Record<string, number> = {};
     const byDayDiesel: Record<string, number> = {};
     const byDayPetrol: Record<string, number> = {};
 
@@ -408,7 +655,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       const vol = Number(log.volume || (log as any).volumeLiters || 0);
       if (vol <= 0) return;
       const cat = String(log.logType || (log as any).category || '').toUpperCase();
-      const fnUpper = String(log.flightNumber || '').toUpperCase();
+      const fnUpper = String(log.flightNumber || '').trim().toUpperCase();
       if (cat === 'BRIDGING') return;
       if (cat === 'FILLING_STATION' || cat === 'AFS' || fnUpper.startsWith('GROUND-')) {
         if (fnUpper.includes('PETROL') || String(log.remarks || '').toUpperCase().includes('PETROL')) {
@@ -417,8 +664,14 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
           byDayDiesel[d] = (byDayDiesel[d] || 0) + vol;
         }
       } else {
-        // Into-Plane, Seaplane, and Marine Loading (Jet A-1 barges) are Jet A-1
         byDayJet[d] = (byDayJet[d] || 0) + vol;
+        if (cat === 'SEAPLANE' || fnUpper.startsWith('SEAPLANE')) {
+          byDaySeaplane[d] = (byDaySeaplane[d] || 0) + vol;
+        } else if (cat === 'MARINE' || cat === 'MARINE_LOADING' || fnUpper.startsWith('VESSEL-') || fnUpper.startsWith('MARINE')) {
+          byDayMarine[d] = (byDayMarine[d] || 0) + vol;
+        } else if (log.isAdhoc || !fnUpper || fnUpper === 'N/A' || fnUpper === '-') {
+          byDayAdhoc[d] = (byDayAdhoc[d] || 0) + vol;
+        }
       }
     });
 
@@ -428,33 +681,142 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       return Math.round(vals.reduce((s, v) => s + v, 0) / vals.length);
     };
 
+    const jetVals = Object.values(byDayJet).filter(v => v > 0);
+    const jetMean = avgOf(byDayJet);
+    const jetStdDev = jetVals.length >= 3 && jetMean > 0
+      ? Math.round(Math.sqrt(jetVals.reduce((acc, v) => acc + Math.pow(v - jetMean, 2), 0) / jetVals.length))
+      : 0;
+
     return {
-      jetA1: avgOf(byDayJet),
-      jetDays: Object.keys(byDayJet).length,
+      jetA1: jetMean,
+      jetDays: jetVals.length,
+      jetStdDev,
+      seaplane: avgOf(byDaySeaplane),
+      marine: avgOf(byDayMarine),
+      adhoc: avgOf(byDayAdhoc),
       diesel: avgOf(byDayDiesel),
       petrol: avgOf(byDayPetrol),
     };
   }, [flightLogs]);
 
-  const baselineSource: 'BIGQUERY_LIVE' | 'LOCAL_LOGS' | 'FALLBACK_MODEL' = useMemo(() => {
+  // Effective daily rates for Marine Loading, Ad-Hoc Movements, and Seaplane (Auto vs Management Manual Total)
+  const autoMarineDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    const bqVal = analyticsBaseline?.channelDailyAvg30d?.MARINE || 0;
+    if (bqVal > 0) return Math.round(bqVal);
+    if (localLogAverages.marine > 0) return localLogAverages.marine;
+    return HISTORICAL_CHANNEL_DAILY_DEFAULTS.MARINE_LOADING;
+  }, [selectedFuelType, analyticsBaseline, localLogAverages.marine]);
+
+  const autoAdhocDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    const bqVal = analyticsBaseline?.channelDailyAvg30d?.ADHOC || 0;
+    if (bqVal > 0) return Math.round(bqVal);
+    if (localLogAverages.adhoc > 0) return localLogAverages.adhoc;
+    return HISTORICAL_CHANNEL_DAILY_DEFAULTS.ADHOC;
+  }, [selectedFuelType, analyticsBaseline, localLogAverages.adhoc]);
+
+  const autoSeaplaneDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    const bqVal = analyticsBaseline?.channelDailyAvg30d?.SEAPLANE || 0;
+    if (bqVal > 0) return Math.round(bqVal);
+    if (localLogAverages.seaplane > 0) return localLogAverages.seaplane;
+    return HISTORICAL_CHANNEL_DAILY_DEFAULTS.SEAPLANE;
+  }, [selectedFuelType, analyticsBaseline, localLogAverages.seaplane]);
+
+  const effectiveMarineDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    return getChannelRecurringDailyLiters(manualProjections.marineLoading, autoMarineDailyAvg);
+  }, [selectedFuelType, manualProjections.marineLoading, autoMarineDailyAvg]);
+
+  const effectiveAdhocDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    return getChannelRecurringDailyLiters(manualProjections.adhocMovements, autoAdhocDailyAvg);
+  }, [selectedFuelType, manualProjections.adhocMovements, autoAdhocDailyAvg]);
+
+  const effectiveSeaplaneDailyAvg = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1) return 0;
+    return getChannelRecurringDailyLiters(manualProjections.seaplane, autoSeaplaneDailyAvg);
+  }, [selectedFuelType, manualProjections.seaplane, autoSeaplaneDailyAvg]);
+
+  const upcomingSingleDayProjections = useMemo(() => {
+    return (manualProjections.singleDayProjections || []).filter(e => e.date >= todayStr && e.liters > 0);
+  }, [manualProjections.singleDayProjections, todayStr]);
+
+  // Predictive schedule horizon (calibrated with live BigQuery 180d per-flight averages + MACL historical backlog)
+  const rawPredictiveScheduleAll = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1 || !getPredictiveUpliftForecast) return [];
+    return getPredictiveUpliftForecast(
+      todayStr,
+      Math.max(horizonDays, forecastDaysCount, 30) + 1,
+      'ALL',
+      analyticsBaseline?.flightAverages180d
+    );
+  }, [selectedFuelType, getPredictiveUpliftForecast, todayStr, horizonDays, forecastDaysCount, analyticsBaseline?.flightAverages180d]);
+
+  const scheduleAverageDailyJet = useMemo(() => {
+    if (selectedFuelType !== FuelType.JET_A1 || rawPredictiveScheduleAll.length === 0) return 0;
+    const sample = rawPredictiveScheduleAll.slice(0, 14);
+    const activeSample = sample.filter(d => d.blendedEstimateUplift > 0);
+    if (activeSample.length === 0) return 0;
+    const total14d = activeSample.reduce((sum, d) => {
+      const sea = resolveChannelLitersForDate(manualProjections, d.date, 'seaplane', effectiveSeaplaneDailyAvg).liters;
+      const mar = resolveChannelLitersForDate(manualProjections, d.date, 'marineLoading', effectiveMarineDailyAvg).liters;
+      const adhoc = resolveChannelLitersForDate(manualProjections, d.date, 'adhocMovements', effectiveAdhocDailyAvg).liters;
+      return sum + d.blendedEstimateUplift + sea + mar + adhoc;
+    }, 0);
+    return Math.round(total14d / activeSample.length);
+  }, [
+    selectedFuelType,
+    rawPredictiveScheduleAll,
+    manualProjections,
+    effectiveSeaplaneDailyAvg,
+    effectiveMarineDailyAvg,
+    effectiveAdhocDailyAvg,
+  ]);
+
+  const baselineSource: 'BIGQUERY_LIVE' | 'LOCAL_LOGS' | 'SCHEDULE_MODEL' | 'FALLBACK_MODEL' = useMemo(() => {
     if (analyticsBaseline && analyticsBaseline.jetA1.daysObserved >= 1 && analyticsBaseline.jetA1.dailyAverage > 0) {
       return 'BIGQUERY_LIVE';
+    }
+    if (scheduleAverageDailyJet > 0) {
+      return 'SCHEDULE_MODEL';
     }
     if (localLogAverages.jetDays >= 1 && localLogAverages.jetA1 > 0) {
       return 'LOCAL_LOGS';
     }
     return 'FALLBACK_MODEL';
-  }, [analyticsBaseline, localLogAverages]);
+  }, [analyticsBaseline, localLogAverages, scheduleAverageDailyJet]);
 
   const getNominalBurnRate = useCallback((type: FuelType): number => {
     if (type === FuelType.JET_A1) {
-      if (analyticsBaseline && analyticsBaseline.jetA1.daysObserved >= 3 && analyticsBaseline.jetA1.dailyAverage > 0) {
-        return Math.round(analyticsBaseline.jetA1.avg7d > 0
-          ? analyticsBaseline.jetA1.avg7d * 0.6 + analyticsBaseline.jetA1.dailyAverage * 0.4
-          : analyticsBaseline.jetA1.dailyAverage);
+      const hasBq = analyticsBaseline && analyticsBaseline.jetA1.daysObserved >= 3 && analyticsBaseline.jetA1.dailyAverage > 0;
+      const ewmaHistorical = hasBq
+        ? Math.round(
+            analyticsBaseline!.jetA1.avg7d > 0
+              ? analyticsBaseline!.jetA1.avg7d * 0.6 + analyticsBaseline!.jetA1.dailyAverage * 0.4
+              : analyticsBaseline!.jetA1.dailyAverage
+          )
+        : localLogAverages.jetDays >= 3 && localLogAverages.jetA1 > 0
+        ? localLogAverages.jetA1
+        : 0;
+
+      if (predictionModelMode === 'schedule' && scheduleAverageDailyJet > 0) {
+        return scheduleAverageDailyJet;
       }
-      if (localLogAverages.jetDays >= 2 && localLogAverages.jetA1 > 0) return localLogAverages.jetA1;
-      return 550000; // Realistic VIA nominal Jet A-1 daily baseline (~550k L/day)
+      if (predictionModelMode === 'historical' && ewmaHistorical > 0) {
+        return ewmaHistorical;
+      }
+      // Hybrid Aviation Standard: bottom-up historical-calibrated schedule + non-scheduled channels
+      // Only blend with EWMA historical if EWMA represents full-airport volume (> 40% of schedule model)
+      if (scheduleAverageDailyJet > 0) {
+        if (ewmaHistorical >= scheduleAverageDailyJet * 0.4) {
+          return Math.round(scheduleAverageDailyJet * 0.7 + ewmaHistorical * 0.3);
+        }
+        return scheduleAverageDailyJet;
+      }
+      if (ewmaHistorical > 0) return ewmaHistorical;
+      return 850000;
     }
     if (type === FuelType.DIESEL) {
       if (analyticsBaseline && analyticsBaseline.diesel.daysObserved >= 2 && analyticsBaseline.diesel.dailyAverage > 0) {
@@ -468,24 +830,25 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     }
     if (localLogAverages.petrol > 0) return localLogAverages.petrol;
     return 3200;
-  }, [analyticsBaseline, localLogAverages]);
+  }, [analyticsBaseline, localLogAverages, scheduleAverageDailyJet, predictionModelMode]);
 
   const getHistoricalBurnRate = useCallback((type: FuelType): number => {
     if (type === FuelType.JET_A1) {
       if (analyticsBaseline && analyticsBaseline.jetA1.avg30d > 0) return Math.round(analyticsBaseline.jetA1.avg30d);
-      return Math.round(getNominalBurnRate(FuelType.JET_A1) * 0.94);
+      if (localLogAverages.jetA1 > 0) return localLogAverages.jetA1;
+      return Math.round(getNominalBurnRate(FuelType.JET_A1) * 0.96);
     }
     if (type === FuelType.DIESEL) {
       if (analyticsBaseline && analyticsBaseline.diesel.dailyAverage > 0) return Math.round(analyticsBaseline.diesel.dailyAverage);
-      return 11500;
+      return localLogAverages.diesel || 11500;
     }
     if (analyticsBaseline && analyticsBaseline.petrol.dailyAverage > 0) return Math.round(analyticsBaseline.petrol.dailyAverage);
-    return 2900;
-  }, [analyticsBaseline, getNominalBurnRate]);
+    return localLogAverages.petrol || 2900;
+  }, [analyticsBaseline, localLogAverages, getNominalBurnRate]);
 
   const getSafeReserve = useCallback((type: FuelType): number => {
     switch (type) {
-      case FuelType.JET_A1: return 2500000; // 2.5M L VIA operational safety buffer
+      case FuelType.JET_A1: return 2500000;
       case FuelType.DIESEL: return 25000;
       case FuelType.PETROL: return 12000;
       default: return 2500000;
@@ -495,12 +858,11 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   const [burnRateInput, setBurnRateInputState] = useState<string>(() => getNominalBurnRate(FuelType.JET_A1).toString());
   const [customReserveInput, setCustomReserveInput] = useState<string>(() => getSafeReserve(FuelType.JET_A1).toString());
 
-  // Automatically sync burn rate input when BigQuery baseline arrives unless user manually typed a custom burn rate
   useEffect(() => {
     if (!userEditedBurnRate) {
       setBurnRateInputState(getNominalBurnRate(selectedFuelType).toString());
     }
-  }, [analyticsBaseline, selectedFuelType, getNominalBurnRate, userEditedBurnRate]);
+  }, [analyticsBaseline, selectedFuelType, getNominalBurnRate, userEditedBurnRate, predictionModelMode, scheduleAverageDailyJet]);
 
   const setBurnRateInput = useCallback((val: string) => {
     setUserEditedBurnRate(true);
@@ -539,8 +901,9 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   const charterExtraLiters = selectedFuelType === FuelType.JET_A1 ? extraChartersPerDay * 32000 : 0;
   const baseBurnRate = parseFloat(burnRateInput.replace(/,/g, '')) || nominalDailyBurnRate;
   const effectiveDailyBurnRate = Math.max(100, Math.round(baseBurnRate * (1 + demandSurgePercent / 100) + charterExtraLiters));
+  const safeReserveDays = effectiveDailyBurnRate > 0 ? Math.round((safeReserveThreshold / effectiveDailyBurnRate) * 10) / 10 : 0;
 
-  // ── 3. Usable Tank & Bowser Stock Engine (Respects What-If Isolated Tanks) ──
+  // ── 3. Usable Tank Stock & Dedicated NFF Main Tanks Ullage Engine ──
   const activeTanks = useMemo(() => {
     return (tanks || []).filter(t => t && t.type === selectedFuelType);
   }, [tanks, selectedFuelType]);
@@ -614,7 +977,136 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     ullageVolume,
   } = useMemo(() => computeStockSummary(isolatedTankIds), [computeStockSummary, isolatedTankIds]);
 
-  // ── 4. Multi-Stream Real-Time Deliveries Today ──
+  // Dedicated NFF Main Tanks Ullage Summary (TK-101, TK-102, TK-103 for Jet A-1; NFF tanks for Diesel/Petrol)
+  const nffSummary = useMemo((): NffUllageSummary => {
+    const nffRaw = selectedFuelType === FuelType.JET_A1
+      ? activeTanks.filter(isNffMainJetTank)
+      : activeTanks.filter(t => t.name.toUpperCase().includes('NFF'));
+
+    const sortedNff = [...nffRaw].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    let cap = 0;
+    let gross = 0;
+    let dead = 0;
+    let usable = 0;
+    let ullage = 0;
+
+    const tankItems: NffMainTankItem[] = sortedNff.map(t => {
+      const isIso = isolatedTankIds.includes(t.id) || t.status === 'ISOLATED' || t.status === 'MAINTENANCE';
+      const tCap = t.capacity || 0;
+      const tGross = t.currentLevel || 0;
+      const tDead = t.safeMinLevel || 0;
+      const tUsable = isIso ? 0 : Math.max(0, tGross - tDead);
+      const tUllage = isIso ? 0 : Math.max(0, tCap - tGross);
+      if (!isIso) {
+        cap += tCap;
+        gross += tGross;
+        dead += tDead;
+        usable += tUsable;
+        ullage += tUllage;
+      }
+      return {
+        id: t.id,
+        name: t.name,
+        capacityLiters: tCap,
+        grossLiters: tGross,
+        deadStockLiters: tDead,
+        usableLiters: tUsable,
+        ullageLiters: tUllage,
+        fillPercent: tCap > 0 ? Math.min(100, Math.round((tGross / tCap) * 100)) : 0,
+        isServiceTank: t.id === serviceTankId,
+        isIsolated: isIso,
+      };
+    });
+
+    const fillPct = cap > 0 ? Math.min(100, Math.round((gross / cap) * 100)) : 0;
+    return {
+      capacityLiters: cap,
+      grossLiters: gross,
+      deadStockLiters: dead,
+      usableLiters: usable,
+      ullageLiters: ullage,
+      fillPercent: fillPct,
+      freePercent: Math.max(0, 100 - fillPct),
+      tankCount: tankItems.filter(t => !t.isIsolated).length,
+      tanks: tankItems,
+    };
+  }, [activeTanks, selectedFuelType, isolatedTankIds, serviceTankId]);
+
+  const tankFarmBreakdown = useMemo((): TankFarmZoneSummary[] => {
+    const zoneMap = new Map<string, TankFarmZoneSummary>();
+    const classifyZone = (t: Tank): string => {
+      const u = t.name.toUpperCase();
+      if (t.id === 'tk106' || u.includes('RECOVERY')) return 'Recovery (Excluded)';
+      if (u.includes('NFF')) return 'New Fuel Farm (NFF)';
+      if (u.includes('OFF')) return 'Old Fuel Farm (OFF)';
+      if (u.includes('SPF') || t.id.startsWith('spf')) return 'Seaplane Farm (SPF)';
+      if (u.includes('LFS') || u.includes('AFS') || t.id.startsWith('lfs') || t.id.startsWith('afs')) return 'Filling Stations (LFS/AFS)';
+      return 'Bulk Infrastructure';
+    };
+
+    activeTanks.forEach(t => {
+      if (isolatedTankIds.includes(t.id)) return;
+      const zone = classifyZone(t);
+      const isRec = zone.includes('Recovery');
+      const cur = t.currentLevel || 0;
+      const safeMin = t.safeMinLevel || 0;
+      const cap = t.capacity || 0;
+      const entry = zoneMap.get(zone) || {
+        zone,
+        tankCount: 0,
+        grossLiters: 0,
+        deadStockLiters: 0,
+        usableLiters: 0,
+        capacityLiters: 0,
+        ullageLiters: 0,
+        fillPercent: 0,
+      };
+      entry.tankCount += 1;
+      entry.grossLiters += cur;
+      entry.deadStockLiters += safeMin;
+      entry.usableLiters += isRec ? 0 : Math.max(0, cur - safeMin);
+      entry.capacityLiters += cap;
+      entry.ullageLiters += Math.max(0, cap - cur);
+      zoneMap.set(zone, entry);
+    });
+
+    if (activeRefuellers.length > 0) {
+      const mobCap = activeRefuellers.reduce((s, eq) => s + (eq.maxCapacity || 0), 0);
+      const mobCur = activeRefuellers.reduce((s, eq) => s + (eq.currentVolume || 0), 0);
+      zoneMap.set('Mobile Bowsers', {
+        zone: 'Mobile Bowsers',
+        tankCount: activeRefuellers.length,
+        grossLiters: mobCur,
+        deadStockLiters: 0,
+        usableLiters: mobCur,
+        capacityLiters: mobCap,
+        ullageLiters: Math.max(0, mobCap - mobCur),
+        fillPercent: mobCap > 0 ? Math.round((mobCur / mobCap) * 100) : 0,
+      });
+    }
+
+    const preferredOrder = [
+      'New Fuel Farm (NFF)',
+      'Old Fuel Farm (OFF)',
+      'Seaplane Farm (SPF)',
+      'Mobile Bowsers',
+      'Filling Stations (LFS/AFS)',
+      'Recovery (Excluded)',
+    ];
+
+    return Array.from(zoneMap.values())
+      .map(z => ({
+        ...z,
+        fillPercent: z.capacityLiters > 0 ? Math.min(100, Math.round((z.grossLiters / z.capacityLiters) * 100)) : 0,
+      }))
+      .sort((a, b) => {
+        const ia = preferredOrder.indexOf(a.zone);
+        const ib = preferredOrder.indexOf(b.zone);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      });
+  }, [activeTanks, activeRefuellers, isolatedTankIds]);
+
+  // ── 4. Multi-Stream Real-Time Deliveries Today (Zero Finance Dependency) ──
   const {
     todayIntoPlane,
     todaySeaplane,
@@ -622,7 +1114,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     todayFillingStation,
     todayBridgingInternal,
     todayBridgingTrips,
-    todayMpdSales,
     todayTotalDelivered,
     todayActualByHour,
     todayActualByFlightKey,
@@ -665,8 +1156,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       } else if (cat === 'SEAPLANE' || fnUpper.startsWith('SEAPLANE')) {
         seaLiters += vol;
         hourlyJet[hr] += vol;
-      } else if (cat === 'MARINE' || cat === 'MARINE_LOADING' || fnUpper.startsWith('MARINE')) {
-        // MACL Marine Loading loads Jet A-1 to seaplane/resort barges
+      } else if (cat === 'MARINE' || cat === 'MARINE_LOADING' || fnUpper.startsWith('MARINE') || fnUpper.startsWith('VESSEL-')) {
         marineLiters += vol;
         hourlyJet[hr] += vol;
       } else if (cat === 'FILLING_STATION' || cat === 'AFS' || fnUpper.startsWith('GROUND-')) {
@@ -688,7 +1178,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       }
     });
 
-    // Dedicated BigQuery bridgingLogs for today (if not already counted in flightLogs)
     (bridgingLogs || []).forEach(b => {
       const bDate = getLogMvtDate(b);
       if (bDate && bDate !== todayStr) return;
@@ -700,36 +1189,17 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       }
     });
 
-    // MPD Sales today from Finance context
-    let mpdToday = 0;
-    if (financeContext?.mpdSales) {
-      financeContext.mpdSales.forEach(s => {
-        if (s.date === todayStr) {
-          if (selectedFuelType === FuelType.DIESEL) {
-            const v = Number(s.dieselLiters || 0);
-            mpdToday += v;
-            hourlyDiesel[currentHour] += v;
-          } else if (selectedFuelType === FuelType.PETROL) {
-            const v = Number(s.petrolLiters || 0);
-            mpdToday += v;
-            hourlyPetrol[currentHour] += v;
-          }
-        }
-      });
-    }
-
     const stationForFuel = selectedFuelType === FuelType.PETROL ? stationPetrolLiters : stationDieselLiters;
     let total = 0;
     let hourlyActive = hourlyJet;
     if (selectedFuelType === FuelType.JET_A1) {
-      // External Jet A-1 outflow = Into-Plane + Seaplane + Marine Loading (Bridging is internal)
       total = flightLiters + seaLiters + marineLiters;
       hourlyActive = hourlyJet;
     } else if (selectedFuelType === FuelType.DIESEL) {
-      total = stationDieselLiters + mpdToday;
+      total = stationDieselLiters;
       hourlyActive = hourlyDiesel;
     } else {
-      total = stationPetrolLiters + mpdToday;
+      total = stationPetrolLiters;
       hourlyActive = hourlyPetrol;
     }
 
@@ -740,26 +1210,38 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       todayFillingStation: stationForFuel,
       todayBridgingInternal: bridgingLiters,
       todayBridgingTrips: bridgingTrips,
-      todayMpdSales: mpdToday,
       todayTotalDelivered: total,
       todayActualByHour: hourlyActive,
       todayActualByFlightKey: flightActualMap,
     };
-  }, [flightLogs, fillingStationLogs, bridgingLogs, financeContext?.mpdSales, selectedFuelType, todayStr, currentHour]);
+  }, [flightLogs, fillingStationLogs, bridgingLogs, selectedFuelType, todayStr, currentHour]);
 
-  // ── 5. Unified Today's Flight Demand Pool (INT + DOM + ADHOC) + Accurate Aircraft/Route Uplift ──
+  // ── 5. Unified Today's Flight Demand Pool (Historical-Backlog Calibrated) ──
   const scheduleLookup = useMemo(() => {
-    const map = new Map<string, { uplift: number; aircraftType: string }>();
+    const map = new Map<string, { uplift: number; aircraftType: string; origin: string; destination: string; isDomestic: boolean }>();
     (internationalSchedules || []).forEach(sch => {
-      if (!sch.isActive) return;
+      if (!sch.isActive || isScheduleExpired(sch, todayStr) || !isDepartureFuelingLeg(sch)) return;
+      const isDom = isRouteDomestic({
+        origin: sch.origin,
+        destination: sch.destination,
+        isDomestic: sch.isDomestic,
+        flightNumber: sch.flightNumber,
+        airlineName: sch.airlineName,
+      });
       const k1 = normalizeFlightKey(sch.flightNumber);
       const k2 = normalizeFlightKey(scheduleImportService.parseMaclDepartureFlightNo(sch.flightNumber));
-      const val = { uplift: Number(sch.estimatedUpliftLiters || 0), aircraftType: sch.aircraftType || '' };
-      if (k1 && val.uplift > 0) map.set(k1, val);
-      if (k2 && val.uplift > 0) map.set(k2, val);
+      const val = {
+        uplift: Number(sch.estimatedUpliftLiters || 0),
+        aircraftType: sch.aircraftType || '',
+        origin: sch.origin || '',
+        destination: sch.destination || '',
+        isDomestic: isDom,
+      };
+      if (k1) map.set(k1, val);
+      if (k2) map.set(k2, val);
     });
     return map;
-  }, [internationalSchedules]);
+  }, [internationalSchedules, todayStr]);
 
   const scheduleCrossChecks = useMemo(() => {
     if (!crossCheckDailyFlights) return [];
@@ -780,32 +1262,41 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     return map;
   }, [scheduleCrossChecks]);
 
-  const estimateFlightUplift = useCallback((job: any, isDom: boolean): number => {
+  const estimateFlightUplift = useCallback((job: any, isDom: boolean, routeStr: string): number => {
     const explicit = Number(job.estimatedFuel || job.estimated_fuel || 0);
     if (explicit > 0) return explicit;
     const key = normalizeFlightKey(job.flightNumber);
     const sch = scheduleLookup.get(key);
+    const acType = job.aircraftType || sch?.aircraftType || (isDom ? 'ATR' : 'A320');
+    // Prefer real MACL historical backlog / BigQuery 180d per-flight uplift
+    const histMatch = lookupHistoricalBacklogUplift(
+      job.flightNumber,
+      acType,
+      undefined,
+      analyticsBaseline?.flightAverages180d
+    );
+    if (histMatch && histMatch.liters > 0) return histMatch.liters;
     if (sch && sch.uplift > 0) return sch.uplift;
     return scheduleImportService.estimateUpliftByRouteAndAircraft(
       0,
-      job.aircraftType || sch?.aircraftType || (isDom ? 'ATR 72' : 'A320'),
-      job.route || '',
+      acType,
+      routeStr || job.route || `${sch?.origin || ''}-${sch?.destination || ''}`,
       isDom
     );
-  }, [scheduleLookup]);
+  }, [scheduleLookup, analyticsBaseline?.flightAverages180d]);
 
   const liveFlightDemandFeed = useMemo((): LiveFlightDemandItem[] => {
     const adhocList = briefingInfo?.staffAssignments?.adhocFlights || [];
-    const combined: Array<{ job: any; forcedCategory?: 'INT' | 'DOM' | 'ADHOC' }> = [
+    const combined: Array<{ job: any; forcedAdhoc?: boolean; fromDomList?: boolean }> = [
       ...(flightJobs || []).map(job => ({ job })),
-      ...(domesticFlights || []).map(job => ({ job, forcedCategory: 'DOM' as const })),
-      ...adhocList.map((job: any) => ({ job, forcedCategory: 'ADHOC' as const })),
+      ...(domesticFlights || []).map(job => ({ job, fromDomList: true })),
+      ...adhocList.map((job: any) => ({ job, forcedAdhoc: true })),
     ];
 
     const seenKeys = new Set<string>();
     const items: LiveFlightDemandItem[] = [];
 
-    combined.forEach(({ job, forcedCategory }) => {
+    combined.forEach(({ job, forcedAdhoc, fromDomList }) => {
       if (!job || !job.flightNumber) return;
       const jobDate = job.date ? String(job.date).split('T')[0] : '';
       if (jobDate && jobDate !== todayStr) return;
@@ -817,11 +1308,22 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       if (!fk || seenKeys.has(fk)) return;
       seenKeys.add(fk);
 
-      const isDom = forcedCategory === 'DOM' || isDomesticFlight(job);
-      const isAdhoc = forcedCategory === 'ADHOC' || isAdhocFlight(job, briefingInfo);
+      const schRef = scheduleLookup.get(fk);
+      const combinedRoute = job.route || (schRef ? `${schRef.origin}-${schRef.destination}` : '');
+      const isDom = combinedRoute
+        ? isRouteDomestic({
+            route: combinedRoute,
+            origin: job.origin || schRef?.origin,
+            destination: job.destination || schRef?.destination,
+            flightNumber: job.flightNumber,
+            isDomestic: fromDomList ? true : job.isDomestic,
+          })
+        : Boolean(fromDomList || isDomesticFlight(job));
+
+      const isAdhoc = Boolean(forcedAdhoc || isAdhocFlight(job, briefingInfo));
       const category: 'INT' | 'DOM' | 'ADHOC' = isAdhoc ? 'ADHOC' : (isDom ? 'DOM' : 'INT');
 
-      const plannedLiters = estimateFlightUplift(job, isDom);
+      const plannedLiters = estimateFlightUplift(job, isDom, combinedRoute);
       const actualLiters = todayActualByFlightKey.get(fk) || 0;
       const varianceLiters = actualLiters > 0 ? actualLiters - plannedLiters : 0;
       const variancePercent = actualLiters > 0 && plannedLiters > 0
@@ -833,12 +1335,19 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
 
       const scheduledTime = job.std || job.eta || job.sta || job.scheduledTime || '--:--';
       const cc = crossCheckByFlightKey.get(fk);
+      const endpointAirport = getPrimaryEndpointAirport({
+        route: combinedRoute,
+        origin: job.origin || schRef?.origin,
+        destination: job.destination || schRef?.destination,
+      });
 
       items.push({
         id: job.id || `flt-${fk}`,
         flightNumber: job.flightNumber,
-        aircraftType: job.aircraftType || (isDom ? 'ATR 72' : 'A320'),
+        aircraftType: job.aircraftType || schRef?.aircraftType || (isDom ? 'ATR 72' : 'A320'),
         aircraftReg: job.aircraftReg || 'TBA',
+        route: combinedRoute || (endpointAirport ? `MLE ➔ ${endpointAirport}` : '—'),
+        endpointAirport: endpointAirport || '—',
         stand: job.stand || job.gate || '---',
         category,
         equipmentUsage: eqUsage,
@@ -861,14 +1370,29 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     });
 
     return items;
-  }, [flightJobs, domesticFlights, briefingInfo, todayStr, estimateFlightUplift, todayActualByFlightKey, crossCheckByFlightKey]);
+  }, [flightJobs, domesticFlights, briefingInfo, todayStr, scheduleLookup, estimateFlightUplift, todayActualByFlightKey, crossCheckByFlightKey]);
+
+  const forecastAccuracy = useMemo((): ForecastAccuracyMetrics => {
+    const evaluated = liveFlightDemandFeed.filter(f => f.actualLiters > 0 && f.plannedLiters > 0);
+    if (evaluated.length === 0) {
+      return { wapePercent: null, biasPercent: null, evaluatedFlights: 0, rating: 'PENDING' };
+    }
+    const sumActual = evaluated.reduce((s, f) => s + f.actualLiters, 0);
+    const sumPlanned = evaluated.reduce((s, f) => s + f.plannedLiters, 0);
+    const sumAbsErr = evaluated.reduce((s, f) => s + Math.abs(f.actualLiters - f.plannedLiters), 0);
+    const wape = sumActual > 0 ? Math.round((sumAbsErr / sumActual) * 1000) / 10 : 0;
+    const bias = sumPlanned > 0 ? Math.round(((sumActual - sumPlanned) / sumPlanned) * 1000) / 10 : 0;
+    const rating: ForecastAccuracyMetrics['rating'] =
+      wape <= 10 ? 'EXCELLENT' : wape <= 18 ? 'GOOD' : 'WATCH';
+    return { wapePercent: wape, biasPercent: bias, evaluatedFlights: evaluated.length, rating };
+  }, [liveFlightDemandFeed]);
 
   const todayScheduleSwapsCount = useMemo(
     () => scheduleCrossChecks.filter(c => c.status === 'AIRCRAFT_SWAP' || c.status === 'UNSCHEDULED_ADDITION').length,
     [scheduleCrossChecks]
   );
 
-  // ── 6. Active Service Tank Autonomy & 24-Hour Intraday Demand vs Supply Curve ──
+  // ── 6. Active Service Tank Autonomy & 24-Hour Intraday Demand Curve ──
   const activeServiceTank = useMemo(() => {
     if (selectedFuelType !== FuelType.JET_A1) return null;
     return tanks.find(t => t.id === serviceTankId) || tanks.find(t => t.id === 'tk101') || null;
@@ -907,7 +1431,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     const projected = Math.max(delivered + remainingScheduled, Math.round(effectiveDailyBurnRate * 0.65));
     const pct = projected > 0 ? Math.min(100, Math.round((delivered / projected) * 100)) : 0;
 
-    // Historical hourly weights from BigQuery profile (or default operational curve)
     const rawProfile = selectedFuelType === FuelType.JET_A1 && analyticsBaseline?.jetA1?.hourlyProfile?.length === 24
       ? analyticsBaseline.jetA1.hourlyProfile
       : null;
@@ -916,7 +1439,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       ? rawProfile!.map(v => v / profileSum)
       : DEFAULT_HOURLY_WEIGHTS;
 
-    // Service Tank trajectory across remaining hours of today
     const stGross = activeServiceTank?.currentLevel || 0;
     const stCap = activeServiceTank?.capacity || 1;
     const stSafeMin = activeServiceTank?.safeMinLevel || 0;
@@ -965,7 +1487,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       });
     }
 
-    // If service tank lasts past midnight, estimate total hours using effective hourly burn
     const avgHourlyBurn = Math.max(100, effectiveDailyBurnRate / 18);
     const finalStHours = !activeServiceTank
       ? 0
@@ -1006,7 +1527,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     activeServiceTank,
   ]);
 
-  // ── 7. 12-Hour Hydrant vs Refueller Bottleneck Matrix, Crew & Fuel Delays ──
+  // ── 7. 12-Hour Fleet Turnaround Matrix + Live QC Holds ──
   const {
     upcomingFlightsNext6h,
     upcomingDemandNext6h,
@@ -1017,6 +1538,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     operationalRefuellersCount,
     operationalDispensersCount,
     totalFleetUnitsReady,
+    qcHeldUnitIds,
     activeShiftCrewCount,
     todayFuelDelaysCount,
     isFleetBottleneck,
@@ -1024,17 +1546,30 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     bottleneckMessage,
     hourlyBottleneckMatrix,
   } = useMemo(() => {
-    const isReadyStatus = (status: EquipmentStatus) =>
-      status === EquipmentStatus.AVAILABLE || status === EquipmentStatus.IN_USE || status === EquipmentStatus.REFUELLING;
+    const heldSet = new Set<string>();
+    (qcEquipmentChecks || []).forEach(chk => {
+      if (chk.operationalDate === todayStr && chk.overallStatus === 'HOLD' && chk.equipmentId) {
+        heldSet.add(chk.equipmentId.toUpperCase());
+      }
+    });
+    (qcSamplingLogs || []).forEach(smp => {
+      if (smp.operationalDate === todayStr && smp.overallResult === 'FAILED_HOLD' && smp.equipmentId) {
+        heldSet.add(smp.equipmentId.toUpperCase());
+      }
+    });
+    const heldList = Array.from(heldSet);
 
-    const readyRFUnits = (equipment || []).filter(e => e.type === EquipmentType.REFUELLER && isReadyStatus(e.status));
-    const readyHDUnits = (equipment || []).filter(e => e.type === EquipmentType.HYDRANT_DISPENSER && isReadyStatus(e.status));
+    const isReadyStatus = (status: EquipmentStatus, id: string) =>
+      !heldSet.has(id.toUpperCase()) &&
+      (status === EquipmentStatus.AVAILABLE || status === EquipmentStatus.IN_USE || status === EquipmentStatus.REFUELLING);
+
+    const readyRFUnits = (equipment || []).filter(e => e.type === EquipmentType.REFUELLER && isReadyStatus(e.status, e.id));
+    const readyHDUnits = (equipment || []).filter(e => e.type === EquipmentType.HYDRANT_DISPENSER && isReadyStatus(e.status, e.id));
     const readyRF = readyRFUnits.length;
     const readyHD = readyHDUnits.length;
     const totalReady = readyRF + readyHD;
     const onboardRefuellerFuel = readyRFUnits.reduce((sum, e) => sum + (e.currentVolume || 0), 0);
 
-    // Active shift crew from Shift Briefing
     const sa = briefingInfo?.staffAssignments;
     const crewSet = new Set<string>([
       ...(sa?.activeOperators || []),
@@ -1043,7 +1578,6 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     ].filter(Boolean));
     const crewCount = crewSet.size;
 
-    // Fuel-attributed delays today (IATA Code 31 or mentioning fuel)
     const fuelDelaysToday = (delayLogs || []).filter(d => {
       if (d.date !== todayStr) return false;
       const code = String(d.delayCode || '').trim();
@@ -1051,11 +1585,9 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       return code === '31' || code.includes('31') || reason.includes('fuel');
     }).length;
 
-    // Capacity per hour (MACL turnaround throughput): HD ~ 2.2 flights/hr/unit, RF ~ 1.6 flights/hr/unit
     const hdCapPerHr = Math.max(0, Math.round(readyHD * 2.2));
     const rfCapPerHr = Math.max(0, Math.round(readyRF * 1.6));
 
-    // Build next 12h rolling hourly buckets with proper midnight wrap-around
     const slots: HourlyBottleneckSlot[] = Array.from({ length: 12 }, (_, idx) => {
       const hr = (currentHour + idx) % 24;
       return {
@@ -1083,7 +1615,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       if (item.status === 'COMPLETED' || item.status === 'DEPARTED') return;
       const m = parseTimeToMinutes(item.scheduledTime);
       let diff = m !== null ? m - currentMinOfDay : 60;
-      if (diff < -720) diff += 1440; // Midnight wrap-around (e.g. 23:00 looking at 01:30 flight)
+      if (diff < -720) diff += 1440;
 
       if (diff >= -30 && diff <= 360) {
         flights6h += 1;
@@ -1138,13 +1670,13 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       message = `CRITICAL: 0 operational refueling units available for ${flights6h} queued flights in next 6h!`;
     } else if (peakSeverity === 'CRITICAL') {
       const peakSlot = slots.find(s => s.severity === 'CRITICAL');
-      message = `PEAK CONGESTION at ${peakSlot?.hourLabel} MVT (${peakSlot?.hydrantFlights} HD / ${peakSlot?.refuellerFlights} RF flights). Immediate crew/equipment staging required.`;
+      message = `Peak turnaround congestion at ${peakSlot?.hourLabel} MVT (${peakSlot?.hydrantFlights} HD / ${peakSlot?.refuellerFlights} RF flights).`;
     } else if (bridgingDeficit > 0) {
       bottleneck = true;
       if (severity === 'NORMAL') severity = 'ELEVATED';
-      message = `BOWSER BRIDGING REQUIRED: Next 6h Refueller demand (${rfDemand6h.toLocaleString()} L) exceeds onboard bowser fuel by ${bridgingDeficit.toLocaleString()} L.`;
+      message = `Refueller bridging required: next 6h bowser demand exceeds onboard stock by ${bridgingDeficit.toLocaleString()} L.`;
     } else if (peakSeverity === 'ELEVATED') {
-      message = `ELEVATED LOAD: ${flights6h} flights queued in next 6h against ${readyHD} HD + ${readyRF} RF units. Continuous turnaround required.`;
+      message = `Elevated ramp load: ${flights6h} flights queued in next 6h across ${readyHD} HD + ${readyRF} RF ready units.`;
     }
 
     return {
@@ -1157,6 +1689,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       operationalRefuellersCount: readyRF,
       operationalDispensersCount: readyHD,
       totalFleetUnitsReady: totalReady,
+      qcHeldUnitIds: heldList,
       activeShiftCrewCount: crewCount,
       todayFuelDelaysCount: fuelDelaysToday,
       isFleetBottleneck: bottleneck,
@@ -1164,35 +1697,61 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       bottleneckMessage: message,
       hourlyBottleneckMatrix: slots,
     };
-  }, [equipment, briefingInfo, delayLogs, todayStr, currentHour, currentMinOfDay, liveFlightDemandFeed]);
+  }, [equipment, qcEquipmentChecks, qcSamplingLogs, briefingInfo, delayLogs, todayStr, currentHour, currentMinOfDay, liveFlightDemandFeed]);
 
-  // ── 8. Unified Replenishment Pipeline (Synced via Supabase app_settings) ──
-  const upcomingShipments = useMemo((): UnifiedForecastShipment[] => {
+  // ── 8. Live Replenishment Pipeline (STRICTLY UPCOMING / ACTIVE — Excludes Past Discharged Vessels!) ──
+  const { upcomingShipments, pastShipmentsHiddenCount } = useMemo(() => {
     const todayMs = new Date(`${todayStr}T00:00:00+05:00`).getTime();
+    const matchingShipments = (shipments || []).filter(s => {
+      if (!s) return false;
+      if (s.fuelType) return s.fuelType === selectedFuelType;
+      return selectedFuelType === FuelType.JET_A1;
+    });
 
-    const mapRawShipment = (s: any): UnifiedForecastShipment => {
-      const originalDate = s.arrivalDate || todayStr;
+    let pastHidden = 0;
+    const baseUllage = selectedFuelType === FuelType.JET_A1 && nffSummary.capacityLiters > 0
+      ? nffSummary.ullageLiters
+      : ullageVolume;
+    const maxCapForUllage = selectedFuelType === FuelType.JET_A1 && nffSummary.capacityLiters > 0
+      ? nffSummary.capacityLiters
+      : totalCapacity;
+
+    const upcoming: UnifiedForecastShipment[] = [];
+
+    for (const s of matchingShipments) {
+      if (s.status === 'COMPLETED' || s.isCancelled || s.status === 'CANCELLED') {
+        pastHidden += 1;
+        continue;
+      }
+      const originalDate = (s.arrivalDate || '').split('T')[0];
+      if (!originalDate) continue;
+
       const origMs = new Date(`${originalDate}T00:00:00+05:00`).getTime();
       const adjustedMs = origMs + vesselDelayDays * 86400000;
       const adjustedDate = serverTimeService.formatMaldivesDate(adjustedMs);
+
+      // Exclude historical vessels whose arrival date already passed (unless actively DISCHARGING today)
+      if (adjustedDate < todayStr && s.status !== 'DISCHARGING') {
+        pastHidden += 1;
+        continue;
+      }
+
       const etaDays = Math.max(0, Math.ceil((adjustedMs - todayMs) / 86400000));
-      const qtyLiters = Math.round((s.orderQtyMt || 0) * 1270);
+      const qtyLiters = Math.round((s.orderQtyMt || 0) * litersPerMt);
 
       let status: UnifiedForecastShipment['status'] = 'CONFIRMED';
       if (s.status === 'DISCHARGING') status = 'DISCHARGING';
-      else if (s.isCancelled || s.status === 'CANCELLED') status = 'RECOMMENDED';
       else if (vesselDelayDays > 0 || s.status === 'DELAYED') status = 'DELAYED';
       else if (s.isConfirmed || s.status === 'CONFIRMED') status = 'CONFIRMED';
       else status = 'IN-TRANSIT';
 
-      // Project available ullage on vessel arrival date (current ullage + expected depletion until arrival)
-      const projectedUllage = Math.min(totalCapacity, Math.round(ullageVolume + etaDays * effectiveDailyBurnRate));
-      const ullageRisk = status !== 'RECOMMENDED' && qtyLiters > projectedUllage;
+      const projectedUllage = Math.min(maxCapForUllage, Math.round(baseUllage + etaDays * effectiveDailyBurnRate));
+      const ullageRisk = qtyLiters > projectedUllage;
 
-      return {
+      upcoming.push({
         id: s.id,
-        vessel: s.vessel || 'MT JET REPLENISHER',
-        shipmentNo: `${s.shipmentNumber || '01'} • ${s.shipmentNoCode || 'NS/SHIP-JET/' + s.id}`,
+        vessel: s.vessel || 'Scheduled Tanker',
+        shipmentNo: `${s.shipmentNumber || '01'}${s.shipmentNoCode ? ` • ${s.shipmentNoCode}` : ''}`,
         deliveryNumber: s.shipmentNumber,
         orderQtyMt: s.orderQtyMt || 0,
         quantityLiters: qtyLiters,
@@ -1200,90 +1759,156 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         adjustedArrivalDate: adjustedDate,
         etaDays,
         status,
-        recommendedQuantity: qtyLiters,
         projectedUllageOnArrival: projectedUllage,
         ullageRisk,
-      };
-    };
+      });
+    }
 
-    const matchingShipments = (shipments || []).filter(s => {
-      if (s.fuelType) return s.fuelType === selectedFuelType;
-      return selectedFuelType === FuelType.JET_A1;
+    upcoming.sort((a, b) => a.etaDays - b.etaDays);
+    return { upcomingShipments: upcoming, pastShipmentsHiddenCount: pastHidden };
+  }, [shipments, selectedFuelType, vesselDelayDays, todayStr, nffSummary.ullageLiters, nffSummary.capacityLiters, ullageVolume, totalCapacity, effectiveDailyBurnRate, litersPerMt]);
+
+  // ── 9. Predictive Schedule Horizon & Top Airlines Summary ──
+  const predictiveScheduleData = useMemo((): PredictiveScheduleDayRow[] => {
+    if (selectedFuelType !== FuelType.JET_A1 || !getPredictiveUpliftForecast) return [];
+    const baseList = forecastCategoryFilter === 'ALL'
+      ? rawPredictiveScheduleAll.slice(0, forecastDaysCount)
+      : getPredictiveUpliftForecast(todayStr, forecastDaysCount, forecastCategoryFilter, analyticsBaseline?.flightAverages180d);
+
+    const includeNonSched = forecastCategoryFilter === 'ALL';
+
+    return baseList.map(row => {
+      const seaRes = includeNonSched
+        ? resolveChannelLitersForDate(manualProjections, row.date, 'seaplane', effectiveSeaplaneDailyAvg)
+        : { liters: 0, hasSingleDayEntry: false, entries: [] };
+      const marRes = includeNonSched
+        ? resolveChannelLitersForDate(manualProjections, row.date, 'marineLoading', effectiveMarineDailyAvg)
+        : { liters: 0, hasSingleDayEntry: false, entries: [] };
+      const adhocRes = includeNonSched
+        ? resolveChannelLitersForDate(manualProjections, row.date, 'adhocMovements', effectiveAdhocDailyAvg)
+        : { liters: 0, hasSingleDayEntry: false, entries: [] };
+
+      const dayEntries = [...marRes.entries, ...adhocRes.entries, ...seaRes.entries];
+      const singleDayNotes = dayEntries.map(e => {
+        const chLabel = e.channel === 'marineLoading' ? 'Marine' : e.channel === 'adhocMovements' ? 'Ad-Hoc' : 'Seaplane';
+        const modeTag = e.mode === 'OVERRIDE' ? 'Set' : '+';
+        return `${chLabel} ${modeTag}${Math.round(e.liters / 1000)}k L${e.notes ? ` (${e.notes})` : ''}`;
+      });
+
+      return {
+        date: row.date,
+        dateShort: formatShortDate(row.date),
+        dayName: row.dayName,
+        scheduledFlightCount: row.scheduledFlightCount,
+        intFlightCount: row.intFlightCount ?? 0,
+        domFlightCount: row.domFlightCount ?? 0,
+        predictedScheduleUplift: row.predictedScheduleUplift,
+        historicalBaselineUplift: row.historicalBaselineUplift,
+        blendedEstimateUplift: row.blendedEstimateUplift,
+        intBlendedUplift: row.intBlendedUplift ?? row.blendedEstimateUplift,
+        domBlendedUplift: row.domBlendedUplift ?? 0,
+        seaplaneUplift: seaRes.liters,
+        marineUplift: marRes.liters,
+        adhocUplift: adhocRes.liters,
+        totalAirportUplift: row.blendedEstimateUplift + seaRes.liters + marRes.liters + adhocRes.liters,
+        hasSingleDayProjection: dayEntries.length > 0,
+        singleDayNotes,
+        airlineBreakdown: row.airlineBreakdown || [],
+      };
+    });
+  }, [
+    selectedFuelType,
+    getPredictiveUpliftForecast,
+    rawPredictiveScheduleAll,
+    forecastDaysCount,
+    forecastCategoryFilter,
+    todayStr,
+    analyticsBaseline?.flightAverages180d,
+    manualProjections,
+    effectiveSeaplaneDailyAvg,
+    effectiveMarineDailyAvg,
+    effectiveAdhocDailyAvg,
+  ]);
+
+  const topAirlinesSummary = useMemo((): TopAirlineForecastRow[] => {
+    if (predictiveScheduleData.length === 0) return [];
+    const agg = new Map<string, { airline: string; scope: 'INT' | 'DOM'; flights: number; liters: number }>();
+    let grandTotal = 0;
+
+    predictiveScheduleData.forEach(day => {
+      day.airlineBreakdown.forEach(a => {
+        const scope: 'INT' | 'DOM' = a.scope === 'DOM' ? 'DOM' : 'INT';
+        const key = `${a.airline}__${scope}`;
+        const cur = agg.get(key) || { airline: a.airline, scope, flights: 0, liters: 0 };
+        cur.flights += a.flightCount;
+        cur.liters += a.estimatedUplift;
+        grandTotal += a.estimatedUplift;
+        agg.set(key, cur);
+      });
     });
 
-    if (matchingShipments.length > 0) {
-      return matchingShipments.map(mapRawShipment).sort((a, b) => a.etaDays - b.etaDays);
-    }
+    const days = Math.max(1, predictiveScheduleData.length);
+    return Array.from(agg.values())
+      .map(item => ({
+        airline: item.airline,
+        scope: item.scope,
+        totalFlights: item.flights,
+        avgDailyFlights: Math.round((item.flights / days) * 10) / 10,
+        avgPerFlightLiters: item.flights > 0 ? Math.round(item.liters / item.flights) : 0,
+        totalUpliftLiters: item.liters,
+        avgDailyUpliftLiters: Math.round(item.liters / days),
+        sharePercent: grandTotal > 0 ? Math.round((item.liters / grandTotal) * 1000) / 10 : 0,
+      }))
+      .sort((a, b) => b.totalUpliftLiters - a.totalUpliftLiters);
+  }, [predictiveScheduleData]);
 
-    if (selectedFuelType === FuelType.DIESEL) {
-      return [
-        mapRawShipment({
-          id: 'sh-dsl-1',
-          vessel: 'MT VALIANT',
-          shipmentNumber: '05 Delivery',
-          shipmentNoCode: 'NS/SHIP-DIESEL/05',
-          orderQtyMt: 220,
-          arrivalDate: serverTimeService.getRelativeDate(10),
-          isConfirmed: false,
-        }),
-      ];
-    }
-    if (selectedFuelType === FuelType.PETROL) {
-      return [
-        mapRawShipment({
-          id: 'sh-pet-1',
-          vessel: 'MT PACIFIC STAR',
-          shipmentNumber: '08 Delivery',
-          shipmentNoCode: 'NS/SHIP-PETROL/08',
-          orderQtyMt: 120,
-          arrivalDate: serverTimeService.getRelativeDate(14),
-          isConfirmed: true,
-        }),
-      ];
-    }
-    return [];
-  }, [shipments, selectedFuelType, vesselDelayDays, todayStr, ullageVolume, totalCapacity, effectiveDailyBurnRate]);
-
-  // ── 9. Predictive Schedule Horizon Data (ALL for Main Farm Curve + Filtered for Tab View) ──
-  const predictiveScheduleDataAll = useMemo(() => {
-    if (selectedFuelType !== FuelType.JET_A1 || !getPredictiveUpliftForecast) return [];
-    return getPredictiveUpliftForecast(todayStr, Math.max(horizonDays, forecastDaysCount), 'ALL');
-  }, [selectedFuelType, getPredictiveUpliftForecast, todayStr, horizonDays, forecastDaysCount]);
-
-  const predictiveScheduleData = useMemo(() => {
-    if (selectedFuelType !== FuelType.JET_A1 || !getPredictiveUpliftForecast) return [];
-    if (forecastCategoryFilter === 'ALL') return predictiveScheduleDataAll.slice(0, forecastDaysCount);
-    return getPredictiveUpliftForecast(todayStr, forecastDaysCount, forecastCategoryFilter);
-  }, [selectedFuelType, getPredictiveUpliftForecast, todayStr, forecastDaysCount, forecastCategoryFilter, predictiveScheduleDataAll]);
-
-  // ── 10. Uncapped Multi-Day Simulation (14/30/60/90d) — Baseline vs What-If ──
+  // ── 10. Multi-Day Simulation with P10/P50/P90 Risk Envelope & Projected Coming Sales ──
   const {
     simulationData,
     daysStockWillLast,
+    p90DaysStockWillLast,
     baselineDaysStockWillLast,
     daysToCritical,
     criticalDateStr,
+    p90CriticalDateStr,
     recommendedOrderVolume,
+    recommendedOrderMt,
     coverageRatio,
+    dailyDemandBreakdown,
+    projectedSales,
   } = useMemo(() => {
-    const simDays = horizonDays;
+    const simDays = Math.max(horizonDays, 30);
     const points: DailySimulationPoint[] = [];
 
     let currentStock = totalUsableStock;
     let baselineStock = baselineStockSummary.totalUsableStock;
     let depletionDay: number | null = null;
+    let p90DepletionDay: number | null = null;
     let baselineDepletionDay: number | null = null;
     let criticalDay: number | null = null;
+    let p90CriticalDay: number | null = null;
 
-    // Shipment inflow maps (What-If delayed vs Baseline original)
-    const whatIfInflowByDay: Record<number, number> = {};
+    const rawStd = selectedFuelType === FuelType.JET_A1
+      ? (analyticsBaseline?.jetA1?.stdDev30d || localLogAverages.jetStdDev || Math.round(effectiveDailyBurnRate * 0.11))
+      : Math.round(effectiveDailyBurnRate * 0.12);
+    const dailySigma = Math.min(Math.round(effectiveDailyBurnRate * 0.16), Math.max(Math.round(effectiveDailyBurnRate * 0.08), rawStd));
+
+    const dowFactors = analyticsBaseline?.jetA1?.dowFactors && analyticsBaseline.jetA1.dowFactors.length === 7
+      ? analyticsBaseline.jetA1.dowFactors
+      : [1, 1, 1, 1, 1, 1, 1];
+
+    const whatIfInflowByDay: Record<number, { liters: number; vessels: string[] }> = {};
     const baselineInflowByDay: Record<number, number> = {};
     const todayMs = new Date(`${todayStr}T00:00:00+05:00`).getTime();
 
     upcomingShipments.forEach(ship => {
       if (ship.status === 'RECOMMENDED') return;
       if (ship.etaDays >= 1 && ship.etaDays <= simDays) {
-        whatIfInflowByDay[ship.etaDays] = (whatIfInflowByDay[ship.etaDays] || 0) + ship.quantityLiters;
+        if (!whatIfInflowByDay[ship.etaDays]) {
+          whatIfInflowByDay[ship.etaDays] = { liters: 0, vessels: [] };
+        }
+        whatIfInflowByDay[ship.etaDays].liters += ship.quantityLiters;
+        whatIfInflowByDay[ship.etaDays].vessels.push(`${ship.vessel} (${ship.orderQtyMt.toLocaleString()} MT)`);
       }
       const origMs = new Date(`${ship.originalArrivalDate}T00:00:00+05:00`).getTime();
       const origEta = Math.max(0, Math.ceil((origMs - todayMs) / 86400000));
@@ -1293,27 +1918,73 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     });
 
     const usableCapacityCeiling = Math.max(0, totalCapacity - deadStockVolume);
+    let sumInt = 0;
+    let sumDom = 0;
+    let sumSea = 0;
+    let sumMar = 0;
+    let sumAdhoc = 0;
+    let sumTotal = 0;
 
     for (let i = 1; i <= simDays; i++) {
       const dayDateStr = serverTimeService.getRelativeDate(i);
-      const shipmentInflow = whatIfInflowByDay[i] || 0;
+      const dayInflowObj = whatIfInflowByDay[i];
+      const shipmentInflow = dayInflowObj?.liters || 0;
       const baseInflow = baselineInflowByDay[i] || 0;
 
-      // Main depletion curve always models TOTAL airport consumption (decoupled from DOM/INT tab filter)
-      let baseDayDemand = baseBurnRate;
-      const schItem = predictiveScheduleDataAll[i - 1];
-      if (schItem) {
-        const scheduleVal = predictionModelMode === 'hybrid'
-          ? schItem.blendedEstimateUplift
-          : predictionModelMode === 'schedule'
-          ? schItem.predictedScheduleUplift
-          : schItem.historicalBaselineUplift;
-        if (scheduleVal > 0) {
-          baseDayDemand = scheduleVal;
+      const utcCal = new Date(`${dayDateStr}T12:00:00Z`);
+      const jsDay = utcCal.getUTCDay();
+      const dowIdx = jsDay === 0 ? 6 : jsDay - 1;
+      const dowMult = selectedFuelType === FuelType.JET_A1 ? (dowFactors[dowIdx] || 1) : 1;
+
+      let dayInt = 0;
+      let dayDom = 0;
+      let daySea = selectedFuelType === FuelType.JET_A1
+        ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'seaplane', effectiveSeaplaneDailyAvg).liters
+        : 0;
+      let dayMar = selectedFuelType === FuelType.JET_A1
+        ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'marineLoading', effectiveMarineDailyAvg).liters
+        : 0;
+      let dayAdhoc = selectedFuelType === FuelType.JET_A1
+        ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'adhocMovements', effectiveAdhocDailyAvg).liters
+        : 0;
+      let baseDayDemand = Math.round(baseBurnRate * dowMult);
+
+      const schItem = rawPredictiveScheduleAll.find(item => item.date === dayDateStr) || rawPredictiveScheduleAll[i - 1];
+      if (selectedFuelType === FuelType.JET_A1 && schItem && schItem.blendedEstimateUplift > 0 && !userEditedBurnRate) {
+        if (predictionModelMode === 'historical') {
+          baseDayDemand = Math.round(historicalDailyBurnRate * dowMult);
+          dayInt = Math.round(Math.max(0, baseDayDemand - daySea - dayMar - dayAdhoc) * 0.88);
+          dayDom = Math.max(0, baseDayDemand - daySea - dayMar - dayAdhoc - dayInt);
+        } else {
+          // Hybrid & Schedule modes: bottom-up historical-calibrated INT + DOM + Seaplane + Marine Loading + Ad-Hoc
+          dayInt = schItem.intBlendedUplift ?? schItem.blendedEstimateUplift;
+          dayDom = schItem.domBlendedUplift ?? 0;
+          baseDayDemand = dayInt + dayDom + daySea + dayMar + dayAdhoc;
         }
+      } else if (selectedFuelType === FuelType.JET_A1) {
+        const remForSched = Math.max(0, baseDayDemand - daySea - dayMar - dayAdhoc);
+        dayInt = Math.round(remForSched * 0.88);
+        dayDom = Math.max(0, remForSched - dayInt);
       }
 
-      const dayDemand = Math.max(100, Math.round(baseDayDemand * (1 + demandSurgePercent / 100) + charterExtraLiters));
+      const surgeMult = 1 + demandSurgePercent / 100;
+      const dayIntAdj = Math.round(dayInt * surgeMult);
+      const dayDomAdj = Math.round(dayDom * surgeMult);
+      const daySeaAdj = Math.round(daySea * surgeMult);
+      const dayMarAdj = Math.round(dayMar * surgeMult);
+      const dayAdhocAdj = Math.round(dayAdhoc * surgeMult + charterExtraLiters);
+      const dayDemand = selectedFuelType === FuelType.JET_A1
+        ? Math.max(100, dayIntAdj + dayDomAdj + daySeaAdj + dayMarAdj + dayAdhocAdj)
+        : Math.max(100, Math.round(baseDayDemand * surgeMult));
+
+      if (i <= horizonDays) {
+        sumInt += dayIntAdj;
+        sumDom += dayDomAdj;
+        sumSea += daySeaAdj;
+        sumMar += dayMarAdj;
+        sumAdhoc += dayAdhocAdj;
+        sumTotal += dayDemand;
+      }
 
       const prevStock = currentStock;
       currentStock = Math.max(0, currentStock - dayDemand + shipmentInflow);
@@ -1321,39 +1992,58 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       const prevBase = baselineStock;
       baselineStock = Math.max(0, baselineStock - baseDayDemand + baseInflow);
 
-      if (criticalDay === null && currentStock < safeReserveThreshold) {
-        criticalDay = i;
-      }
+      const cumulativeSpread = Math.round(1.2816 * dailySigma * Math.sqrt(i));
+      const stockP90 = Math.max(0, Math.round(currentStock - cumulativeSpread));
+      const stockP10 = Math.min(Math.round(usableCapacityCeiling || currentStock + cumulativeSpread), Math.round(currentStock + cumulativeSpread));
+
+      if (criticalDay === null && currentStock < safeReserveThreshold) criticalDay = i;
+      if (p90CriticalDay === null && stockP90 < safeReserveThreshold) p90CriticalDay = i;
       if (depletionDay === null && currentStock <= 0) {
         const fraction = dayDemand > 0 ? Math.min(1, Math.max(0, prevStock / dayDemand)) : 0;
         depletionDay = Math.round(((i - 1) + fraction) * 10) / 10;
       }
+      if (p90DepletionDay === null && stockP90 <= 0) p90DepletionDay = i;
       if (baselineDepletionDay === null && baselineStock <= 0) {
         const fraction = baseDayDemand > 0 ? Math.min(1, Math.max(0, prevBase / baseDayDemand)) : 0;
         baselineDepletionDay = Math.round(((i - 1) + fraction) * 10) / 10;
       }
 
-      // Real rolling historical comparison (no fake Math.sin wave!)
       const historicalLevel = Math.max(0, Math.round(totalUsableStock - i * historicalDailyBurnRate));
 
       points.push({
         day: `D+${i}`,
         dayIndex: i,
         date: dayDateStr,
+        dateShort: formatShortDate(dayDateStr),
         stockLevel: Math.round(currentStock),
+        stockP90,
+        stockP10,
+        confidenceBand: [stockP90, stockP10],
         baselineStockLevel: Math.round(baselineStock),
         threshold: safeReserveThreshold,
         ullageCeiling: Math.round(usableCapacityCeiling),
         dailyDemand: dayDemand,
+        intDemand: dayIntAdj,
+        domDemand: dayDomAdj,
+        seaplaneDemand: daySeaAdj,
+        marineDemand: dayMarAdj,
+        adhocDemand: dayAdhocAdj,
         shipmentInflow,
+        shipmentLabel: dayInflowObj?.vessels.join(', '),
         historicalLevel,
       });
     }
 
-    // Uncapped runway projection beyond horizonDays
+    const horizonPoints = points.slice(0, horizonDays);
+    const avgSimDaily = Math.max(1, Math.round(sumTotal / horizonDays));
     const finalDaysLast = depletionDay !== null
       ? depletionDay
-      : Math.min(120, Math.round((simDays + (currentStock / Math.max(1, effectiveDailyBurnRate))) * 10) / 10);
+      : Math.min(120, Math.round((simDays + (currentStock / avgSimDaily)) * 10) / 10);
+
+    const lastP90Stock = points[points.length - 1]?.stockP90 ?? 0;
+    const finalP90DaysLast = p90DepletionDay !== null
+      ? p90DepletionDay
+      : Math.min(120, Math.round((simDays + (lastP90Stock / Math.max(1, avgSimDaily + dailySigma * 0.5))) * 10) / 10);
 
     const finalBaseDaysLast = baselineDepletionDay !== null
       ? baselineDepletionDay
@@ -1361,28 +2051,56 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
 
     const finalDaysCrit = criticalDay !== null
       ? criticalDay
-      : Math.min(120, Math.max(simDays, Math.floor(simDays + Math.max(0, currentStock - safeReserveThreshold) / Math.max(1, effectiveDailyBurnRate))));
+      : Math.min(120, Math.max(simDays, Math.floor(simDays + Math.max(0, currentStock - safeReserveThreshold) / avgSimDaily)));
 
-    // Server-time-pinned critical date (NO local new Date()!)
+    const finalP90DaysCrit = p90CriticalDay !== null
+      ? p90CriticalDay
+      : Math.min(120, Math.max(simDays, Math.floor(simDays + Math.max(0, lastP90Stock - safeReserveThreshold) / avgSimDaily)));
+
     const critIsoDate = serverTimeService.getRelativeDate(Math.round(finalDaysCrit));
     const critDateFormatted = serverTimeService.formatDisplayDate(`${critIsoDate}T12:00:00+05:00`, false);
+    const p90CritIsoDate = serverTimeService.getRelativeDate(Math.round(finalP90DaysCrit));
+    const p90CritDateFormatted = serverTimeService.formatDisplayDate(`${p90CritIsoDate}T12:00:00+05:00`, false);
 
-    // Recommended order volume across selected horizon accounting for confirmed shipments
-    const projectedHorizonBurn = points.reduce((sum, p) => sum + p.dailyDemand, 0);
-    const plannedReceipts = Object.values(whatIfInflowByDay).reduce((sum, v) => sum + v, 0);
+    const projectedHorizonBurn = horizonPoints.reduce((sum, p) => sum + p.dailyDemand, 0);
+    const plannedReceipts = horizonPoints.reduce((sum, p) => sum + p.shipmentInflow, 0);
     const deficit = (safeReserveThreshold + projectedHorizonBurn) - (totalUsableStock + plannedReceipts);
     const recOrder = Math.max(0, Math.round(deficit));
+    const recOrderMt = Math.round(recOrder / litersPerMt);
 
-    const coverage = effectiveDailyBurnRate > 0 ? (totalUsableStock / effectiveDailyBurnRate) / 22 : 1;
+    const coverage = avgSimDaily > 0 ? (totalUsableStock / avgSimDaily) / 22 : 1;
+
+    const next7DaysLiters = points.slice(0, 7).reduce((s, p) => s + p.dailyDemand, 0);
+    const next14DaysLiters = points.slice(0, 14).reduce((s, p) => s + p.dailyDemand, 0);
+    const next30DaysLiters = points.slice(0, 30).reduce((s, p) => s + p.dailyDemand, 0);
 
     return {
-      simulationData: points,
+      simulationData: horizonPoints,
       daysStockWillLast: finalDaysLast,
+      p90DaysStockWillLast: finalP90DaysLast,
       baselineDaysStockWillLast: finalBaseDaysLast,
       daysToCritical: finalDaysCrit,
       criticalDateStr: critDateFormatted,
+      p90CriticalDateStr: p90CritDateFormatted,
       recommendedOrderVolume: recOrder,
+      recommendedOrderMt: recOrderMt,
       coverageRatio: coverage,
+      dailyDemandBreakdown: {
+        intScheduled: Math.round(sumInt / horizonDays),
+        domScheduled: Math.round(sumDom / horizonDays),
+        seaplane: Math.round(sumSea / horizonDays),
+        marineLoading: Math.round(sumMar / horizonDays),
+        adhocMovements: Math.round(sumAdhoc / horizonDays),
+        totalDailyForecast: avgSimDaily,
+      },
+      projectedSales: {
+        dailyAvgLiters: avgSimDaily,
+        next7DaysLiters,
+        next14DaysLiters,
+        next30DaysLiters,
+        next7DaysMt: Math.round(next7DaysLiters / litersPerMt),
+        next30DaysMt: Math.round(next30DaysLiters / litersPerMt),
+      },
     };
   }, [
     horizonDays,
@@ -1395,151 +2113,100 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     safeReserveThreshold,
     historicalDailyBurnRate,
     upcomingShipments,
-    predictiveScheduleDataAll,
+    rawPredictiveScheduleAll,
+    manualProjections,
+    effectiveSeaplaneDailyAvg,
+    effectiveMarineDailyAvg,
+    effectiveAdhocDailyAvg,
     predictionModelMode,
     demandSurgePercent,
     charterExtraLiters,
     todayStr,
+    selectedFuelType,
+    analyticsBaseline,
+    localLogAverages.jetStdDev,
+    userEditedBurnRate,
+    litersPerMt,
   ]);
 
-  // ── 11. Commercial & Financial Projection (Live Finance Context) ──
-  const commercialProjection = useMemo((): CommercialProjectionSummary => {
-    const usdToMvrRate = financeContext?.activeUsdToMvrRate || 15.42;
-    const activeRateRec = financeContext?.getActiveFuelRate
-      ? financeContext.getActiveFuelRate('INT', '', 'USD')
-      : { rateUsd: 1.19197, rateMvr: 18.38 };
-
-    const activeRateUsd = selectedFuelType === FuelType.JET_A1
-      ? (activeRateRec?.rateUsd || 1.19197)
-      : selectedFuelType === FuelType.DIESEL
-      ? (17.54 / usdToMvrRate)
-      : (20.50 / usdToMvrRate);
-    const activeRateMvr = activeRateUsd * usdToMvrRate;
-
-    const openPRs = (financeContext?.procurementPRs || []).filter(
-      pr => pr.fuelType === selectedFuelType && pr.status !== 'AP_ENTERED_ORACLE'
-    );
-    const openPRsLiters = openPRs.reduce((s, pr) => s + Number(pr.quantityLiters || 0), 0);
-
-    const lowBalanceCustomers = (financeContext?.customers || [])
-      .filter(c => c.classification === 'ADVANCE' && (c.estimated5DaysSales || 0) > 0)
-      .map(c => {
-        const bal = Number(c.runningBalance ?? c.advanceBalance ?? 0);
-        const dailySales = (c.estimated5DaysSales || 1) / 5;
-        const covDays = dailySales > 0 ? Math.round((bal / dailySales) * 10) / 10 : 99;
-        return {
-          id: c.id,
-          name: c.name,
-          balance: bal,
-          estimated5DaysSales: c.estimated5DaysSales,
-          coverageDays: covDays,
-          currency: c.currency || 'USD',
-        };
-      })
-      .filter(c => c.coverageDays < 5)
-      .sort((a, b) => a.coverageDays - b.coverageDays);
-
-    return {
-      activeRateUsd,
-      activeRateMvr,
-      usdToMvrRate,
-      todayRevenueUsd: Math.round(todayDeliveredLiters * activeRateUsd),
-      projectedDailyRevenueUsd: Math.round(effectiveDailyBurnRate * activeRateUsd),
-      projected30dRevenueUsd: Math.round(effectiveDailyBurnRate * 30 * activeRateUsd),
-      openPRsCount: openPRs.length,
-      openPRsLiters,
-      lowBalanceCustomers,
-    };
-  }, [financeContext, selectedFuelType, todayDeliveredLiters, effectiveDailyBurnRate]);
-
-  // ── 12. Live Cross-Module Pulse Strip (7 Connected Modules) ──
+  // ── 11. Live Connected Modules Strip (ZERO Finance — Replaced with NFF Main Ullage!) ──
   const modulePulse = useMemo((): ModulePulseItem[] => {
     const nextShip = upcomingShipments.find(s => s.status !== 'RECOMMENDED');
-    const fillPct = totalCapacity > 0 ? Math.round(((bulkGrossStock + mobileUsableStock) / totalCapacity) * 100) : 0;
     const completedCount = liveFlightDemandFeed.filter(f => f.status === 'COMPLETED').length;
-    const queuedCount = liveFlightDemandFeed.length - completedCount;
 
     return [
       {
         id: 'stock',
-        label: 'Tank Farm',
+        label: `Remaining ${selectedFuelType}`,
         targetView: 'stock',
         status: daysStockWillLast < 14 ? 'CRIT' : (daysStockWillLast < 22 || serviceTankStatus === 'CRITICAL_SWITCH_DUE') ? 'WARN' : 'LIVE',
         metric: `${(totalUsableStock / 1_000_000).toFixed(2)}M L`,
-        subtext: `${fillPct}% cap • ${activeTanks.length} tanks`,
+        subtext: `${daysStockWillLast}d cover • ${activeTanks.length} tanks`,
+      },
+      {
+        id: 'nff-ullage',
+        label: 'NFF Main Ullage',
+        targetView: 'stock',
+        status: nffSummary.fillPercent > 90 ? 'WARN' : 'LIVE',
+        metric: `${(nffSummary.ullageLiters / 1_000_000).toFixed(2)}M L`,
+        subtext: `${nffSummary.freePercent}% free (${nffSummary.tankCount} NFF tanks)`,
+      },
+      {
+        id: 'sales',
+        label: 'Coming Sales (7d)',
+        targetView: 'intoplane',
+        status: 'LIVE',
+        metric: `${(projectedSales.next7DaysLiters / 1_000_000).toFixed(2)}M L`,
+        subtext: `~${(projectedSales.dailyAvgLiters / 1000).toFixed(0)}k L/d avg`,
       },
       {
         id: 'marine',
-        label: 'Tanker Pipeline',
+        label: 'Upcoming Tankers',
         targetView: 'marine',
         status: upcomingShipments.some(s => s.ullageRisk) ? 'WARN' : 'LIVE',
-        metric: nextShip ? `ETA ${nextShip.etaDays}d` : 'No Vessel',
-        subtext: nextShip ? `${nextShip.vessel} (${(nextShip.quantityLiters / 1_000_000).toFixed(1)}M L)` : 'Schedule tanker',
-      },
-      {
-        id: 'intoplane',
-        label: 'Into-Plane Ops',
-        targetView: 'intoplane',
-        status: todayFuelDelaysCount > 0 ? 'WARN' : 'LIVE',
-        metric: `${(todayDeliveredLiters / 1000).toFixed(1)}k L`,
-        subtext: `${completedCount} done • ${queuedCount} queued`,
+        metric: nextShip ? `ETA ${nextShip.etaDays}d` : 'None Scheduled',
+        subtext: nextShip ? `${nextShip.vessel} (${nextShip.orderQtyMt.toLocaleString()} MT)` : 'No upcoming vessel',
       },
       {
         id: 'schedule',
-        label: 'Live FIDS & Sched',
-        targetView: 'schedule',
+        label: 'Active Schedule',
+        targetView: 'admin',
         status: todayScheduleSwapsCount > 0 ? 'WARN' : 'LIVE',
-        metric: `${liveFlightDemandFeed.length} Flights`,
-        subtext: todayScheduleSwapsCount > 0 ? `${todayScheduleSwapsCount} swaps/adds` : 'Synced live',
+        metric: activeDepartureLegsCount > 0 ? `${activeIntSchedulesCount} INT / ${activeDomSchedulesCount} DOM` : `${liveFlightDemandFeed.length} FIDS`,
+        subtext: expiredSchedulesCount > 0 ? `${expiredSchedulesCount} expired hidden` : `${completedCount}/${liveFlightDemandFeed.length} done today`,
       },
       {
         id: 'equipment',
-        label: 'Fleet & Bridging',
-        targetView: 'equipment',
-        status: bottleneckSeverity === 'CRITICAL' ? 'CRIT' : bottleneckSeverity === 'ELEVATED' ? 'WARN' : 'LIVE',
+        label: 'Fleet & QC',
+        targetView: qcHeldUnitIds.length > 0 ? 'qc' : 'equipment',
+        status: bottleneckSeverity === 'CRITICAL' || qcHeldUnitIds.length > 0 ? 'WARN' : 'LIVE',
         metric: `${operationalDispensersCount} HD / ${operationalRefuellersCount} RF`,
-        subtext: `${(mobileUsableStock / 1000).toFixed(0)}k L onboard`,
-      },
-      {
-        id: 'briefing',
-        label: 'Shift & Delays',
-        targetView: 'briefing',
-        status: todayFuelDelaysCount > 0 ? 'WARN' : 'LIVE',
-        metric: `${activeShiftCrewCount} Crew`,
-        subtext: todayFuelDelaysCount > 0 ? `${todayFuelDelaysCount} Code-31 delay` : '0 fuel delays',
-      },
-      {
-        id: 'finance',
-        label: 'Commercial / PR',
-        targetView: 'finance',
-        status: commercialProjection.lowBalanceCustomers.length > 0 ? 'WARN' : 'LIVE',
-        metric: `$${(commercialProjection.projectedDailyRevenueUsd / 1000).toFixed(0)}k/d`,
-        subtext: commercialProjection.lowBalanceCustomers.length > 0
-          ? `${commercialProjection.lowBalanceCustomers.length} low-bal accts`
-          : `${commercialProjection.openPRsCount} open PRs`,
+        subtext: qcHeldUnitIds.length > 0 ? `${qcHeldUnitIds.length} on QC Hold` : `${activeShiftCrewCount} shift crew`,
       },
     ];
   }, [
+    selectedFuelType,
     upcomingShipments,
-    totalCapacity,
-    bulkGrossStock,
-    mobileUsableStock,
     liveFlightDemandFeed,
     daysStockWillLast,
     serviceTankStatus,
     totalUsableStock,
     activeTanks.length,
-    todayFuelDelaysCount,
-    todayDeliveredLiters,
+    nffSummary,
+    projectedSales,
     todayScheduleSwapsCount,
+    activeDepartureLegsCount,
+    activeIntSchedulesCount,
+    activeDomSchedulesCount,
+    expiredSchedulesCount,
+    qcHeldUnitIds.length,
     bottleneckSeverity,
     operationalDispensersCount,
     operationalRefuellersCount,
     activeShiftCrewCount,
-    commercialProjection,
   ]);
 
-  // ── 13. Proactive Threshold Alert Engine ──
+  // ── 12. Advisory Threshold Alerts (Operational Only — ZERO Finance Mentions) ──
   const proactiveAlerts = useMemo((): ProactiveForecastAlert[] => {
     const alerts: ProactiveForecastAlert[] = [];
 
@@ -1549,23 +2216,21 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         severity: 'critical',
         category: 'STOCK',
         title: `Critical Stock Cover: ${daysStockWillLast} Days Remaining`,
-        message: `${selectedFuelType} usable stock breaches safety reserve on ${criticalDateStr}. Expedite tanker delivery or raise immediate Procurement PR.`,
-        actionLabel: 'Raise Procurement PR',
-        canRaisePR: true,
-        canBroadcast: true,
-        recommendedQty: recommendedOrderVolume || Math.round(effectiveDailyBurnRate * 15),
+        message: `${selectedFuelType} usable stock breaches safe reserve on ${criticalDateStr} (P90 stress: ${p90CriticalDateStr}). Review upcoming tanker schedule.`,
+        actionLabel: 'View Tanker Ops',
+        targetView: 'marine',
+        recommendedQty: recommendedOrderVolume,
       });
     } else if (daysStockWillLast < 22) {
       alerts.push({
         id: 'warn-stock-cover',
         severity: 'warning',
         category: 'STOCK',
-        title: `Stock Cover Below 22-Day Policy (${daysStockWillLast} Days)`,
-        message: `Projected ${horizonDays}d window requires ${(recommendedOrderVolume / 1_000_000).toFixed(2)}M L additional replenishment to preserve safe buffer.`,
-        actionLabel: 'Raise PR',
-        canRaisePR: true,
-        canBroadcast: true,
-        recommendedQty: recommendedOrderVolume || Math.round(effectiveDailyBurnRate * 10),
+        title: `Reorder Window Open (${daysStockWillLast} Days Cover)`,
+        message: `Below 22-day VIA target cover. Projected ${horizonDays}d replenishment need: ${(recommendedOrderVolume / 1_000_000).toFixed(2)}M L (~${recommendedOrderMt.toLocaleString()} MT).`,
+        actionLabel: 'View Tanker Ops',
+        targetView: 'marine',
+        recommendedQty: recommendedOrderVolume,
       });
     }
 
@@ -1574,11 +2239,10 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         id: 'crit-service-tank',
         severity: 'critical',
         category: 'SERVICE_TANK',
-        title: `Hydrant Service Tank Switch Due (${activeServiceTank.name})`,
-        message: `Only ${serviceTankHoursRemaining}h (${(serviceTankUsable / 1000).toFixed(0)}k L usable) remaining${projectedSwitchHour ? ` — projected switch at ${projectedSwitchHour} MVT` : ''}. Prepare standby tank settling/water check.`,
+        title: `Service Tank Switch Due (${activeServiceTank.name})`,
+        message: `${serviceTankHoursRemaining}h (${(serviceTankUsable / 1000).toFixed(0)}k L usable) remaining${projectedSwitchHour ? ` — projected switch ~${projectedSwitchHour} MVT` : ''}. Verify standby tank JIG settling & water drain.`,
         actionLabel: 'Open Tank Farm',
         targetView: 'stock',
-        canBroadcast: true,
       });
     }
 
@@ -1588,11 +2252,22 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         id: `ullage-risk-${ullageRiskShipment.id}`,
         severity: 'warning',
         category: 'ULLAGE',
-        title: `Tanker Ullage Overflow Risk: ${ullageRiskShipment.vessel}`,
-        message: `Parcel ${(ullageRiskShipment.quantityLiters / 1_000_000).toFixed(2)}M L arriving in ${ullageRiskShipment.etaDays}d exceeds projected farm ullage (${((ullageRiskShipment.projectedUllageOnArrival || 0) / 1_000_000).toFixed(2)}M L).`,
-        actionLabel: 'Open Tanker Ops',
+        title: `NFF Arrival Ullage Watch: ${ullageRiskShipment.vessel}`,
+        message: `Parcel ${(ullageRiskShipment.quantityLiters / 1_000_000).toFixed(2)}M L (ETA ${ullageRiskShipment.etaDays}d) exceeds projected NFF ullage (${(ullageRiskShipment.projectedUllageOnArrival / 1_000_000).toFixed(2)}M L).`,
+        actionLabel: 'Inspect Tankers',
         targetView: 'marine',
-        canBroadcast: true,
+      });
+    }
+
+    if (qcHeldUnitIds.length > 0) {
+      alerts.push({
+        id: 'qc-fleet-hold',
+        severity: 'warning',
+        category: 'QC',
+        title: `QC Hold Active on ${qcHeldUnitIds.length} Unit(s): ${qcHeldUnitIds.join(', ')}`,
+        message: `Excluded from available ramp turnaround capacity until Quality Control clears the hold.`,
+        actionLabel: 'Open QC',
+        targetView: 'qc',
       });
     }
 
@@ -1601,36 +2276,10 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         id: 'fleet-bottleneck',
         severity: bottleneckSeverity === 'CRITICAL' ? 'critical' : 'warning',
         category: 'FLEET',
-        title: bowserBridgingDeficitNext6h > 0 ? 'Refueller Bowser Bridging Deficit' : 'Peak Turnaround Fleet Bottleneck',
+        title: bowserBridgingDeficitNext6h > 0 ? 'Refueller Bridging Deficit (Next 6h)' : 'Peak Turnaround Ramp Load',
         message: bottleneckMessage,
         actionLabel: bowserBridgingDeficitNext6h > 0 ? 'Open Bridging' : 'Open Equipment',
         targetView: bowserBridgingDeficitNext6h > 0 ? 'bridging' : 'equipment',
-        canBroadcast: true,
-      });
-    }
-
-    if (todayScheduleSwapsCount > 0) {
-      alerts.push({
-        id: 'sched-swaps',
-        severity: 'info',
-        category: 'SCHEDULE',
-        title: `${todayScheduleSwapsCount} Live Aircraft Swaps / Unscheduled Additions`,
-        message: `Live FIDS diverges from uploaded Master Schedule. Forecast uplift estimates have auto-adjusted to live aircraft types.`,
-        actionLabel: 'Inspect Schedule',
-        targetView: 'schedule',
-      });
-    }
-
-    if (commercialProjection.lowBalanceCustomers.length > 0) {
-      const top = commercialProjection.lowBalanceCustomers[0];
-      alerts.push({
-        id: `fin-low-bal-${top.id}`,
-        severity: 'warning',
-        category: 'FINANCE',
-        title: `Advance Account Watch: ${top.name} (${top.coverageDays}d cover)`,
-        message: `${commercialProjection.lowBalanceCustomers.length} advance customer account(s) hold less than 5 days of projected fuel sales balance.`,
-        actionLabel: 'Open Finance',
-        targetView: 'finance',
       });
     }
 
@@ -1639,8 +2288,9 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     daysStockWillLast,
     selectedFuelType,
     criticalDateStr,
+    p90CriticalDateStr,
     recommendedOrderVolume,
-    effectiveDailyBurnRate,
+    recommendedOrderMt,
     horizonDays,
     activeServiceTank,
     serviceTankStatus,
@@ -1648,15 +2298,14 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     serviceTankUsable,
     projectedSwitchHour,
     upcomingShipments,
+    qcHeldUnitIds,
     isFleetBottleneck,
     bottleneckSeverity,
     bowserBridgingDeficitNext6h,
     bottleneckMessage,
-    todayScheduleSwapsCount,
-    commercialProjection.lowBalanceCustomers,
   ]);
 
-  // ── 14. Bidirectional Cross-Module Actions ──
+  // ── 13. Live Full-Suite Synchronization Across Operational Modules ──
   const handleRecalculate = useCallback(async () => {
     setIsRecalculating(true);
     try {
@@ -1665,6 +2314,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         refreshExternalFlights ? refreshExternalFlights() : Promise.resolve(),
         refreshSupplementaryLogs ? refreshSupplementaryLogs() : Promise.resolve(),
         loadAnalyticsBaseline(true),
+        loadManualProjections(),
         serverTimeService.syncWithServer(),
       ]);
     } catch (err) {
@@ -1672,73 +2322,46 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     } finally {
       setTimeout(() => setIsRecalculating(false), 350);
     }
-  }, [refreshData, refreshExternalFlights, refreshSupplementaryLogs, loadAnalyticsBaseline]);
+  }, [refreshData, refreshExternalFlights, refreshSupplementaryLogs, loadAnalyticsBaseline, loadManualProjections]);
 
-  const raiseProcurementPR = useCallback((quantityLiters: number, plattsRate = 88.5): { success: boolean; message: string } => {
-    const qty = Math.max(10000, Math.round(quantityLiters));
-    if (!financeContext?.createProcurementPR) {
-      return { success: false, message: 'Finance procurement module is unavailable.' };
-    }
-    financeContext.createProcurementPR(selectedFuelType, qty, plattsRate);
-    void createAlert({
-      severity: 'medium',
-      alertType: 'FORECAST_PR_RAISED',
-      message: `Procurement PR raised from Live Forecast: ${qty.toLocaleString()} L ${selectedFuelType} @ Platts $${plattsRate}/bbl.`,
-      timestamp: serverTimeService.getServerIso(),
-      acknowledged: false,
-      targetRole: UserRole.FINANCE,
-    });
-    return {
-      success: true,
-      message: `Procurement PR created for ${qty.toLocaleString()} L (${selectedFuelType}) and synced with Finance.`,
-    };
-  }, [financeContext, selectedFuelType, createAlert]);
-
-  const broadcastForecastAlert = useCallback(async (
-    title: string,
-    message: string,
-    severity: 'medium' | 'warning' | 'critical' = 'warning',
-    targetRole?: UserRole
-  ): Promise<boolean> => {
-    if (!createAlert) return false;
-    return await createAlert({
-      severity,
-      alertType: 'FORECAST_ADVISORY',
-      message: `[FORECAST] ${title}: ${message}`,
-      timestamp: serverTimeService.getServerIso(),
-      acknowledged: false,
-      targetRole,
-    });
-  }, [createAlert]);
-
-  // ── 15. CSV & JSON Telemetry Exports ──
+  // ── 14. CSV & JSON Telemetry Exports ──
   const exportForecastCSV = useCallback(() => {
     const headers = [
       'DAY',
       'DATE_MVT',
-      'PROJECTED_USABLE_STOCK_L',
-      'BASELINE_STOCK_L',
-      'SAFE_BUFFER_THRESHOLD_L',
-      'PROJECTED_DAILY_DEMAND_L',
-      'SCHEDULED_SHIPMENT_INFLOW_L',
-      'HISTORICAL_TREND_L',
+      'P50_USABLE_STOCK_L',
+      'P90_STRESS_STOCK_L',
+      'P10_UPPER_STOCK_L',
+      'SAFE_RESERVE_L',
+      'TOTAL_DAILY_SALES_L',
+      'INT_SCHEDULED_L',
+      'DOM_SCHEDULED_L',
+      'SEAPLANE_L',
+      'MARINE_LOADING_L',
+      'ADHOC_MOVEMENTS_L',
+      'TANKER_INFLOW_L',
     ];
     const rows = simulationData.map(p => [
       p.day,
       p.date,
       p.stockLevel,
-      p.baselineStockLevel,
+      p.stockP90,
+      p.stockP10,
       p.threshold,
       p.dailyDemand,
+      p.intDemand,
+      p.domDemand,
+      p.seaplaneDemand,
+      p.marineDemand,
+      p.adhocDemand,
       p.shipmentInflow,
-      p.historicalLevel,
     ]);
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `MACL_Live_Forecast_${selectedFuelType}_${todayStr}.csv`;
+    link.download = `MACL_Fuel_Forecast_${selectedFuelType}_${todayStr}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1750,10 +2373,12 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       serverTimestampUtc: serverTimeService.getServerIso(),
       maldivesDate: todayStr,
       maldivesTime: serverClock.mvtTimeWithSeconds,
-      baselineSource,
       fuelType: selectedFuelType,
       horizonDays,
-      whatIf: { demandSurgePercent, vesselDelayDays, extraChartersPerDay, isolatedTankIds },
+      nffMainUllage: nffSummary,
+      projectedSales,
+      dailyDemandBreakdown,
+      manualProjections,
       inventory: {
         totalUsableStock,
         bulkGrossStock,
@@ -1762,33 +2387,26 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         deadStockVolume,
         recoveryTankVolume,
         ullageVolume,
-      },
-      burnRates: {
-        effectiveDailyBurnRate,
-        nominalDailyBurnRate,
-        historicalDailyBurnRate,
-        todayDeliveredLiters,
-        todayRemainingScheduledLiters,
+        tankFarmBreakdown,
       },
       autonomy: {
         daysStockWillLast,
-        baselineDaysStockWillLast,
+        p90DaysStockWillLast,
         daysToCritical,
         criticalDateStr,
+        p90CriticalDateStr,
         recommendedOrderVolume,
+        recommendedOrderMt,
       },
-      proactiveAlerts,
-      intradayHourlyCurve,
-      hourlyBottleneckMatrix,
       simulation: simulationData,
-      shipments: upcomingShipments,
-      commercialProjection,
+      upcomingShipments,
+      topAirlinesSummary,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `MACL_Live_Forecast_${selectedFuelType}_${todayStr}.json`;
+    link.download = `MACL_Fuel_Forecast_${selectedFuelType}_${todayStr}.json`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1796,13 +2414,12 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   }, [
     todayStr,
     serverClock.mvtTimeWithSeconds,
-    baselineSource,
     selectedFuelType,
     horizonDays,
-    demandSurgePercent,
-    vesselDelayDays,
-    extraChartersPerDay,
-    isolatedTankIds,
+    nffSummary,
+    projectedSales,
+    dailyDemandBreakdown,
+    manualProjections,
     totalUsableStock,
     bulkGrossStock,
     bulkUsableStock,
@@ -1810,22 +2427,17 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     deadStockVolume,
     recoveryTankVolume,
     ullageVolume,
-    effectiveDailyBurnRate,
-    nominalDailyBurnRate,
-    historicalDailyBurnRate,
-    todayDeliveredLiters,
-    todayRemainingScheduledLiters,
+    tankFarmBreakdown,
     daysStockWillLast,
-    baselineDaysStockWillLast,
+    p90DaysStockWillLast,
     daysToCritical,
     criticalDateStr,
+    p90CriticalDateStr,
     recommendedOrderVolume,
-    proactiveAlerts,
-    intradayHourlyCurve,
-    hourlyBottleneckMatrix,
+    recommendedOrderMt,
     simulationData,
     upcomingShipments,
-    commercialProjection,
+    topAirlinesSummary,
   ]);
 
   return {
@@ -1833,6 +2445,11 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     lastTelemetrySyncAt,
     baselineSource,
     analyticsBaseline,
+    activeSchedulesCount,
+    expiredSchedulesCount,
+    activeDepartureLegsCount,
+    activeIntSchedulesCount,
+    activeDomSchedulesCount,
     selectedFuelType,
     setSelectedFuelType: handleSetFuelType,
     demandSurgePercent,
@@ -1859,6 +2476,15 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     setForecastCategoryFilter,
     isRecalculating,
     handleRecalculate,
+    manualProjections,
+    upcomingSingleDayProjections,
+    updateManualProjection,
+    autoMarineDailyAvg,
+    autoAdhocDailyAvg,
+    autoSeaplaneDailyAvg,
+    effectiveMarineDailyAvg,
+    effectiveAdhocDailyAvg,
+    effectiveSeaplaneDailyAvg,
     modulePulse,
     proactiveAlerts,
     bulkGrossStock,
@@ -1869,8 +2495,10 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     totalUsableStock,
     totalCapacity,
     ullageVolume,
+    nffSummary,
     activeTanks,
     activeRefuellers,
+    tankFarmBreakdown,
     activeServiceTank,
     serviceTankUsable,
     serviceTankGross,
@@ -1885,12 +2513,15 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     todayFillingStation,
     todayBridgingInternal,
     todayBridgingTrips,
-    todayMpdSales,
     todayTotalDelivered,
     nominalDailyBurnRate,
     effectiveDailyBurnRate,
     historicalDailyBurnRate,
+    dailyDemandBreakdown,
+    projectedSales,
     safeReserveThreshold,
+    safeReserveDays,
+    forecastAccuracy,
     todayDeliveredLiters,
     todayRemainingScheduledLiters,
     todayProjectedTotal,
@@ -1907,6 +2538,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     operationalRefuellersCount,
     operationalDispensersCount,
     totalFleetUnitsReady,
+    qcHeldUnitIds,
     activeShiftCrewCount,
     todayFuelDelaysCount,
     isFleetBottleneck,
@@ -1914,17 +2546,20 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     bottleneckMessage,
     hourlyBottleneckMatrix,
     upcomingShipments,
+    pastShipmentsHiddenCount,
     simulationData,
     daysStockWillLast,
+    p90DaysStockWillLast,
     baselineDaysStockWillLast,
     daysToCritical,
     criticalDateStr,
+    p90CriticalDateStr,
     recommendedOrderVolume,
+    recommendedOrderMt,
+    litersPerMt,
     coverageRatio,
     predictiveScheduleData,
-    commercialProjection,
-    raiseProcurementPR,
-    broadcastForecastAlert,
+    topAirlinesSummary,
     exportForecastCSV,
     exportForecastJSON,
   };

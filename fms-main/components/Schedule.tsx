@@ -203,6 +203,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
   }, []);
 
   const [configuringFlightId, setConfiguringFlightId] = useState<string | null>(null);
+  const [expandedHdStaffIds, setExpandedHdStaffIds] = useState<Set<string>>(new Set());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [prefillData, setPrefillData] = useState<any>(null);
 
@@ -438,7 +439,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
     if (isDomestic) {
       const parts = route.split(/\s+/);
       const dest = parts[parts.length - 1];
-      return <span className={`${textSize} font-black text-primary`}>{dest}</span>;
+      return <span className={`${textSize} text-xs sm:text-[10px] font-black text-primary`}>{dest}</span>;
     }
     const parts = route.split(/\s+/);
     return (
@@ -446,19 +447,19 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
         {parts.map((part, idx) => {
           if (part === 'MLE') {
             return (
-              <span key={idx} className="text-[0.75em] text-on-surface-dim opacity-35 mx-[1px] font-bold leading-none relative top-[1px]">
+              <span key={idx} className="text-[8px] sm:text-[0.75em] text-on-surface-dim opacity-35 mx-[1px] font-bold leading-none relative top-[1px]">
                 {part}
               </span>
             );
           }
           if (part === '➔' || part === '->') {
             return (
-              <span key={idx} className="opacity-25 mx-[0.5px] font-bold text-[0.8em] leading-none relative top-[0.5px]">
+              <span key={idx} className="opacity-25 mx-[0.5px] font-bold text-[8.5px] sm:text-[0.8em] leading-none relative top-[0.5px]">
                 {part}
               </span>
             );
           }
-          return <span key={idx} className="mx-[1px] leading-none">{part}</span>;
+          return <span key={idx} className="mx-[1px] leading-none text-xs sm:text-[1em]">{part}</span>;
         })}
       </div>
     );
@@ -1609,9 +1610,51 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                   {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
                                 </div>
                               </div>
+                            ) : (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id)) ? (
+                              <div className="flex space-x-2">
+                                <div className="flex-1">
+                                  <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
+                                  {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                                </div>
+                                <div className="flex-1">
+                                  <div className="flex items-center justify-between mb-1">
+                                    <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">EXTRA STAFF</label>
+                                    {!isDeparted && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (item.assignedOfficer) handleAssignFlight(item.id, 'assignedOfficer', '', item);
+                                          setExpandedHdStaffIds(prev => {
+                                            const next = new Set(prev);
+                                            next.delete(item.id);
+                                            return next;
+                                          });
+                                        }}
+                                        className="text-[9px] font-black text-on-surface-dim hover:text-error opacity-60 hover:opacity-100 cursor-pointer leading-none px-1"
+                                        title="Remove extra staff slot"
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </div>
+                                  {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                                </div>
+                              </div>
                             ) : (
                               <div>
-                                <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
+                                <div className="flex items-center justify-between mb-1">
+                                  <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">OPERATOR</label>
+                                  {!isDeparted && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedHdStaffIds(prev => new Set(prev).add(item.id))}
+                                      className="inline-flex items-center gap-0.5 text-[8.5px] font-black uppercase tracking-wider text-primary hover:text-primary/80 cursor-pointer"
+                                      title="Assign an extra staff on HD"
+                                    >
+                                      <Plus className="w-2.5 h-2.5" /> Add Staff
+                                    </button>
+                                  )}
+                                </div>
                                 {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
                               </div>
                             )}
@@ -1671,11 +1714,11 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             >
                               <span>{item.stand}</span>
                             </div>
-                            <div>
+                            <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase">{item.flightNumber}</h3>
+                                <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase shrink-0">{item.flightNumber}</h3>
                                 {logoUrl && (
-                                  <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                  <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
                                     <img
                                       src={logoUrl}
                                       alt=""
@@ -1685,25 +1728,25 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                     />
                                   </div>
                                 )}
-                                {renderDispatchTimingBadge(getDispatchState(item))}
-                              </div>
-                              <div className="flex items-center gap-1.5 text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest mt-0.5 flex-wrap">
-                                <div
-                                  onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                                  className={`group/ac inline-flex items-center gap-1 ${
-                                    isItpManagerOrAdmin ? 'cursor-pointer hover:text-primary active:scale-95 transition-all' : ''
-                                  }`}
-                                  title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
-                                >
-                                  <span>{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
-                                  {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-0 group-hover/ac:opacity-100 transition-opacity" />}
+                                <div className="flex items-center gap-1.5 text-[10px] font-black text-on-surface-dim uppercase tracking-wider ml-0.5">
+                                  <div
+                                    onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
+                                    className={`group/ac inline-flex items-center gap-1 bg-surface-container-low px-2 py-0.5 rounded-md ${
+                                      isItpManagerOrAdmin ? 'cursor-pointer hover:text-primary active:scale-95 transition-all' : ''
+                                    }`}
+                                    title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
+                                  >
+                                    <span className="opacity-80">{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
+                                    {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-60 group-hover/ac:opacity-100 transition-opacity" />}
+                                  </div>
+                                  {item.route && (
+                                    <>
+                                      <span className="opacity-30">•</span>
+                                      {renderRoute(item.route, "text-xs sm:text-[10px]", true)}
+                                    </>
+                                  )}
                                 </div>
-                                {item.route && (
-                                  <>
-                                    <span>•</span>
-                                    {renderRoute(item.route, "text-[10px]", true)}
-                                  </>
-                                )}
+                                {renderDispatchTimingBadge(getDispatchState(item))}
                               </div>
                             </div>
                           </div>
@@ -1718,38 +1761,50 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         title={isItpManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
                       >
                         <div className="text-center border-r border-outline/30">
-                          <p className="text-[8px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest mb-1">STA</p>
-                          <p className="text-[11px] font-[900] text-on-surface">{(item as any).sta || '--:--'}</p>
+                          <p className="text-[9px] font-black text-on-surface-dim opacity-45 uppercase tracking-widest mb-0.5">STA</p>
+                          <p className="text-sm font-[900] text-on-surface tracking-tight">{(item as any).sta || '--:--'}</p>
                         </div>
                         <div className="text-center border-r border-outline/30">
-                          <p className={`text-[8px] font-black uppercase tracking-widest mb-1 ${delayed ? 'text-error opacity-60' : 'text-primary opacity-60'}`}>ETA</p>
-                          <p className={`text-[11px] font-[900] ${delayed ? 'text-error' : 'text-primary'}`}>{item.eta}</p>
+                          <p className={`text-[9px] font-black uppercase tracking-widest mb-0.5 ${delayed ? 'text-error opacity-65' : 'text-primary opacity-65'}`}>ETA</p>
+                          <p className={`text-sm font-[900] tracking-tight ${delayed ? 'text-error' : 'text-primary'}`}>{item.eta}</p>
                         </div>
                         <div className={`text-center ${item.tobt ? 'border-r border-outline/30' : ''}`}>
-                          <p className="text-[8px] font-black text-warning opacity-60 uppercase tracking-widest mb-1">STD</p>
-                          <p className="text-[11px] font-[900] text-warning">{(item as any).std || '--:--'}</p>
+                          <p className="text-[9px] font-black text-warning opacity-65 uppercase tracking-widest mb-0.5">STD</p>
+                          <p className="text-sm font-[900] text-warning tracking-tight">{(item as any).std || '--:--'}</p>
                         </div>
                         {item.tobt && (
                           <div className="text-center">
-                            <p className="text-[8px] font-black text-amber-400 opacity-80 uppercase tracking-widest mb-1">TOBT</p>
-                            <p className="text-[11px] font-[900] text-amber-400">{item.tobt}</p>
+                            <p className="text-[9px] font-black text-amber-400 opacity-80 uppercase tracking-widest mb-0.5">TOBT</p>
+                            <p className="text-sm font-[900] text-amber-400 tracking-tight">{item.tobt}</p>
                           </div>
                         )}
                       </div>
 
                       <div className="space-y-3">
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center gap-2">
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">Assigned Crew</label>
-                          <button 
-                            onClick={() => handleAssignFlight(item.id, 'equipmentUsage', activeEquipmentUsage === 'HYDRANT' ? 'REFUELLER' : 'HYDRANT', item)} 
-                            className={`px-2.5 py-1 text-[8px] font-black uppercase rounded-lg border transition-all cursor-pointer active:scale-95 ${
-                              activeEquipmentUsage === 'HYDRANT' 
-                                ? 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border-cyan-500/30' 
-                                : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
-                            }`}
-                          >
-                            {activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            {activeEquipmentUsage === 'HYDRANT' && !Boolean(item.assignedOfficer) && !expandedHdStaffIds.has(item.id) && !isDeparted && (
+                              <button
+                                type="button"
+                                onClick={() => setExpandedHdStaffIds(prev => new Set(prev).add(item.id))}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-xl border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer active:scale-95"
+                                title="Assign an extra staff on HD"
+                              >
+                                <Plus className="w-3 h-3" /> Add Staff
+                              </button>
+                            )}
+                            <button 
+                              onClick={() => handleAssignFlight(item.id, 'equipmentUsage', activeEquipmentUsage === 'HYDRANT' ? 'REFUELLER' : 'HYDRANT', item)} 
+                              className={`px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider rounded-xl border transition-all cursor-pointer active:scale-95 ${
+                                activeEquipmentUsage === 'HYDRANT' 
+                                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border-cyan-500/35' 
+                                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/35'
+                              }`}
+                            >
+                              {activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
+                            </button>
+                          </div>
                         </div>
                         {activeEquipmentUsage === 'REFUELLER' ? (
                           <div className="grid grid-cols-2 gap-2">
@@ -1759,6 +1814,36 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             </div>
                             <div>
                               <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OFFICER</label>
+                              {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                            </div>
+                          </div>
+                        ) : (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id)) ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
+                              {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                            </div>
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">EXTRA STAFF</label>
+                                {!isDeparted && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (item.assignedOfficer) handleAssignFlight(item.id, 'assignedOfficer', '', item);
+                                      setExpandedHdStaffIds(prev => {
+                                        const next = new Set(prev);
+                                        next.delete(item.id);
+                                        return next;
+                                      });
+                                    }}
+                                    className="text-[10px] font-black text-on-surface-dim hover:text-error opacity-60 hover:opacity-100 cursor-pointer leading-none px-1"
+                                    title="Remove extra staff slot"
+                                  >
+                                    ×
+                                  </button>
+                                )}
+                              </div>
                               {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
                             </div>
                           </div>
@@ -1934,7 +2019,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase">{flight.flightNumber}</h3>
                               {logoUrl && (
-                                <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
                                   <img
                                     src={logoUrl}
                                     alt=""
@@ -2135,7 +2220,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase">{flight.flightNumber}</h3>
                               {logoUrl && (
-                                <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
                                   <img
                                     src={logoUrl}
                                     alt=""

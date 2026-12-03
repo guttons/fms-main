@@ -1,5 +1,13 @@
 import { InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, FlightJob, FlightLog } from '../types';
 import { serverTimeService } from './serverTimeService';
+import {
+  isRouteDomestic,
+  getRouteHaulBand,
+  extractIataAirlineCode,
+  isDepartureFuelingLeg,
+  getPrimaryEndpointAirport,
+} from '../utils/airportClassification';
+import { lookupHistoricalBacklogUplift } from './historicalUpliftBaselines';
 
 export const INITIAL_MOCK_SCHEDULES: InternationalSchedule[] = [];
 
@@ -134,8 +142,13 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
     };
 
     const fromDate = parseSingleDate(parts[0]) || defaultFrom;
-    // CRITICAL FIX: If parts.length === 1 (e.g. "29.03.26"), effectiveTo MUST default to defaultEnd, NOT fromDate!
-    const toDate = parts.length > 1 ? (parseSingleDate(parts[1]) || defaultEnd) : defaultEnd;
+    // Single-date slot (e.g., "25.10.26") operates ONLY on that single day — do NOT stretch across whole season!
+    let toDate = parts.length > 1 ? (parseSingleDate(parts[1]) || fromDate) : fromDate;
+
+    // Guard against inverted year typos in MACL Excel (e.g., "25.10.27-25.10.26")
+    if (toDate < fromDate) {
+      return { effectiveFrom: toDate, effectiveTo: toDate };
+    }
 
     return { effectiveFrom: fromDate, effectiveTo: toDate };
   },
@@ -173,52 +186,63 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
   },
 
   /**
-   * Auto-estimate Jet A-1 fuel uplift in liters based on route distance, seat capacity & aircraft model
+   * Auto-estimate Jet A-1 fuel uplift in liters based on destination great-circle haul band,
+   * seat capacity, and aircraft model (modern aviation engineering prior).
    */
-  estimateUpliftByRouteAndAircraft(seats: number, acType: string, route: string = '', isDomestic: boolean = false): number {
+  estimateUpliftByRouteAndAircraft(seats: number, acType: string, route: string = '', isDomesticHint?: boolean): number {
     const uAC = (acType || '').toUpperCase();
     const uRoute = (route || '').toUpperCase();
 
-    if (isDomestic) {
-      if (uAC.includes('A330')) return 14000;
+    // Always resolve domestic vs international from route/destination first
+    const resolvedDom = uRoute
+      ? isRouteDomestic({ route: uRoute, isDomestic: isDomesticHint })
+      : Boolean(isDomesticHint);
+
+    const isWidebody = ['777', '77W', '773', '772', '350', '359', '351', '340', '787', '788', '789', '78X', '330', '332', '333', '339', '380', '747']
+      .some(k => uAC.includes(k));
+    const isNarrowbody = ['320', '321', '32Q', '32N', 'A20', 'A21', '737', '738', '73H', '73M', '7M8', '7M9', '319', 'E190', 'E195']
+      .some(k => uAC.includes(k));
+
+    if (resolvedDom) {
+      if (uAC.includes('A330') || isWidebody) return 14000;
+      if (uAC.includes('A320') || uAC.includes('A321') || isNarrowbody) return 4800;
       if (uAC.includes('ATR')) return Math.max(1800, Math.round((seats || 64) * 28));
       if (uAC.includes('DH8') || uAC.includes('DASH')) return Math.max(1300, Math.round((seats || 50) * 26));
       return Math.max(1500, Math.round((seats || 50) * 30));
     }
 
-    // European / Russian / American Long-Haul (> 9 - 11 hrs flight time)
-    const isLongHaul = ['LHR', 'LGW', 'CDG', 'FRA', 'ZRH', 'SVO', 'VKO', 'ORY', 'MXP', 'FCO', 'VIE', 'MAN', 'MAD', 'BRU', 'BER'].some(d => uRoute.includes(d));
-    if (isLongHaul) {
-      if (uAC.includes('777') || uAC.includes('77W') || uAC.includes('772') || uAC.includes('350') || uAC.includes('359') || uAC.includes('340') || uAC.includes('787') || uAC.includes('330')) {
-        return seats > 0 ? Math.round(seats * 200) : 72000;
-      }
+    const haulBand = getRouteHaulBand(uRoute);
+
+    // Ultra-Long-Haul (> 10-13 hrs, e.g. MEL, SYD)
+    if (haulBand === 'ULTRA_LONG_HAUL') {
+      if (isWidebody) return seats > 0 ? Math.round(seats * 235) : 78000;
+      return seats > 0 ? Math.round(seats * 150) : 26000;
     }
 
-    // Middle East / Far East / China Medium-Haul (4 - 6 hrs flight time)
-    const isMediumHaul = ['DXB', 'DOH', 'AUH', 'SHJ', 'KUL', 'SIN', 'PVG', 'CAN', 'HKG', 'ICN', 'NRT', 'IST', 'NQZ', 'ALA', 'CGK', 'BKK'].some(d => uRoute.includes(d));
-    if (isMediumHaul) {
-      if (uAC.includes('777') || uAC.includes('77W') || uAC.includes('350') || uAC.includes('359') || uAC.includes('787') || uAC.includes('330')) {
-        return seats > 0 ? Math.round(seats * 125) : 48000;
-      }
-      if (uAC.includes('320') || uAC.includes('321') || uAC.includes('32Q') || uAC.includes('737') || uAC.includes('73H') || uAC.includes('73M') || uAC.includes('B73M')) {
-        return seats > 0 ? Math.round(seats * 95) : 17500;
-      }
+    // Long-Haul Europe / Russia / North Asia (7.5 - 11.5 hrs, e.g. LHR, FRA, CDG, SVO, PEK, PVG)
+    if (haulBand === 'LONG_HAUL') {
+      if (isWidebody) return seats > 0 ? Math.round(seats * 200) : 70000;
+      if (isNarrowbody) return seats > 0 ? Math.round(seats * 115) : 21000;
+      return seats > 0 ? Math.round(seats * 165) : 55000;
     }
 
-    // Regional Short-Haul (1.5 - 3 hrs flight time)
-    const isRegional = ['CMB', 'DEL', 'TRV', 'COK', 'MAA', 'BOM', 'BLR', 'GAN', 'DAC'].some(d => uRoute.includes(d));
-    if (isRegional) {
-      if (uAC.includes('330') || uAC.includes('787')) return seats > 0 ? Math.round(seats * 90) : 28000;
-      return seats > 0 ? Math.round(seats * 75) : 14000;
+    // Medium-Haul Middle East / SE Asia / China (4 - 6.5 hrs, e.g. DXB, DOH, SIN, KUL, BKK, JED, TFU)
+    if (haulBand === 'MEDIUM_HAUL') {
+      if (isWidebody) return seats > 0 ? Math.round(seats * 125) : 48000;
+      if (isNarrowbody) return seats > 0 ? Math.round(seats * 95) : 17500;
+      return seats > 0 ? Math.round(seats * 105) : 28000;
+    }
+
+    // Regional South Asia (1.5 - 3.5 hrs, e.g. CMB, TRV, COK, BLR, BOM, DEL, DAC, HYD, MAA)
+    if (haulBand === 'REGIONAL') {
+      if (isWidebody) return seats > 0 ? Math.round(seats * 90) : 28000;
+      if (isNarrowbody) return seats > 0 ? Math.max(11500, Math.round(seats * 82)) : 14000;
+      return seats > 0 ? Math.max(9000, Math.round(seats * 75)) : 13500;
     }
 
     // Fallback by aircraft model
-    if (uAC.includes('777') || uAC.includes('77W') || uAC.includes('350') || uAC.includes('359') || uAC.includes('340') || uAC.includes('787') || uAC.includes('330')) {
-      return seats > 0 ? Math.round(seats * 140) : 52000;
-    }
-    if (uAC.includes('320') || uAC.includes('321') || uAC.includes('32Q') || uAC.includes('737') || uAC.includes('73H')) {
-      return seats > 0 ? Math.round(seats * 85) : 16500;
-    }
+    if (isWidebody) return seats > 0 ? Math.round(seats * 140) : 52000;
+    if (isNarrowbody) return seats > 0 ? Math.round(seats * 85) : 16500;
     return 35000;
   },
 
@@ -342,9 +366,11 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
   },
 
   /**
-   * Intelligently formats route to show legs to and from MLE only.
+   * Intelligently formats route to preserve destination airport for INT/DOM & uplift classification.
    * e.g., XMN-DAC-MLE-DAC-XMN -> DAC-MLE-DAC
    * e.g., LHR-MLE-LHR -> LHR-MLE-LHR
+   * e.g., MLE-GAN-JED -> origin=MLE, destination=JED (preserves international destination!)
+   * e.g., JED-GAN-MLE -> origin=JED, destination=MLE
    * e.g., MLE-DDD -> MLE-DDD
    */
   formatMleRoute(rawRoute: string): { routeStr: string; origin: string; destination: string; departureDest: string } {
@@ -361,18 +387,42 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
       return { routeStr: `${origin}-${destination}`, origin, destination, departureDest: destination };
     }
 
-    const prevLeg = mleIdx > 0 ? legs[mleIdx - 1] : null;
-    const nextLeg = mleIdx < legs.length - 1 ? legs[mleIdx + 1] : null;
+    const beforeMle = legs.slice(0, mleIdx);
+    const afterMle = legs.slice(mleIdx + 1);
+    const prevLeg = beforeMle.length > 0 ? beforeMle[beforeMle.length - 1] : null;
+    const nextLeg = afterMle.length > 0 ? afterMle[0] : null;
+    const farOrigin = beforeMle.length > 0 ? beforeMle[0] : null;
+    const farDest = afterMle.length > 0 ? afterMle[afterMle.length - 1] : null;
 
     if (prevLeg && nextLeg) {
       // Round trip via MLE e.g. XMN-DAC-MLE-DAC-XMN -> DAC-MLE-DAC
-      return { routeStr: `${prevLeg}-MLE-${nextLeg}`, origin: prevLeg, destination: 'MLE', departureDest: nextLeg };
+      // If intermediate stop is domestic (e.g. GAN) but outer leg is international (e.g. JED), preserve international leg
+      const effectivePrev = !isRouteDomestic({ destination: prevLeg }) ? prevLeg : (farOrigin || prevLeg);
+      const effectiveNext = !isRouteDomestic({ destination: nextLeg }) ? nextLeg : (farDest || nextLeg);
+      return {
+        routeStr: `${effectivePrev}-MLE-${effectiveNext}`,
+        origin: effectivePrev,
+        destination: 'MLE',
+        departureDest: effectiveNext,
+      };
     } else if (prevLeg) {
-      // Inbound flight e.g. DAC-MLE
-      return { routeStr: `${prevLeg}-MLE`, origin: prevLeg, destination: 'MLE', departureDest: 'MLE' };
+      // Inbound flight e.g. TRV-MLE or JED-GAN-MLE
+      const effectiveOrigin = beforeMle.find(c => !isRouteDomestic({ destination: c })) || prevLeg;
+      return {
+        routeStr: beforeMle.length > 1 ? `${beforeMle.join('-')}-MLE` : `${effectiveOrigin}-MLE`,
+        origin: effectiveOrigin,
+        destination: 'MLE',
+        departureDest: 'MLE',
+      };
     } else if (nextLeg) {
-      // Outbound flight e.g. MLE-DAC
-      return { routeStr: `MLE-${nextLeg}`, origin: 'MLE', destination: nextLeg, departureDest: nextLeg };
+      // Outbound flight e.g. MLE-COK or MLE-GAN-JED
+      const effectiveDest = [...afterMle].reverse().find(c => !isRouteDomestic({ destination: c })) || farDest || nextLeg;
+      return {
+        routeStr: afterMle.length > 1 ? `MLE-${afterMle.join('-')}` : `MLE-${effectiveDest}`,
+        origin: 'MLE',
+        destination: effectiveDest,
+        departureDest: effectiveDest,
+      };
     }
 
     return { routeStr: rawRoute, origin: 'INT', destination: 'MLE', departureDest: 'MLE' };
@@ -646,10 +696,12 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
 
         // ─── Parse Effective Period ───
         const effectiveRaw = getCol('effective');
-        let effectiveFrom = season.includes('SUMMER') ? '2026-03-29' : '2026-10-25';
-        let effectiveTo = season.includes('SUMMER') ? '2026-10-24' : '2027-03-27';
+        const defaultSeasonFrom = season.includes('SUMMER') ? '2026-03-29' : '2026-10-25';
+        const defaultSeasonTo = season.includes('SUMMER') ? '2026-10-24' : '2027-03-27';
+        let effectiveFrom = defaultSeasonFrom;
+        let effectiveTo = defaultSeasonTo;
         if (effectiveRaw && effectiveRaw !== '-' && effectiveRaw.trim() !== '') {
-          const parsed = this.parseMaclDateRange(effectiveRaw);
+          const parsed = this.parseMaclDateRange(effectiveRaw, defaultSeasonTo);
           effectiveFrom = parsed.effectiveFrom;
           effectiveTo = parsed.effectiveTo;
         }
@@ -658,23 +710,35 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
         const seatsRaw = getCol('seats');
         const seats = parseInt(seatsRaw, 10) || 0;
 
-        // ─── Standardize flight number (MACL paired → departure flight no) ───
+        // ─── Standardize flight number (MACL paired → departure flight no) & true 2-char IATA code ───
         const flightNumber = this.parseMaclDepartureFlightNo(flightNoRaw);
-        const airlineCode = flightNumber.replace(/\d+/g, '').slice(0, 2).toUpperCase() || flightNumber.slice(0, 2).toUpperCase();
+        const airlineCode = extractIataAirlineCode(flightNumber);
 
-        // ─── Detect Domestic Flight ───
-        const isDomAirline = ['MANTA', 'FLYME', 'MALDIVIAN', 'MAVDIVIAN', 'VILLA'].some(name => airlineNameRow.toUpperCase().includes(name));
-        const isDomCode = ['NR', 'VP', 'Q2'].some(code => flightNumber.startsWith(code));
-        const isDomestic = isDomSheet || isDomAirline || isDomCode;
+        // ─── Determine INT vs DOM strictly by Destination / Route (Aviation Standard) ───
+        // Never assume domestic solely from airline prefix (e.g. Q2700 MLE-TRV and Q2706 MLE-COK are INT!)
+        const isDomestic = isRouteDomestic({
+          origin,
+          destination,
+          route: rawRouteStr,
+          isDomestic: isDomSheet,
+        });
 
-        // ─── Estimate Fuel Uplift using route-distance-aware calculator ───
+        // ─── Estimate Fuel Uplift: Historical MACL Backlog First → Destination Haul-Band Fallback ───
         const upliftRaw = getCol('uplift');
         let estimatedUplift = upliftRaw ? parseFloat(upliftRaw) : 0;
         if (!estimatedUplift || isNaN(estimatedUplift)) {
-          // Use departure destination for fuel estimation (e.g., LHR for long-haul)
-          const routeForEstimation = departureDest || destination || route;
-          estimatedUplift = this.estimateUpliftByRouteAndAircraft(seats, acType, routeForEstimation, isDomestic);
+          const histBacklog = lookupHistoricalBacklogUplift(flightNumber, acType, airlineCode);
+          if (histBacklog && histBacklog.liters > 0) {
+            estimatedUplift = histBacklog.liters;
+          } else {
+            const routeForEstimation = rawRouteStr || departureDest || destination || route;
+            estimatedUplift = this.estimateUpliftByRouteAndAircraft(seats, acType, routeForEstimation, isDomestic);
+          }
         }
+
+        // Automatically mark schedules past today's MVT validity date as inactive
+        const todayMvt = serverTimeService.getServerDate();
+        const isNotExpired = !effectiveTo || effectiveTo >= todayMvt;
 
         const item: InternationalSchedule = {
           id: `intl-sch-xl-${serverTimeService.getServerEpochMs()}-${r}-${Math.random().toString(36).slice(2, 6)}`,
@@ -690,7 +754,7 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
           estimatedUpliftLiters: estimatedUplift,
           effectiveFrom,
           effectiveTo,
-          isActive: true,
+          isActive: isNotExpired,
           isDomestic,
           season,
           uploadedAt: serverTimeService.getServerIso(),
@@ -765,7 +829,7 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
       let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '';
       
       if (!normTo || normTo === normFrom || normTo < normFrom) {
-        normTo = '2026-10-24';
+        normTo = normFrom && normFrom >= '2026-10-25' ? '2027-03-27' : '2026-10-24';
       }
       
       if (normFrom && normFrom.length === 10 && cleanDateStr < normFrom) return false;
@@ -849,13 +913,23 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
           notes = `Flight retimed by ${timeVarianceMins > 0 ? '+' : ''}${timeVarianceMins} mins (Scheduled: ${sch.sta}, Actual/ETA: ${actualSta}).`;
         }
 
+        const schIsDomestic = isRouteDomestic({
+          origin: sch.origin,
+          destination: sch.destination,
+          isDomestic: sch.isDomestic,
+          flightNumber: sch.flightNumber,
+          airlineName: sch.airlineName,
+        });
+
         results.push({
           id: `xcheck-${sch.id}-${dateStr}`,
           date: dateStr,
           flightNumber: sch.flightNumber,
           airlineName: sch.airlineName,
+          origin: sch.origin,
+          destination: sch.destination,
           status,
-          isDomestic: Boolean(sch.isDomestic),
+          isDomestic: schIsDomestic,
           scheduledSta: sch.sta,
           actualSta,
           scheduledStd: sch.std,
@@ -867,13 +941,23 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
           notes
         });
       } else {
+        const schIsDomestic = isRouteDomestic({
+          origin: sch.origin,
+          destination: sch.destination,
+          isDomestic: sch.isDomestic,
+          flightNumber: sch.flightNumber,
+          airlineName: sch.airlineName,
+        });
+
         results.push({
           id: `xcheck-missing-${sch.id}-${dateStr}`,
           date: dateStr,
           flightNumber: sch.flightNumber,
           airlineName: sch.airlineName,
+          origin: sch.origin,
+          destination: sch.destination,
           status: 'CANCELLED_OR_MISSING',
-          isDomestic: Boolean(sch.isDomestic),
+          isDomestic: schIsDomestic,
           scheduledSta: sch.sta,
           actualSta: 'Not in FIDS',
           scheduledStd: sch.std,
@@ -892,20 +976,27 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
     );
 
     for (const job of unMatchedJobs) {
+      const jobIsDomestic = isRouteDomestic({
+        route: job.route,
+        flightNumber: job.flightNumber,
+        isDomestic: job.isDomestic,
+      });
+
       results.push({
         id: `xcheck-adhoc-${job.id}-${dateStr}`,
         date: dateStr,
         flightNumber: job.flightNumber,
-        airlineName: this.normalizeAirlineName(job.flightNumber.slice(0, 2)),
+        airlineName: this.normalizeAirlineName(extractIataAirlineCode(job.flightNumber)),
+        route: job.route,
         status: 'UNSCHEDULED_ADDITION',
-        isDomestic: Boolean(job.isDomestic),
+        isDomestic: jobIsDomestic,
         scheduledSta: 'Unscheduled',
         actualSta: job.sta || 'N/A',
         scheduledStd: 'Unscheduled',
         actualStd: job.std || 'N/A',
         scheduledAircraft: 'None',
         actualAircraft: job.aircraftType || 'N/A',
-        notes: `Unscheduled or ad-hoc ${job.isDomestic ? 'domestic' : 'international'} flight operating on ${dateStr}.`
+        notes: `Unscheduled or ad-hoc ${jobIsDomestic ? 'domestic' : 'international'} flight operating on ${dateStr}.`
       });
     }
 
@@ -913,126 +1004,229 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
   },
 
   /**
-   * Generatively predict future uplift forecasts over N days into the future,
-   * combining imported upcoming schedules (international & domestic) with historical fuelling logs
+   * Aviation-Standard Bottom-Up Schedule + Empirical Bayesian Shrinkage Uplift Forecast
+   *
+   * Modern Aviation Standards Applied:
+   *  1. Always determines INT vs DOM from destination/origin airports (never carrier prefix).
+   *  2. Counts departing/turnaround fueling legs only (prevents 2x double-counting arrival-only rows).
+   *  3. Auto-heals stale misclassified domestic uplifts on international routes (e.g. Q2700 TRV A320).
+   *  4. Calibrates per-flight uplift using Hierarchical Empirical Bayesian Shrinkage
+   *     w = n / (n + 5) against trimmed-mean actual fueling history from live logs.
    */
   generatePredictiveUpliftForecast(
     startDateStr: string,
     daysCount: number,
     schedules: InternationalSchedule[],
     historicalLogs: FlightLog[],
-    categoryFilter: 'ALL' | 'INT' | 'DOM' = 'ALL'
+    categoryFilter: 'ALL' | 'INT' | 'DOM' = 'ALL',
+    liveBigQueryFlightAvgs?: Record<string, number>
   ): PredictiveUpliftForecast[] {
     const forecast: PredictiveUpliftForecast[] = [];
     const cleanNo = (no?: string) => (no || '').replace(/\s+/g, '').toUpperCase();
 
-    const isSchDomestic = (sch: InternationalSchedule) => {
-      if (sch.isDomestic) return true;
-      if (['NR', 'VP', 'Q2'].some(code => sch.flightNumber.startsWith(code))) return true;
-      return ['MANTA', 'FLYME', 'MALDIVIAN', 'VILLA'].some(name => sch.airlineName.toUpperCase().includes(name));
-    };
+    const isSchDomestic = (sch: InternationalSchedule): boolean =>
+      isRouteDomestic({
+        origin: sch.origin,
+        destination: sch.destination,
+        isDomestic: sch.isDomestic,
+        flightNumber: sch.flightNumber,
+        airlineName: sch.airlineName,
+      });
 
-    const isLogDomestic = (log: FlightLog) => {
-      const uAir = (log.airline || '').toUpperCase();
-      const uFlt = (log.flightNumber || '').toUpperCase();
-      if (['MANTA', 'FLYME', 'MALDIVIAN', 'VILLA'].some(n => uAir.includes(n))) return true;
-      return ['NR', 'VP', 'Q2'].some(c => uFlt.startsWith(c));
-    };
+    const isLogDomestic = (log: FlightLog): boolean =>
+      isRouteDomestic({
+        destination: log.destination,
+        route: log.route,
+        flightNumber: log.flightNumber,
+        airline: log.airline,
+        isDomestic: log.isDomestic,
+        intDom: log.intDom,
+      });
 
-    // Filter schedules by selected category
-    const categorySchedules = schedules.filter(sch => {
+    // Only include departing / turnaround fueling legs (avoid double-counting arrival-only legs)
+    const fuelingSchedules = (schedules || []).filter(sch => {
+      if (!isDepartureFuelingLeg(sch)) return false;
       const isDom = isSchDomestic(sch);
       if (categoryFilter === 'INT') return !isDom;
       if (categoryFilter === 'DOM') return isDom;
       return true;
     });
 
-    // Filter historical logs by selected category
-    const categoryLogs = historicalLogs.filter(log => {
+    // Build trimmed-mean historical uplift lookup from recent live flightLogs
+    const historicalSamplesMap = new Map<string, number[]>();
+    for (const log of (historicalLogs || [])) {
+      if (!log || !log.volume || log.volume <= 0) continue;
+      const statusUpper = String(log.status || '').toUpperCase();
+      if (statusUpper === 'VOID' || statusUpper === 'CANCELLED') continue;
+      const logType = String(log.logType || '').toUpperCase();
+      if (logType === 'SEAPLANE' || logType === 'MARINE' || logType === 'FILLING_STATION' || logType === 'BRIDGING') continue;
+
       const isDom = isLogDomestic(log);
-      if (categoryFilter === 'INT') return !isDom;
-      if (categoryFilter === 'DOM') return isDom;
-      return true;
-    });
+      if (categoryFilter === 'INT' && isDom) continue;
+      if (categoryFilter === 'DOM' && !isDom) continue;
 
-    const historicalUpliftMap = new Map<string, { totalVolume: number; count: number }>();
-    for (const log of categoryLogs) {
-      if (!log.volume || log.volume <= 0) continue;
+      const scopeTag = isDom ? 'DOM' : 'INT';
       const fltNo = cleanNo(log.flightNumber);
-      const acType = cleanNo(log.aircraftType);
-      const airline = cleanNo(log.airline || log.flightNumber.slice(0, 2));
+      const acType = cleanNo(this.normalizeAircraftType(log.aircraftType || ''));
+      const airlineCode = extractIataAirlineCode(log.flightNumber);
+      const endpoint = getPrimaryEndpointAirport({ destination: log.destination, route: log.route });
 
-      const addKey = (k: string) => {
-        const existing = historicalUpliftMap.get(k) || { totalVolume: 0, count: 0 };
-        existing.totalVolume += log.volume;
-        existing.count += 1;
-        historicalUpliftMap.set(k, existing);
+      const pushSample = (k: string) => {
+        const arr = historicalSamplesMap.get(k);
+        if (arr) arr.push(log.volume);
+        else historicalSamplesMap.set(k, [log.volume]);
       };
 
-      if (fltNo && acType) addKey(`flt_ac:${fltNo}-${acType}`);
-      if (fltNo) addKey(`flt:${fltNo}`);
-      if (airline && acType) addKey(`air_ac:${airline}-${acType}`);
-      if (acType) addKey(`ac:${acType}`);
+      if (fltNo && acType) pushSample(`${scopeTag}:flt_ac:${fltNo}-${acType}`);
+      if (fltNo) pushSample(`${scopeTag}:flt:${fltNo}`);
+      if (airlineCode && acType && endpoint) pushSample(`${scopeTag}:air_ac_dst:${airlineCode}-${acType}-${endpoint}`);
+      if (airlineCode && acType) pushSample(`${scopeTag}:air_ac:${airlineCode}-${acType}`);
+      if (acType) pushSample(`${scopeTag}:ac:${acType}`);
     }
 
-    const startDate = new Date(startDateStr);
+    const trimmedMeanCache = new Map<string, { mean: number; count: number }>();
+    const getRobustHistorical = (key: string): { mean: number; count: number } | null => {
+      if (trimmedMeanCache.has(key)) return trimmedMeanCache.get(key)!;
+      const samples = historicalSamplesMap.get(key);
+      if (!samples || samples.length === 0) return null;
+      const sorted = [...samples].sort((a, b) => a - b);
+      const trim = sorted.length >= 5 ? Math.floor(sorted.length * 0.1) : 0;
+      const slice = sorted.slice(trim, sorted.length - trim);
+      const mean = slice.reduce((s, v) => s + v, 0) / Math.max(1, slice.length);
+      const res = { mean, count: samples.length };
+      trimmedMeanCache.set(key, res);
+      return res;
+    };
+
+    const SHRINKAGE_K = 5;
+    const baseCleanDate = (startDateStr || serverTimeService.getServerDate()).split('T')[0];
+    const startNoonMvtMs = new Date(`${baseCleanDate}T12:00:00+05:00`).getTime();
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
     for (let i = 0; i < daysCount; i++) {
-      const curDate = new Date(startDate.getTime() + i * 86400000);
-      const curDateStr = curDate.toISOString().split('T')[0];
-      const jsDay = curDate.getDay();
+      const curMs = startNoonMvtMs + i * 86400000;
+      const curDateStr = serverTimeService.formatMaldivesDate(curMs);
+      const parts = serverTimeService.getMaldivesParts(curMs);
+      const utcCal = new Date(`${curDateStr}T12:00:00Z`);
+      const jsDay = utcCal.getUTCDay();
       const dayOfWeek = jsDay === 0 ? 7 : jsDay;
-      const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      const dayName = dayNames[jsDay];
+      const dayName = dayNames[jsDay] || `${parts.month}/${parts.day}`;
 
-      const daysSchedules = categorySchedules.filter(sch => {
+      // Filter valid active schedules for this specific calendar date & weekday
+      // Respect single-day slots (effectiveFrom === effectiveTo) & automatically exclude expired rows
+      const rawDaySchedules = fuelingSchedules.filter(sch => {
         if (!sch.isActive) return false;
-        if (sch.effectiveFrom && curDateStr < sch.effectiveFrom) return false;
-        if (sch.effectiveTo && curDateStr > sch.effectiveTo) return false;
-        return sch.daysOfWeek.includes(dayOfWeek);
+        const normFrom = sch.effectiveFrom ? sch.effectiveFrom.split('T')[0] : '';
+        let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '';
+        if (!normTo || (normFrom && normTo < normFrom)) {
+          normTo = normFrom && normFrom >= '2026-10-25' ? '2027-03-27' : '2026-10-24';
+        }
+        if (normFrom && curDateStr < normFrom) return false;
+        if (normTo && curDateStr > normTo) return false;
+        return Array.isArray(sch.daysOfWeek) ? sch.daysOfWeek.includes(dayOfWeek) : true;
       });
+
+      // Deduplicate overlapping Excel rows for the same flight number + departure time on the same calendar date
+      const dedupedDayMap = new Map<string, InternationalSchedule>();
+      for (const sch of rawDaySchedules) {
+        const key = `${cleanNo(sch.flightNumber)}__${(sch.std || sch.sta || '').trim()}`;
+        if (!dedupedDayMap.has(key)) {
+          dedupedDayMap.set(key, sch);
+        }
+      }
+      const daysSchedules = Array.from(dedupedDayMap.values());
 
       let totalScheduleUplift = 0;
       let totalHistoricalBaseline = 0;
-      const airlineMap = new Map<string, { flightCount: number; estimatedUplift: number }>();
+      let totalBlended = 0;
+      let intBlendedUplift = 0;
+      let domBlendedUplift = 0;
+      let intFlightCount = 0;
+      let domFlightCount = 0;
+      const airlineMap = new Map<string, { flightCount: number; estimatedUplift: number; scope: 'INT' | 'DOM' }>();
 
       for (const sch of daysSchedules) {
-        const schUplift = sch.estimatedUpliftLiters || (sch.isDomestic ? 2000 : 45000);
-        totalScheduleUplift += schUplift;
-
+        const isDom = isSchDomestic(sch);
+        const scopeTag: 'INT' | 'DOM' = isDom ? 'DOM' : 'INT';
+        const acNorm = this.normalizeAircraftType(sch.aircraftType || '');
+        const routeCombined = `${sch.origin || ''}-${sch.destination || ''}`;
         const fltNo = cleanNo(sch.flightNumber);
-        const acType = cleanNo(sch.aircraftType);
-        const airline = cleanNo(sch.airlineCode || sch.airlineName);
+        const acKey = cleanNo(acNorm);
+        const airlineCode = extractIataAirlineCode(sch.flightNumber) || cleanNo(sch.airlineCode);
+        const endpoint = getPrimaryEndpointAirport({ origin: sch.origin, destination: sch.destination });
 
-        const histData = historicalUpliftMap.get(`flt_ac:${fltNo}-${acType}`) ||
-                         historicalUpliftMap.get(`flt:${fltNo}`) ||
-                         historicalUpliftMap.get(`air_ac:${airline}-${acType}`) ||
-                         historicalUpliftMap.get(`ac:${acType}`);
+        // Priority 1: Live BigQuery 180d history -> MACL 2025-2026 Historical Backlog (captures real airline tankering!)
+        const backlogHist = lookupHistoricalBacklogUplift(
+          fltNo,
+          acNorm,
+          airlineCode,
+          liveBigQueryFlightAvgs
+        );
 
-        const histAvg = histData && histData.count > 0 ? (histData.totalVolume / histData.count) : (schUplift * 0.95);
-        totalHistoricalBaseline += histAvg;
+        // Engineering / stored schedule fallback when flight has no historical backlog
+        const storedUplift = Number(sch.estimatedUpliftLiters || 0);
+        const priorUplift = backlogHist && backlogHist.liters > 0
+          ? backlogHist.liters
+          : storedUplift > 0
+          ? storedUplift
+          : this.estimateUpliftByRouteAndAircraft(0, acNorm, routeCombined, isDom);
 
-        const exAirline = airlineMap.get(sch.airlineName) || { flightCount: 0, estimatedUplift: 0 };
+        totalScheduleUplift += priorUplift;
+
+        // Priority 2: Recent live operational logs (Empirical Bayesian Shrinkage toward backlog/BQ prior)
+        const liveLogHist =
+          getRobustHistorical(`${scopeTag}:flt_ac:${fltNo}-${acKey}`) ||
+          getRobustHistorical(`${scopeTag}:flt:${fltNo}`) ||
+          (endpoint ? getRobustHistorical(`${scopeTag}:air_ac_dst:${airlineCode}-${acKey}-${endpoint}`) : null) ||
+          getRobustHistorical(`${scopeTag}:air_ac:${airlineCode}-${acKey}`);
+
+        let blendedFlightUplift = priorUplift;
+        let histFlightVal = priorUplift;
+        if (liveLogHist && liveLogHist.count > 0) {
+          histFlightVal = liveLogHist.mean;
+          const weight = liveLogHist.count / (liveLogHist.count + SHRINKAGE_K);
+          blendedFlightUplift = weight * liveLogHist.mean + (1 - weight) * priorUplift;
+        }
+
+        totalHistoricalBaseline += histFlightVal;
+        totalBlended += blendedFlightUplift;
+
+        if (isDom) {
+          domFlightCount += 1;
+          domBlendedUplift += blendedFlightUplift;
+        } else {
+          intFlightCount += 1;
+          intBlendedUplift += blendedFlightUplift;
+        }
+
+        const displayAirline = this.normalizeAirlineName(sch.airlineName);
+        const airlineKey = `${displayAirline}__${scopeTag}`;
+        const exAirline = airlineMap.get(airlineKey) || { flightCount: 0, estimatedUplift: 0, scope: scopeTag };
         exAirline.flightCount += 1;
-        exAirline.estimatedUplift += Math.round(0.65 * histAvg + 0.35 * schUplift);
-        airlineMap.set(sch.airlineName, exAirline);
+        exAirline.estimatedUplift += Math.round(blendedFlightUplift);
+        airlineMap.set(airlineKey, exAirline);
       }
 
-      const blendedEstimateUplift = Math.round(0.65 * totalHistoricalBaseline + 0.35 * totalScheduleUplift);
-
-      const airlineBreakdown = Array.from(airlineMap.entries()).map(([airline, val]) => ({
-        airline,
-        flightCount: val.flightCount,
-        estimatedUplift: val.estimatedUplift
-      }));
+      const airlineBreakdown = Array.from(airlineMap.entries())
+        .map(([key, val]) => ({
+          airline: key.split('__')[0],
+          flightCount: val.flightCount,
+          estimatedUplift: val.estimatedUplift,
+          scope: val.scope,
+        }))
+        .sort((a, b) => b.estimatedUplift - a.estimatedUplift);
 
       forecast.push({
         date: curDateStr,
         dayName,
         scheduledFlightCount: daysSchedules.length,
+        intFlightCount,
+        domFlightCount,
         predictedScheduleUplift: Math.round(totalScheduleUplift),
         historicalBaselineUplift: Math.round(totalHistoricalBaseline),
-        blendedEstimateUplift,
+        blendedEstimateUplift: Math.round(totalBlended),
+        intBlendedUplift: Math.round(intBlendedUplift),
+        domBlendedUplift: Math.round(domBlendedUplift),
         airlineBreakdown
       });
     }

@@ -91,10 +91,27 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   const rfOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('RF')), [vehicles]);
   const hdOptions = useMemo(() => vehicles.filter((v) => v.id.toUpperCase().startsWith('HD')), [vehicles]);
 
+  const langPrefKey = `fms_qc_lang_pref_${user.id || 'default'}`;
+  const getSavedLangPref = (): 'en' | 'dv' => {
+    try {
+      const saved = localStorage.getItem(langPrefKey);
+      if (saved === 'dv' || saved === 'en') return saved;
+    } catch {}
+    return 'en';
+  };
+
   const [languageMode, setLanguageMode] = useState<QcLanguageMode>(() => {
     if (isHd) return 'en';
-    return existingCheck?.languageMode === 'dv' ? 'dv' : 'en';
+    return getSavedLangPref();
   });
+
+  const handleSelectLanguage = (mode: 'en' | 'dv') => {
+    haptic('TAP');
+    setLanguageMode(mode);
+    try {
+      localStorage.setItem(langPrefKey, mode);
+    } catch {}
+  };
   const [items, setItems] = useState<QcEquipmentCheckItem[]>(() =>
     existingCheck?.items && existingCheck.items.length > 0
       ? existingCheck.items
@@ -126,13 +143,13 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
   useEffect(() => {
     setAdminEditUnlocked(false);
     setConfirmDelete(false);
+    setLanguageMode(isHd ? 'en' : getSavedLangPref());
     if (!selectedEquipmentId) {
       setItems([]);
       return;
     }
     if (existingCheck && existingCheck.equipmentId.toUpperCase() === selectedEquipmentId.toUpperCase()) {
       setItems(existingCheck.items?.length ? existingCheck.items : buildInitialQcItems(selectedEquipmentId));
-      setLanguageMode(isHd ? 'en' : existingCheck.languageMode === 'dv' ? 'dv' : 'en');
       setSignerName(existingCheck.checkedByName || user.name || '');
       setSignerRc(existingCheck.checkedByRc || currentStaffRecord?.employeeId || '');
       setSignerDesignation(
@@ -141,13 +158,12 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
       setSignatureDataUrl(existingCheck.checkedBySignature || null);
     } else {
       setItems(buildInitialQcItems(selectedEquipmentId));
-      if (isHd) setLanguageMode('en');
       setSignerName(user.name || '');
       setSignerRc(currentStaffRecord?.employeeId || '');
       setSignerDesignation(user.designation || currentStaffRecord?.designation || (isHd ? 'HD Operator' : 'Operator, Refueller'));
       setSignatureDataUrl(null);
     }
-  }, [existingCheck?.id, existingCheck?.updatedAt, selectedEquipmentId, isHd]);
+  }, [existingCheck?.id, existingCheck?.updatedAt, selectedEquipmentId, isHd, user.id]);
 
   const isApprovedLocked = existingCheck?.status === 'APPROVED' && !(isAdmin && adminEditUnlocked);
   const isLocked = !canEditForm || isApprovedLocked;
@@ -470,9 +486,11 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                     </span>
                   </button>
                   {criticalTipKey === item.key && (
-                    <span className="sm:hidden absolute -top-8 left-0 px-2.5 py-1 rounded-lg bg-slate-900 text-amber-400 text-[9px] font-black uppercase tracking-wider shadow-lg border border-amber-500/30 whitespace-nowrap z-30 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+                    <div className="sm:hidden absolute bottom-full mb-3 left-0 bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-amber-400 uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 pointer-events-none">
                       Safety Critical
-                    </span>
+                      <div className="absolute top-full left-3 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container" />
+                      <div className="absolute top-full left-3 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]" />
+                    </div>
                   )}
                 </>
               )}
@@ -789,10 +807,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => {
-                      haptic('TAP');
-                      setLanguageMode(opt.id);
-                    }}
+                    onClick={() => handleSelectLanguage(opt.id)}
                     className={`px-3 py-1.5 rounded-lg text-[10px] font-black transition-all cursor-pointer whitespace-nowrap ${
                       opt.id === 'dv' ? 'font-faruma text-sm leading-none py-1' : ''
                     } ${

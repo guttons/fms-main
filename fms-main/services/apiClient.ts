@@ -570,6 +570,9 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(updates)
     }),
+    deleteProcurement: (id: string) => apiFetch<{ success: boolean }>(`/finance/procurement/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    }),
     getSurcharges: async () => {
       const data = await apiFetch<{ surcharges: SurchargeRecord[] }>('/finance/surcharges');
       return data.surcharges || [];
@@ -628,17 +631,72 @@ export const api = {
 
   // ── Forecast & Historical BigQuery Analytics ──────────────────────────────
   analytics: {
-    getForecastBaseline: (days = 30, force = false) => {
+    getForecastBaseline: async (days = 30, force = false) => {
       const params = new URLSearchParams({ days: String(days) });
       if (force) params.append('force', 'true');
-      return apiFetch<{
-        windowDays: number;
-        generatedAt: string;
-        jetA1: { dailyAverage: number; avg7d: number; avg30d: number; daysObserved: number; hourlyProfile: number[]; byDay: Array<{ date: string; liters: number; flights: number }> };
-        diesel: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
-        petrol: { dailyAverage: number; daysObserved: number; byDay: Array<{ date: string; liters: number }> };
-        bridging: { dailyAverage: number; avgDailyTrips: number };
-      }>(`/analytics/forecast-baseline?${params.toString()}`);
+      const raw = await apiFetch<any>(`/analytics/forecast-baseline?${params.toString()}`);
+
+      // Normalize BOTH legacy backend schema (avg30d/activeDays30d/hourlyProfileJetA1)
+      // and upgraded aviation schema so live BigQuery analytics always connects seamlessly
+      const jetRaw = raw?.jetA1 || {};
+      const dieselRaw = raw?.diesel || {};
+      const petrolRaw = raw?.petrol || {};
+      const activeJetDays = Number(jetRaw.daysObserved ?? jetRaw.activeDays30d ?? 0);
+      const jetDailyAvg = Number(jetRaw.dailyAverage ?? jetRaw.avg30d ?? jetRaw.avgWindow ?? 0);
+      const jetAvg7d = Number(jetRaw.avg7d ?? jetDailyAvg);
+      const jetAvg30d = Number(jetRaw.avg30d ?? jetDailyAvg);
+
+      const hourlyProfile: number[] = Array.isArray(jetRaw.hourlyProfile) && jetRaw.hourlyProfile.length === 24
+        ? jetRaw.hourlyProfile.map((v: any) => Number(v || 0))
+        : Array.isArray(raw?.hourlyProfileJetA1) && raw.hourlyProfileJetA1.length === 24
+        ? raw.hourlyProfileJetA1.map((h: any) => Number(h?.avgLiters || 0))
+        : [];
+
+      const chTotals = raw?.channelTotals30d || {};
+      const denomDays = Math.max(1, activeJetDays || 30);
+      const channelDailyAvg30d = raw?.channelDailyAvg30d || {
+        INT: Math.round(Number(chTotals.INT || 0) / denomDays),
+        DOM: Math.round(Number(chTotals.DOM || 0) / denomDays),
+        SEAPLANE: Math.round(Number(chTotals.SEAPLANE || 0) / denomDays),
+        MARINE: Math.round(Number(chTotals.MARINE || 0) / denomDays),
+        ADHOC: Math.round(Number(chTotals.ADHOC || 0) / denomDays),
+        BRIDGING: Math.round(Number(chTotals.BRIDGING || 0) / denomDays),
+        DIESEL_STATION: Number(dieselRaw.dailyAverage ?? dieselRaw.avg30d ?? 0),
+        PETROL_STATION: Number(petrolRaw.dailyAverage ?? petrolRaw.avg30d ?? 0),
+      };
+
+      return {
+        windowDays: Number(raw?.windowDays || days),
+        generatedAt: String(raw?.generatedAt || new Date().toISOString()),
+        flightAverages180d: (raw?.flightAverages180d && typeof raw.flightAverages180d === 'object') ? raw.flightAverages180d as Record<string, number> : {},
+        jetA1: {
+          dailyAverage: jetDailyAvg,
+          avg7d: jetAvg7d,
+          avg30d: jetAvg30d,
+          daysObserved: activeJetDays,
+          stdDev30d: Number(jetRaw.stdDev30d ?? Math.round(jetDailyAvg * 0.11)),
+          dowFactors: Array.isArray(jetRaw.dowFactors) && jetRaw.dowFactors.length === 7
+            ? jetRaw.dowFactors.map((v: any) => Number(v || 1))
+            : [1, 1, 1, 1, 1, 1, 1],
+          hourlyProfile,
+          byDay: Array.isArray(jetRaw.byDay) ? jetRaw.byDay : [],
+        },
+        diesel: {
+          dailyAverage: Number(dieselRaw.dailyAverage ?? dieselRaw.avg30d ?? 0),
+          daysObserved: Number(dieselRaw.daysObserved ?? dieselRaw.activeDays30d ?? 0),
+          byDay: Array.isArray(dieselRaw.byDay) ? dieselRaw.byDay : [],
+        },
+        petrol: {
+          dailyAverage: Number(petrolRaw.dailyAverage ?? petrolRaw.avg30d ?? 0),
+          daysObserved: Number(petrolRaw.daysObserved ?? petrolRaw.activeDays30d ?? 0),
+          byDay: Array.isArray(petrolRaw.byDay) ? petrolRaw.byDay : [],
+        },
+        bridging: {
+          dailyAverage: Number(raw?.bridging?.dailyAverage ?? channelDailyAvg30d.BRIDGING ?? 0),
+          avgDailyTrips: Number(raw?.bridging?.avgDailyTrips ?? 0),
+        },
+        channelDailyAvg30d,
+      };
     }
   }
 };
