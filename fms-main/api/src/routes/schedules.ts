@@ -46,14 +46,41 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
     }
 
     const { data, error } = await query;
-    if (error) {
-      // Fallback if table doesn't exist yet on cloud Supabase
-      console.warn('[API] GET /schedules error:', error.message);
-      return res.json({ schedules: [] });
+    if (!error && Array.isArray(data) && data.length > 0) {
+      const schedules = data.map(mapRowToSchedule);
+      return res.json({ schedules });
     }
 
-    const schedules = (data || []).map(mapRowToSchedule);
-    return res.json({ schedules });
+    // Fallback to shared app_settings master_schedules snapshot (handles missing table / empty table)
+    const { data: snapRow, error: snapErr } = await supabase
+      .from('app_settings')
+      .select('value')
+      .eq('key', 'master_schedules')
+      .maybeSingle();
+
+    if (!snapErr && snapRow?.value && Array.isArray(snapRow.value.schedules)) {
+      let schedules = snapRow.value.schedules as any[];
+      if (flightNumber) {
+        const q = String(flightNumber).toLowerCase();
+        schedules = schedules.filter(s => String(s.flightNumber || '').toLowerCase().includes(q));
+      }
+      if (airlineName) {
+        const q = String(airlineName).toLowerCase();
+        schedules = schedules.filter(s => String(s.airlineName || '').toLowerCase().includes(q));
+      }
+      if (isActive !== undefined) {
+        const want = isActive === 'true';
+        schedules = schedules.filter(s => Boolean(s.isActive) === want);
+      }
+      return res.json({ schedules });
+    }
+
+    if (error) {
+      console.warn('[API] GET /schedules error:', error.message);
+      return res.status(500).json({ error: error.message });
+    }
+
+    return res.json({ schedules: [] });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Internal server error' });
   }
@@ -123,8 +150,12 @@ router.post('/bulk', requireAuth, async (req: Request, res: Response) => {
       source_filename: sch.sourceFilename || null
     }));
 
-    const { error } = await supabase.from('international_schedules').upsert(rows);
-    if (error) return res.status(500).json({ error: error.message });
+    const CHUNK = 150;
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      const batch = rows.slice(i, i + CHUNK);
+      const { error } = await supabase.from('international_schedules').upsert(batch);
+      if (error) return res.status(500).json({ error: error.message });
+    }
     return res.json({ success: true, count: rows.length });
   } catch (err: any) {
     return res.status(500).json({ error: err.message || 'Internal server error' });

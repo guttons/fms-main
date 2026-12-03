@@ -115,6 +115,55 @@ function removeUserEdit(id: string) {
 // Default to false so it does not send failing HTTP requests with non-existent columns.
 let alertsExtendedSupported: boolean = false;
 
+// ── international_schedules row <-> model mapping (used for direct-Supabase fallback) ──
+function scheduleModelToRow(sch: InternationalSchedule) {
+  return {
+    id: sch.id || `sch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    flight_number: sch.flightNumber,
+    airline_code: sch.airlineCode || null,
+    airline_name: sch.airlineName,
+    origin: sch.origin,
+    destination: sch.destination,
+    sta: sch.sta,
+    std: sch.std,
+    days_of_week: sch.daysOfWeek,
+    aircraft_type: sch.aircraftType,
+    estimated_uplift_liters: sch.estimatedUpliftLiters,
+    effective_from: sch.effectiveFrom,
+    effective_to: sch.effectiveTo,
+    is_active: sch.isActive ?? true,
+    is_domestic: sch.isDomestic ?? false,
+    season: sch.season || null,
+    uploaded_at: sch.uploadedAt || new Date().toISOString(),
+    uploaded_by: sch.uploadedBy || null,
+    source_filename: sch.sourceFilename || null
+  };
+}
+
+function scheduleRowToModel(row: any): InternationalSchedule {
+  return {
+    id: row.id,
+    flightNumber: row.flight_number,
+    airlineCode: row.airline_code || undefined,
+    airlineName: row.airline_name,
+    origin: row.origin || 'MLE',
+    destination: row.destination || 'MLE',
+    sta: row.sta || '00:00',
+    std: row.std || '00:00',
+    daysOfWeek: Array.isArray(row.days_of_week) ? row.days_of_week : [1, 2, 3, 4, 5, 6, 7],
+    aircraftType: row.aircraft_type || 'A320',
+    estimatedUpliftLiters: Number(row.estimated_uplift_liters) || 0,
+    effectiveFrom: row.effective_from || '2026-03-29',
+    effectiveTo: row.effective_to || '2026-10-24',
+    isActive: row.is_active ?? true,
+    isDomestic: !!row.is_domestic,
+    season: row.season || undefined,
+    uploadedAt: row.uploaded_at || row.created_at || new Date().toISOString(),
+    uploadedBy: row.uploaded_by || undefined,
+    sourceFilename: row.source_filename || undefined
+  };
+}
+
 export const supabaseService = {
   // ── Auth & Users ────────────────────────────────────────────────────────────
   async getUsers(): Promise<User[]> {
@@ -4224,8 +4273,8 @@ export const supabaseService = {
   },
 
   // ── International Flight Schedules ──────────────────────────────────────────
-  async getInternationalSchedules(): Promise<InternationalSchedule[]> {
-    const isCleared = localStorage.getItem('fms_intl_schedules_cleared') === 'true';
+  normalizeInternationalSchedulesList(list: InternationalSchedule[]): InternationalSchedule[] {
+    const todayMvt = serverTimeService.getServerDate();
 
     const normalizeSchedule = (sch: InternationalSchedule): InternationalSchedule => {
       const depFlt = scheduleImportService.parseMaclDepartureFlightNo(sch.flightNumber);
@@ -4255,13 +4304,12 @@ export const supabaseService = {
             resolvedDomestic
           );
 
-      // Calibrate uplift from MACL historical backlog data (fixes inflated Emirates 45,000 L -> ~9,070 L etc.)
       const updatedUplift = backlogHist && backlogHist.liters > 0
         ? backlogHist.liters
         : (!sch.estimatedUpliftLiters || sch.estimatedUpliftLiters === 40000 || (Boolean(sch.isDomestic) && !resolvedDomestic))
         ? estUplift
         : sch.estimatedUpliftLiters;
-        
+
       const normFrom = sch.effectiveFrom ? sch.effectiveFrom.split('T')[0] : '2026-03-29';
       let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '';
       // Preserve single-day slots (normTo === normFrom); only repair empty or inverted dates
@@ -4270,7 +4318,6 @@ export const supabaseService = {
       }
 
       // Automatically deactivate schedules whose validity period has expired as of today (MVT)
-      const todayMvt = serverTimeService.getServerDate();
       const autoActive = isScheduleExpired({ effectiveTo: normTo }, todayMvt) ? false : sch.isActive;
 
       let daysOfWk: number[] = [1, 2, 3, 4, 5, 6, 7];
@@ -4296,53 +4343,116 @@ export const supabaseService = {
       };
     };
 
-    if (!isCleared) {
-      try {
-        const apiSchedules = await api.schedules.getAll();
-        if (apiSchedules && apiSchedules.length > 0) {
-          const normalized = apiSchedules.map(normalizeSchedule);
-          const userSchedules = normalized.filter(s => !s.id.startsWith('intl-sch-1') && !s.id.startsWith('dom-sch-1'));
-          const uniqueMap = new Map<string, InternationalSchedule>();
-          for (const s of userSchedules) {
-            const key = `${s.flightNumber}-${s.daysOfWeek.join(',')}-${s.effectiveFrom}`;
-            if (!uniqueMap.has(key)) uniqueMap.set(key, s);
-          }
-          const list = Array.from(uniqueMap.values());
-          await fmsDb.bulkPut('international_schedules', list);
-          return list;
-        }
-      } catch (apiErr) {
-        console.warn('[API] api.schedules.getAll failed, checking local cache:', apiErr);
+    // Drop only the legacy seeded mocks (intl-sch-101 / dom-sch-101 style), never real epoch-based ids
+    const userSchedules = (list || [])
+      .filter(s => s && !/^(intl|dom)-sch-1\d{2}$/.test(String(s.id || '')))
+      .map(normalizeSchedule);
+
+    const uniqueMap = new Map<string, InternationalSchedule>();
+    for (const s of userSchedules) {
+      const key = `${s.flightNumber}|${s.origin}|${s.destination}|${s.sta}|${s.std}|${s.daysOfWeek.join(',')}|${s.effectiveFrom}|${s.effectiveTo}`;
+      if (!uniqueMap.has(key)) uniqueMap.set(key, s);
+    }
+    return Array.from(uniqueMap.values());
+  },
+
+  async cacheInternationalSchedulesLocally(list: InternationalSchedule[]): Promise<void> {
+    try {
+      localStorage.removeItem('fms_intl_schedules_cleared');
+      await fmsDb.clear('international_schedules');
+      if (list.length > 0) {
+        await fmsDb.bulkPut('international_schedules', list);
       }
+      localStorage.setItem('fms_intl_schedules', JSON.stringify(list));
+    } catch (e) {}
+  },
+
+  /**
+   * Persists the authoritative schedule snapshot to Supabase `app_settings` (`master_schedules`)
+   * so EVERY connected device (desktop, tablet, mobile) receives instant realtime updates
+   * even if the backend API is offline or `international_schedules` has restricted RLS/missing table.
+   */
+  async syncMasterSchedulesSnapshot(schedules: InternationalSchedule[], cleared = false): Promise<boolean> {
+    try {
+      const iso = serverTimeService.getServerIso();
+      const version = serverTimeService.getServerEpochMs();
+      const { error } = await supabase.from('app_settings').upsert({
+        key: 'master_schedules',
+        value: {
+          schedules,
+          cleared,
+          version,
+          updatedAt: iso,
+        },
+        updated_at: iso,
+      });
+      if (error) {
+        console.warn('[Schedules] app_settings master_schedules upsert error:', error.message);
+        return false;
+      }
+      return true;
+    } catch (e) {
+      console.warn('[Schedules] app_settings master_schedules sync failed:', e);
+      return false;
+    }
+  },
+
+  async getInternationalSchedules(): Promise<InternationalSchedule[]> {
+    // ── 1. SERVER IS THE SOURCE OF TRUTH (shared by every device) ──
+    let remoteList: InternationalSchedule[] | null = null;
+    try {
+      const fromApi = await api.schedules.getAll();
+      if (Array.isArray(fromApi) && fromApi.length > 0) {
+        remoteList = fromApi;
+      }
+    } catch (apiErr) {
+      console.warn('[API] api.schedules.getAll failed, trying direct Supabase:', apiErr);
     }
 
+    if (remoteList === null) {
+      try {
+        const { data, error } = await supabase.from('international_schedules').select('*');
+        if (!error && Array.isArray(data) && data.length > 0) {
+          remoteList = data.map(scheduleRowToModel);
+        }
+      } catch (e) {}
+    }
+
+    // Always check `app_settings` (`master_schedules`) if table was empty/unreachable OR to honor cross-device snapshot/clear
+    try {
+      const { data: settingsRow, error: settingsErr } = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'master_schedules')
+        .maybeSingle();
+
+      if (!settingsErr && settingsRow?.value && Array.isArray(settingsRow.value.schedules)) {
+        const snapSchedules: InternationalSchedule[] = settingsRow.value.schedules;
+        if (settingsRow.value.cleared === true && snapSchedules.length === 0) {
+          remoteList = [];
+        } else if (snapSchedules.length > 0 && (remoteList === null || remoteList.length === 0)) {
+          remoteList = snapSchedules;
+        }
+      }
+    } catch (e) {}
+
+    if (remoteList !== null) {
+      const list = this.normalizeInternationalSchedulesList(remoteList);
+      await this.cacheInternationalSchedulesLocally(list);
+      return list;
+    }
+
+    // ── 2. OFFLINE FALLBACK ONLY (all cloud sources unreachable) ──
     try {
       const local = await fmsDb.getAll<InternationalSchedule>('international_schedules');
-      if (local && local.length > 0) {
-        const normalized = local.map(normalizeSchedule);
-        // Filter out legacy mock schedules (e.g. intl-sch-101, dom-sch-101) so only user-uploaded sheet schedules remain
-        const userSchedules = normalized.filter(s => !s.id.startsWith('intl-sch-1') && !s.id.startsWith('dom-sch-1'));
-        const uniqueMap = new Map<string, InternationalSchedule>();
-        for (const s of userSchedules) {
-          const key = `${s.flightNumber}-${s.daysOfWeek.join(',')}-${s.effectiveFrom}`;
-          if (!uniqueMap.has(key)) uniqueMap.set(key, s);
-        }
-        return Array.from(uniqueMap.values());
-      }
+      if (local && local.length > 0) return this.normalizeInternationalSchedulesList(local);
     } catch (e) {}
 
     try {
       const stored = localStorage.getItem('fms_intl_schedules');
       if (stored) {
         const parsed: InternationalSchedule[] = JSON.parse(stored);
-        const normalized = parsed.map(normalizeSchedule);
-        const userSchedules = normalized.filter(s => !s.id.startsWith('intl-sch-1') && !s.id.startsWith('dom-sch-1'));
-        const uniqueMap = new Map<string, InternationalSchedule>();
-        for (const s of userSchedules) {
-          const key = `${s.flightNumber}-${s.daysOfWeek.join(',')}-${s.effectiveFrom}`;
-          if (!uniqueMap.has(key)) uniqueMap.set(key, s);
-        }
-        return Array.from(uniqueMap.values());
+        return this.normalizeInternationalSchedulesList(parsed);
       }
     } catch (e) {}
 
@@ -4350,81 +4460,137 @@ export const supabaseService = {
   },
 
   async saveInternationalSchedule(sch: InternationalSchedule): Promise<void> {
+    let tableSaved = false;
     try {
       await api.schedules.save(sch);
+      tableSaved = true;
     } catch (apiErr) {
-      console.warn('[API] api.schedules.save failed, falling back to local:', apiErr);
+      console.warn('[API] api.schedules.save failed, trying direct Supabase:', apiErr);
     }
-    try {
-      await fmsDb.put('international_schedules', sch);
-    } catch (e) {}
-    const existing = await this.getInternationalSchedules();
-    const idx = existing.findIndex(s => s.id === sch.id);
-    let updated: InternationalSchedule[];
-    if (idx !== -1) {
-      updated = [...existing];
-      updated[idx] = sch;
-    } else {
-      updated = [sch, ...existing];
+    if (!tableSaved) {
+      try {
+        const { error } = await supabase.from('international_schedules').upsert([scheduleModelToRow(sch)]);
+        if (!error) tableSaved = true;
+      } catch (e) {}
     }
-    try { localStorage.setItem('fms_intl_schedules', JSON.stringify(updated)); } catch (e) {}
+
+    const current = await this.getInternationalSchedules();
+    const withoutDup = current.filter(s => s.id !== sch.id);
+    const updated = this.normalizeInternationalSchedulesList([sch, ...withoutDup]);
+    const snapshotSaved = await this.syncMasterSchedulesSnapshot(updated, false);
+
+    if (!tableSaved && !snapshotSaved) {
+      throw new Error('Schedule could not be saved to the shared cloud database. Please check connection and retry.');
+    }
+    await this.cacheInternationalSchedulesLocally(updated);
   },
 
   async bulkSaveInternationalSchedules(schedules: InternationalSchedule[]): Promise<void> {
     localStorage.removeItem('fms_intl_schedules_cleared');
-    try {
-      await api.schedules.bulkSave(schedules);
-    } catch (apiErr) {
-      console.warn('[API] api.schedules.bulkSave failed, falling back to local:', apiErr);
+    const CHUNK = 120;
+    let tableSaved = true;
+
+    for (let i = 0; i < schedules.length; i += CHUNK) {
+      const chunk = schedules.slice(i, i + CHUNK);
+      let chunkOk = false;
+      try {
+        await api.schedules.bulkSave(chunk);
+        chunkOk = true;
+      } catch (apiErr) {
+        console.warn('[API] api.schedules.bulkSave chunk failed, trying direct Supabase:', apiErr);
+      }
+      if (!chunkOk) {
+        try {
+          const { error } = await supabase.from('international_schedules').upsert(chunk.map(scheduleModelToRow));
+          if (!error) chunkOk = true;
+        } catch (e) {}
+      }
+      if (!chunkOk) tableSaved = false;
     }
-    for (const sch of schedules) {
-      try { await fmsDb.put('international_schedules', sch); } catch (e) {}
+
+    // Merge incoming schedules with existing schedules by ID so edits/calibration update cleanly
+    const existing = await this.getInternationalSchedules().catch(() => []);
+    const incomingIds = new Set(schedules.map(s => s.id));
+    const merged = this.normalizeInternationalSchedulesList([
+      ...schedules,
+      ...existing.filter(s => !incomingIds.has(s.id)),
+    ]);
+
+    const snapshotSaved = await this.syncMasterSchedulesSnapshot(merged, false);
+    if (!tableSaved && !snapshotSaved) {
+      throw new Error('Upload was NOT synced to the shared database for other devices. Please check connection and retry.');
     }
-    const existing = await this.getInternationalSchedules();
-    const existingIds = new Set(existing.map(s => s.id));
-    const newItems = schedules.filter(s => !existingIds.has(s.id));
-    const updated = [...newItems, ...existing];
-    try { localStorage.setItem('fms_intl_schedules', JSON.stringify(updated)); } catch (e) {}
+    await this.cacheInternationalSchedulesLocally(merged);
   },
 
   async deleteInternationalSchedule(id: string): Promise<void> {
+    let tableDone = false;
     try {
       await api.schedules.delete(id);
+      tableDone = true;
     } catch (apiErr) {
-      console.warn('[API] api.schedules.delete failed, falling back to local:', apiErr);
+      console.warn('[API] api.schedules.delete failed, trying direct Supabase:', apiErr);
     }
-    try { await fmsDb.delete('international_schedules', id); } catch (e) {}
-    const existing = await this.getInternationalSchedules();
-    const filtered = existing.filter(s => s.id !== id);
-    try { localStorage.setItem('fms_intl_schedules', JSON.stringify(filtered)); } catch (e) {}
+    if (!tableDone) {
+      try {
+        const { error } = await supabase.from('international_schedules').delete().eq('id', id);
+        if (!error) tableDone = true;
+      } catch (e) {}
+    }
+
+    const current = await this.getInternationalSchedules().catch(() => []);
+    const remaining = current.filter(s => s.id !== id);
+    const snapshotSaved = await this.syncMasterSchedulesSnapshot(remaining, remaining.length === 0);
+    if (!tableDone && !snapshotSaved) {
+      throw new Error('Schedule could not be deleted from the shared cloud database.');
+    }
+    await this.cacheInternationalSchedulesLocally(remaining);
   },
 
   async deleteAllInternationalSchedules(): Promise<void> {
+    let tableDone = false;
     try {
       await api.schedules.clearAll();
+      tableDone = true;
     } catch (apiErr) {
-      console.warn('[API] api.schedules.clearAll failed, falling back to local:', apiErr);
+      console.warn('[API] api.schedules.clearAll failed, trying direct Supabase:', apiErr);
     }
-    try { await fmsDb.clear('international_schedules'); } catch (e) {}
-    try {
-      localStorage.removeItem('fms_intl_schedules');
-      localStorage.setItem('fms_intl_schedules_cleared', 'true');
-    } catch (e) {}
+    if (!tableDone) {
+      try {
+        const { error } = await supabase.from('international_schedules').delete().neq('id', '');
+        if (!error) tableDone = true;
+      } catch (e) {}
+    }
+
+    const snapshotSaved = await this.syncMasterSchedulesSnapshot([], true);
+    if (!tableDone && !snapshotSaved) {
+      throw new Error('Schedules could not be cleared from the shared cloud database.');
+    }
+    await this.cacheInternationalSchedulesLocally([]);
   },
 
   async toggleInternationalScheduleActive(id: string, isActive: boolean): Promise<void> {
+    let tableDone = false;
     try {
       await api.schedules.toggleActive(id, isActive);
+      tableDone = true;
     } catch (apiErr) {
-      console.warn('[API] api.schedules.toggleActive failed, falling back to local:', apiErr);
+      console.warn('[API] api.schedules.toggleActive failed, trying direct Supabase:', apiErr);
     }
-    const existing = await this.getInternationalSchedules();
-    const target = existing.find(s => s.id === id);
-    if (target) {
-      target.isActive = isActive;
-      try { await fmsDb.put('international_schedules', target); } catch (e) {}
-      try { localStorage.setItem('fms_intl_schedules', JSON.stringify(existing)); } catch (e) {}
+    if (!tableDone) {
+      try {
+        const { error } = await supabase.from('international_schedules').update({ is_active: !!isActive }).eq('id', id);
+        if (!error) tableDone = true;
+      } catch (e) {}
     }
+
+    const current = await this.getInternationalSchedules().catch(() => []);
+    const updated = current.map(s => (s.id === id ? { ...s, isActive } : s));
+    const snapshotSaved = await this.syncMasterSchedulesSnapshot(updated, false);
+    if (!tableDone && !snapshotSaved) {
+      throw new Error('Schedule status could not be updated in the shared cloud database.');
+    }
+    await this.cacheInternationalSchedulesLocally(updated);
   },
 
   // ── AOCC Delay Records Log ───────────────────────────────────────────────

@@ -93,6 +93,15 @@ export const FinanceModule: React.FC = () => {
 
   // Fuel Rates Schedule Modal state
   const [showFuelRatesModal, setShowFuelRatesModal] = useState(false);
+
+  // Confirm Delete PR Modal state
+  const [prPendingDelete, setPrPendingDelete] = useState<{
+    id: string;
+    prNumber: string;
+    fuelType: string;
+    quantityLiters: number;
+  } | null>(null);
+  const [isDeletingPr, setIsDeletingPr] = useState(false);
   const [editingFuelRate, setEditingFuelRate] = useState<FuelRateRecord | null>(null);
   const [rateAirline, setRateAirline] = useState('');
   const [rateDate, setRateDate] = useState('1-Mar-23');
@@ -334,11 +343,16 @@ export const FinanceModule: React.FC = () => {
     notify('Procurement PR updated successfully.', 'success');
   };
 
-  const handleDeletePR = (prId: string, prNumber: string) => {
-    if (window.confirm(`Delete Procurement PR ${prNumber}? This will permanently remove it from Finance.`)) {
-      deleteProcurementPR(prId);
-      if (editingPrId === prId) setEditingPrId(null);
-      notify(`Procurement PR ${prNumber} deleted.`, 'info');
+  const handleConfirmDeletePR = async () => {
+    if (!prPendingDelete) return;
+    setIsDeletingPr(true);
+    try {
+      await Promise.resolve(deleteProcurementPR(prPendingDelete.id));
+      if (editingPrId === prPendingDelete.id) setEditingPrId(null);
+      notify(`Procurement PR ${prPendingDelete.prNumber} deleted.`, 'info');
+      setPrPendingDelete(null);
+    } finally {
+      setIsDeletingPr(false);
     }
   };
 
@@ -1527,7 +1541,12 @@ export const FinanceModule: React.FC = () => {
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleDeletePR(pr.id, pr.prNumber)}
+                              onClick={() => setPrPendingDelete({
+                                id: pr.id,
+                                prNumber: pr.prNumber,
+                                fuelType: pr.fuelType,
+                                quantityLiters: pr.quantityLiters,
+                              })}
                               className="p-2 rounded-xl bg-surface-lowest border border-outline text-error hover:bg-error/10 transition-colors"
                               title="Delete PR"
                             >
@@ -3341,6 +3360,60 @@ export const FinanceModule: React.FC = () => {
                 className="px-5 py-2 rounded-xl bg-surface-lowest hover:bg-surface-dim border border-outline text-[10px] font-black uppercase text-on-surface"
               >
                 Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* CONFIRM DELETE PROCUREMENT PR MODAL */}
+      {prPendingDelete && typeof document !== 'undefined' && createPortal(
+        <div
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto"
+          onClick={() => !isDeletingPr && setPrPendingDelete(null)}
+        >
+          <div
+            className="bg-surface-container rounded-[24px] sm:rounded-[32px] p-6 sm:p-8 max-w-sm w-full mx-4 shadow-premium border border-outline my-auto animate-in zoom-in-95 duration-200"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-4 mb-5">
+              <div className="p-3 rounded-2xl bg-error/10 border border-error/20 shrink-0">
+                <AlertTriangle className="w-6 h-6 text-error" />
+              </div>
+              <div>
+                <p className="text-sm font-black text-on-surface uppercase tracking-tight">Confirm Deletion</p>
+                <p className="text-[10px] font-black text-on-surface-dim opacity-60 uppercase tracking-widest mt-0.5">This cannot be undone</p>
+              </div>
+            </div>
+
+            <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-surface-dim/60 border border-outline flex items-center justify-between text-xs">
+              <span className="font-black text-primary uppercase">{prPendingDelete.prNumber}</span>
+              <span className="font-mono font-bold text-on-surface">
+                {prPendingDelete.quantityLiters.toLocaleString()} L · {prPendingDelete.fuelType}
+              </span>
+            </div>
+
+            <p className="text-[12px] font-bold text-on-surface-dim leading-relaxed mb-7">
+              Are you sure you want to permanently delete this Procurement PR from Finance?
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={isDeletingPr}
+                onClick={() => setPrPendingDelete(null)}
+                className="flex-1 px-4 py-3 rounded-xl border border-outline hover:bg-surface-container-low text-[11px] font-black uppercase tracking-widest text-on-surface-dim transition-all active:scale-95 disabled:opacity-40"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingPr}
+                onClick={handleConfirmDeletePR}
+                className="flex-1 px-4 py-3 rounded-xl bg-error hover:bg-error/90 text-white text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {isDeletingPr ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

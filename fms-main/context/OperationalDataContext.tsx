@@ -471,16 +471,18 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
   });
 
   useEffect(() => {
+    let cancelled = false;
     const loadIntlSchedules = async () => {
       try {
         const data = await supabaseService.getInternationalSchedules();
-        setInternationalSchedules(data);
+        if (!cancelled) setInternationalSchedules(data);
       } catch (e) {
         console.error('Failed to load international schedules:', e);
       }
     };
     loadIntlSchedules();
-  }, []);
+    return () => { cancelled = true; };
+  }, [appUser]);
 
   const mergedFlightJobs = useMemo(() => {
     let activeExternal = externalFlights;
@@ -1317,9 +1319,17 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         markTelemetrySync();
       }
       if (key === 'master_schedules' && value && Array.isArray(value.schedules)) {
-        console.log("SYNC: Master schedules received from Supabase across devices. Count:", value.schedules.length);
-        setInternationalSchedules(value.schedules);
+        const normalized = supabaseService.normalizeInternationalSchedulesList(value.schedules);
+        console.log("SYNC: Master schedules received from Supabase across devices. Count:", normalized.length);
+        setInternationalSchedules(normalized);
+        void supabaseService.cacheInternationalSchedulesLocally(normalized);
         markTelemetrySync();
+      }
+      if (key === 'schedules_version') {
+        supabaseService.getInternationalSchedules().then(data => {
+          if (Array.isArray(data)) setInternationalSchedules(data);
+          markTelemetrySync();
+        }).catch(() => {});
       }
       if (key === 'tanker_shipments_pipeline' && value) {
         const incoming = Array.isArray(value.shipments) ? value.shipments : (Array.isArray(value) ? value : null);
@@ -1478,15 +1488,33 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       })
       .subscribe();
 
-    const channelSchedules = supabase
-      .channel('public:international_schedules')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'international_schedules' }, () => {
+    let scheduleSyncTimer: ReturnType<typeof setTimeout> | null = null;
+    const debouncedScheduleRefresh = () => {
+      if (scheduleSyncTimer) clearTimeout(scheduleSyncTimer);
+      scheduleSyncTimer = setTimeout(() => {
         supabaseService.getInternationalSchedules().then(data => {
           if (Array.isArray(data)) setInternationalSchedules(data);
           markTelemetrySync();
         }).catch(() => {});
+      }, 600);
+    };
+
+    const channelSchedules = supabase
+      .channel('public:international_schedules')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'international_schedules' }, () => {
+        debouncedScheduleRefresh();
       })
       .subscribe();
+
+    // Refresh shared schedules when mobile/desktop tab wakes back up from sleep
+    const handleVisibilityScheduleSync = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        debouncedScheduleRefresh();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityScheduleSync);
+    }
 
     const unsubscribeQc = qcService.subscribeToQcChanges(
       () => {
@@ -1534,6 +1562,10 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     return () => {
       console.log("PROVIDER: Tearing down listeners for user:", appUser.id);
       clearInterval(fidsPollTimer);
+      if (scheduleSyncTimer) clearTimeout(scheduleSyncTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityScheduleSync);
+      }
       if (bqPulseTimerRef.current) clearTimeout(bqPulseTimerRef.current);
       telemetryChannelRef.current = null;
       if (unsubscribeAppSettings) unsubscribeAppSettings();
