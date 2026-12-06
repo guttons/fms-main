@@ -4,6 +4,7 @@ import {
   Check,
   CheckCheck,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   FileText,
   Info,
@@ -673,33 +674,41 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
               <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1 truncate">
                 Select Equipment (RF / HD)
               </label>
-              <select
-                value={selectedEquipmentId}
-                onChange={(e) => onSelectEquipmentId(e.target.value)}
-                className="w-full bg-surface-dim border border-outline rounded-xl px-3.5 py-2 text-xs sm:text-sm font-black text-on-surface outline-none focus:border-primary cursor-pointer"
-              >
-                <option value="" className="bg-surface-dim text-on-surface-dim">
-                  -- Select Equipment --
-                </option>
-                {rfOptions.length > 0 && (
-                  <optgroup label="Refuellers (RF)">
-                    {rfOptions.map((v) => (
-                      <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
-                        {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {hdOptions.length > 0 && (
-                  <optgroup label="Hydrant Dispensers (HD)">
-                    {hdOptions.map((v) => (
-                      <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
-                        {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
+              <div className="relative">
+                <select
+                  value={selectedEquipmentId}
+                  onChange={(e) => onSelectEquipmentId(e.target.value)}
+                  className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                >
+                  <option value="" className="bg-surface-dim text-on-surface-dim">
+                    -- Select Equipment --
+                  </option>
+                  {rfOptions.length > 0 && (
+                    <optgroup label="Refuellers (RF)">
+                      {rfOptions.map((v) => (
+                        <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                          {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {hdOptions.length > 0 && (
+                    <optgroup label="Hydrant Dispensers (HD)">
+                      {hdOptions.map((v) => (
+                        <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
+                          {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <div className="w-full bg-surface-dim border border-outline peer-focus:border-primary rounded-xl px-3.5 py-2 text-xs sm:text-sm font-black text-on-surface flex items-center justify-between gap-2 pointer-events-none transition-colors">
+                  <span className={selectedEquipmentId ? 'text-on-surface' : 'text-on-surface-dim'}>
+                    {selectedEquipmentId || '-- Select Equipment --'}
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-on-surface-dim shrink-0" />
+                </div>
+              </div>
             </div>
 
             {/* Equipment Status & QC Status right next to dropdown (only when selected) */}

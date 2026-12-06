@@ -223,7 +223,8 @@ const App: React.FC = () => {
     if (splash) {
       const params = new URLSearchParams(window.location.search);
       const isUrgentPushLaunch = params.get('fullscreen') === '1';
-      const delayMs = isUrgentPushLaunch ? 120 : 1650;
+      const isMobileViewport = window.innerWidth <= 768;
+      const delayMs = isUrgentPushLaunch ? 120 : (isMobileViewport ? 2000 : 1650);
       const timer = setTimeout(() => {
         splash.style.opacity = '0';
         splash.style.transform = 'scale(1.06)';
