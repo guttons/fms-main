@@ -591,7 +591,7 @@ const ReceiptModal: React.FC<{ data: ReceiptData; onClose: () => void }> = ({ da
   );
 };
 
-export const TankerDischarge: React.FC = () => {
+export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void }> = ({ setActiveView }) => {
   const { notify } = useNotification();
   const { tanks, updateTankLevel, createAlert, vessels } = useOperationalData();
 
@@ -1128,7 +1128,7 @@ export const TankerDischarge: React.FC = () => {
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Name of Tanker</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            className="w-full px-6 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                             value={jetA1Header.tankerName}
                             onChange={(e) => handleHeaderChange('JETA1', 'tankerName', e.target.value)}
                             required 
@@ -1138,7 +1138,7 @@ export const TankerDischarge: React.FC = () => {
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Shipment No</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            className="w-full px-6 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                             value={jetA1Header.shipmentNo}
                             onChange={(e) => handleHeaderChange('JETA1', 'shipmentNo', e.target.value)}
                             required 
@@ -1149,13 +1149,13 @@ export const TankerDischarge: React.FC = () => {
                           <div className="flex gap-2">
                             <input 
                               type="date" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={jetA1Header.startedDate}
                               onChange={(e) => handleHeaderChange('JETA1', 'startedDate', e.target.value)}
                             />
                             <input 
                               type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={jetA1Header.startedTime}
                               onChange={(e) => handleHeaderChange('JETA1', 'startedTime', e.target.value)}
                             />
@@ -1166,13 +1166,13 @@ export const TankerDischarge: React.FC = () => {
                           <div className="flex gap-2">
                             <input 
                               type="date" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={jetA1Header.completedDate}
                               onChange={(e) => handleHeaderChange('JETA1', 'completedDate', e.target.value)}
                             />
                             <input 
                               type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={jetA1Header.completedTime}
                               onChange={(e) => handleHeaderChange('JETA1', 'completedTime', e.target.value)}
                             />
@@ -1185,7 +1185,7 @@ export const TankerDischarge: React.FC = () => {
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Report No</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            className="w-full px-6 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                             value={activeHeader.reportNo}
                             onChange={(e) => handleHeaderChange(reportType, 'reportNo', e.target.value)}
                             required 
@@ -1195,7 +1195,7 @@ export const TankerDischarge: React.FC = () => {
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Vessel</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            className="w-full px-6 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                             value={activeHeader.vessel}
                             onChange={(e) => handleHeaderChange(reportType, 'vessel', e.target.value)}
                             required 
@@ -1206,13 +1206,13 @@ export const TankerDischarge: React.FC = () => {
                           <div className="flex gap-2">
                             <input 
                               type="date" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={activeHeader.startedDate}
                               onChange={(e) => handleHeaderChange(reportType, 'startedDate', e.target.value)}
                             />
                             <input 
                               type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={activeHeader.startedTime}
                               onChange={(e) => handleHeaderChange(reportType, 'startedTime', e.target.value)}
                             />
@@ -1223,13 +1223,13 @@ export const TankerDischarge: React.FC = () => {
                           <div className="flex gap-2">
                             <input 
                               type="date" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={activeHeader.completedDate}
                               onChange={(e) => handleHeaderChange(reportType, 'completedDate', e.target.value)}
                             />
                             <input 
                               type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                               value={activeHeader.completedTime}
                               onChange={(e) => handleHeaderChange(reportType, 'completedTime', e.target.value)}
                             />
@@ -1239,7 +1239,7 @@ export const TankerDischarge: React.FC = () => {
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Grade</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-surface-container-low border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            className="w-full px-6 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
                             value={activeHeader.grade}
                             onChange={(e) => handleHeaderChange(reportType, 'grade', e.target.value)}
                           />
@@ -1250,8 +1250,8 @@ export const TankerDischarge: React.FC = () => {
                 </div>
 
                 {/* ── TANK DIPPINGS TABLE ── */}
-                <div className="card-premium p-6 lg:p-8">
-                  <div className="flex items-center justify-between mb-6">
+                <div className="card-premium p-2.5 sm:p-5 lg:p-6">
+                  <div className="flex items-center justify-between mb-4 px-1.5 sm:px-0">
                     <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.3em] flex items-center">
                         <Scale className="w-4 h-4 mr-3 text-primary opacity-60" />
                         Tank Dippings &amp; Receipts
@@ -1269,11 +1269,11 @@ export const TankerDischarge: React.FC = () => {
                   
                   {/* Wrap in scrolling card for mobile views (no conflicting overflow-hidden) */}
                   <div className="table-responsive-container custom-scrollbar border border-outline rounded-2xl bg-surface-dim/20 shadow-inner mb-6">
-                    <table className={`w-full text-left border-collapse text-[11px] font-mono text-on-surface table-fixed transition-all duration-300 ${showTank2 ? 'min-w-[680px]' : 'min-w-[440px] lg:min-w-0'}`}>
+                    <table className={`w-full text-left border-collapse text-[11px] font-mono text-on-surface table-fixed transition-all duration-300 ${showTank2 ? 'min-w-[560px]' : 'min-w-0'}`}>
                       <thead>
                         <tr className="border-b border-outline">
-                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-3 px-2.5 text-left font-black uppercase text-on-surface-dim tracking-wider w-32 sm:w-44 md:w-56 z-20">
-                            <span>Parameter</span>
+                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-3 px-2.5 text-left font-black uppercase text-on-surface-dim tracking-wider w-10 md:w-56 text-center md:text-left z-20">
+                            <span className="hidden md:inline">Parameter</span>
                           </th>
                           <th className="py-3 px-2 text-center font-black uppercase text-primary tracking-wider" colSpan={2}>Tank 1 Details</th>
                           {showTank2 && (
@@ -1299,28 +1299,28 @@ export const TankerDischarge: React.FC = () => {
                           )}
                         </tr>
                         <tr className="border-b border-outline/50 text-center font-black bg-surface-container-low/10">
-                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-2 px-2 text-center font-black w-14 md:w-56 z-20"></th>
-                          <th className="py-2 px-1 w-[110px] md:w-auto">BEFORE</th>
-                          <th className="py-2 px-1 w-[110px] md:w-auto">AFTER</th>
-                          {showTank2 && <th className="py-2 px-1 w-[110px] md:w-auto">BEFORE</th>}
-                          {showTank2 && <th className="py-2 px-1 w-[110px] md:w-auto">AFTER</th>}
+                          <th className="sticky left-0 bg-surface-lowest border-r border-outline py-2 px-2 text-center font-black w-10 md:w-56 z-20"></th>
+                          <th className="py-2 px-1 w-auto">BEFORE</th>
+                          <th className="py-2 px-1 w-auto">AFTER</th>
+                          {showTank2 && <th className="py-2 px-1 w-auto">BEFORE</th>}
+                          {showTank2 && <th className="py-2 px-1 w-auto">AFTER</th>}
                         </tr>
                       </thead>
                       <tbody>
                         {/* Receiving Tank Selector */}
                         <tr className="border-b border-outline/30">
-                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Database className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Receiving Tank ID</span>
+                              <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Receiving Tank ID</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Receiving Tank ID
                               </div>
                             </div>
                           </td>
-                          <td className="py-2 px-1" colSpan={2}>
+                          <td className="p-0 border-r border-outline/30 last:border-r-0" colSpan={2}>
                             <select 
-                              className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold focus:ring-2 focus:ring-primary/20 appearance-none"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
                               value={activeTanks.tank1.before.tankId}
                               onChange={(e) => {
                                 handleMeasurementChange(reportType, 'tank1', 'before', 'tankId', e.target.value);
@@ -1334,9 +1334,9 @@ export const TankerDischarge: React.FC = () => {
                             </select>
                           </td>
                           {showTank2 && (
-                            <td className="py-2 px-1" colSpan={2}>
+                            <td className="p-0 border-r border-outline/30 last:border-r-0" colSpan={2}>
                               <select 
-                                className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold focus:ring-2 focus:ring-primary/20 appearance-none"
+                                className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
                                 value={activeTanks.tank2.before.tankId}
                                 onChange={(e) => {
                                   handleMeasurementChange(reportType, 'tank2', 'before', 'tankId', e.target.value);
@@ -1354,45 +1354,45 @@ export const TankerDischarge: React.FC = () => {
 
                         {/* Gross Dip */}
                         <tr className="border-b border-outline/30">
-                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Ruler className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Gross Dip (mm)</span>
+                              <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Gross Dip (mm)</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Gross Dip (mm)
                               </div>
                             </div>
                           </td>
-                          <td className="py-2 px-1">
+                          <td className="p-0 border-r border-outline/30 last:border-r-0">
                             <input 
                               type="number" 
-                              className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                               value={activeTanks.tank1.before.grossDip}
                               onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'grossDip', e.target.value)}
                             />
                           </td>
-                          <td className="py-2 px-1">
+                          <td className="p-0 border-r border-outline/30 last:border-r-0">
                             <input 
                               type="number" 
-                              className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                               value={activeTanks.tank1.after.grossDip}
                               onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'grossDip', e.target.value)}
                             />
                           </td>
                           {showTank2 && (
                             <>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank2.before.grossDip}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'grossDip', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank2.after.grossDip}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'grossDip', e.target.value)}
                                 />
@@ -1403,49 +1403,49 @@ export const TankerDischarge: React.FC = () => {
 
                         {/* Table Volume */}
                         <tr className="border-b border-outline/30">
-                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                          <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                             <div className="flex items-center justify-center md:justify-start">
                               <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                              <span className="inline text-[10px] sm:text-[11px] leading-tight">Table Volume (KL)</span>
+                              <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Table Volume (KL)</span>
                               <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                 Table Volume (KL)
                               </div>
                             </div>
                           </td>
-                          <td className="py-2 px-1">
+                          <td className="p-0 border-r border-outline/30 last:border-r-0">
                             <input 
                               type="number" 
                               step="0.001"
-                              className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                               value={activeTanks.tank1.before.tableVolume}
                               onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'tableVolume', e.target.value)}
                             />
                           </td>
-                          <td className="py-2 px-1">
+                          <td className="p-0 border-r border-outline/30 last:border-r-0">
                             <input 
                               type="number" 
                               step="0.001"
-                              className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                               value={activeTanks.tank1.after.tableVolume}
                               onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'tableVolume', e.target.value)}
                             />
                           </td>
                           {showTank2 && (
                             <>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank2.before.tableVolume}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'tableVolume', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank2.after.tableVolume}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'tableVolume', e.target.value)}
                                 />
@@ -1457,49 +1457,49 @@ export const TankerDischarge: React.FC = () => {
                         {/* Jet Specific: Roof Correction */}
                         {reportType === 'JETA1' && (
                           <tr className="border-b border-outline/30">
-                            <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                            <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                               <div className="flex items-center justify-center md:justify-start">
                                 <Layers className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                <span className="inline text-[10px] sm:text-[11px] leading-tight">Roof Correction (KL)</span>
+                                <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Roof Correction (KL)</span>
                                 <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                   Roof Correction (KL)
                                 </div>
                               </div>
                             </td>
-                            <td className="py-2 px-1">
+                            <td className="p-0 border-r border-outline/30 last:border-r-0">
                               <input 
                                 type="number" 
                                 step="0.001"
-                                className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                 value={activeTanks.tank1.before.roofCorrection}
                                 onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'roofCorrection', e.target.value)}
                               />
                             </td>
-                            <td className="py-2 px-1">
+                            <td className="p-0 border-r border-outline/30 last:border-r-0">
                               <input 
                                 type="number" 
                                 step="0.001"
-                                className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                 value={activeTanks.tank1.after.roofCorrection}
                                 onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'roofCorrection', e.target.value)}
                               />
                             </td>
                             {showTank2 && (
                               <>
-                                <td className="py-2 px-1">
+                                <td className="p-0 border-r border-outline/30 last:border-r-0">
                                   <input 
                                     type="number" 
                                     step="0.001"
-                                    className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                     value={activeTanks.tank2.before.roofCorrection}
                                     onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'roofCorrection', e.target.value)}
                                   />
                                 </td>
-                                <td className="py-2 px-1">
+                                <td className="p-0 border-r border-outline/30 last:border-r-0">
                                   <input 
                                     type="number" 
                                     step="0.001"
-                                    className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                    className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                     value={activeTanks.tank2.after.roofCorrection}
                                     onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'roofCorrection', e.target.value)}
                                   />
@@ -1513,45 +1513,45 @@ export const TankerDischarge: React.FC = () => {
                         {(reportType === 'MGO' || reportType === 'PETROL') && (
                           <>
                             <tr className="border-b border-outline/30">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Waves className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Water Dip (mm)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Water Dip (mm)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Water Dip (mm)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="text" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.waterDip}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'waterDip', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="text" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.waterDip}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'waterDip', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="text" 
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.waterDip}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'waterDip', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="text" 
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.waterDip}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'waterDip', e.target.value)}
                                     />
@@ -1560,49 +1560,49 @@ export const TankerDischarge: React.FC = () => {
                               )}
                             </tr>
                             <tr className="border-b border-outline/30">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Water Quantity (KL)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Water Quantity (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Water Quantity (KL)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.waterQuantity}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'waterQuantity', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.waterQuantity}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'waterQuantity', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.waterQuantity}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'waterQuantity', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.waterQuantity}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'waterQuantity', e.target.value)}
                                     />
@@ -1611,10 +1611,10 @@ export const TankerDischarge: React.FC = () => {
                               )}
                             </tr>
                             <tr className="border-b border-outline/30 bg-primary/5">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Scale className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Volume Less Water (KL)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Volume Less Water (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Volume Less Water (KL)
                                   </div>
@@ -1638,45 +1638,45 @@ export const TankerDischarge: React.FC = () => {
                               )}
                             </tr>
                             <tr className="border-b border-outline/30">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <GitCommit className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Line Quantity (KL)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Line Quantity (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Line Quantity (KL)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="text" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.lineQuantity}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'lineQuantity', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="text" 
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.lineQuantity}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'lineQuantity', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="text" 
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.lineQuantity}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'lineQuantity', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="text" 
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.lineQuantity}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'lineQuantity', e.target.value)}
                                     />
@@ -1692,49 +1692,49 @@ export const TankerDischarge: React.FC = () => {
                           <>
                             {/* Observed Lab Density & Temp */}
                             <tr className="border-b border-outline/30 bg-surface-container-low/10">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Scale className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Density</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Density</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Lab Observed Density (g/cm³)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.0001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.densityObserved}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'densityObserved', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.0001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.densityObserved}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'densityObserved', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.0001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.densityObserved}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'densityObserved', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.0001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.densityObserved}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'densityObserved', e.target.value)}
                                     />
@@ -1744,49 +1744,49 @@ export const TankerDischarge: React.FC = () => {
                             </tr>
 
                             <tr className="border-b border-outline/30 bg-surface-container-low/10">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Thermometer className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Temp (°C)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Lab Observed Temp (°C)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Lab Observed Temp (°C)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.01"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.temperature}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'temperature', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.01"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.temperature}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'temperature', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.01"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.temperature}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'temperature', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.01"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.temperature}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'temperature', e.target.value)}
                                     />
@@ -1797,49 +1797,49 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* Density @ 15°C */}
                             <tr className="border-b border-outline/30 bg-primary/[0.03]">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-primary z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
-                                  <Scale className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Density @ 15°C (ASTM 53B)</span>
+                                  <Scale className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-55 shrink-0" />
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Density @ 15°C (ASTM 53B)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Density @ 15°C (g/cm³) (ASTM 53B)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.0001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono text-primary focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-primary px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.density15}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'density15', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.0001"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono text-primary focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-primary px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.density15}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'density15', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.0001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono text-primary focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-primary px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.density15}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'density15', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.0001"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono text-primary focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-primary px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.density15}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'density15', e.target.value)}
                                     />
@@ -1850,10 +1850,10 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* W.C.F Row */}
                             <tr className="border-b border-outline/30 bg-primary/[0.03]">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-primary z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
-                                  <Percent className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">W.C.F</span>
+                                  <Percent className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-55 shrink-0" />
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">W.C.F</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     W.C.F
                                   </div>
@@ -1879,49 +1879,49 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* Tank Temperature */}
                             <tr className="border-b border-outline/30">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface-dim z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <Thermometer className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-50 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Tank Temperature (°C)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Tank Temperature (°C)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Tank Temperature (°C)
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.1"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.before.tankTemperature}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'before', 'tankTemperature', e.target.value)}
                                 />
                               </td>
-                              <td className="py-2 px-1">
+                              <td className="p-0 border-r border-outline/30 last:border-r-0">
                                 <input 
                                   type="number" 
                                   step="0.1"
-                                  className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                  className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                   value={activeTanks.tank1.after.tankTemperature}
                                   onChange={(e) => handleMeasurementChange(reportType, 'tank1', 'after', 'tankTemperature', e.target.value)}
                                 />
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.1"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.before.tankTemperature}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'before', 'tankTemperature', e.target.value)}
                                     />
                                   </td>
-                                  <td className="py-2 px-1">
+                                  <td className="p-0 border-r border-outline/30 last:border-r-0">
                                     <input 
                                       type="number" 
                                       step="0.1"
-                                      className="w-full bg-surface-container-low border border-outline text-on-surface px-2.5 md:px-4 py-3 rounded-xl text-xs font-bold text-right font-mono focus:border-primary focus:ring-1 focus:ring-primary outline-none transition-all"
+                                      className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-right font-mono focus:ring-1 focus:ring-inset focus:ring-primary outline-none transition-colors"
                                       value={activeTanks.tank2.after.tankTemperature}
                                       onChange={(e) => handleMeasurementChange(reportType, 'tank2', 'after', 'tankTemperature', e.target.value)}
                                     />
@@ -1932,10 +1932,10 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* VCF */}
                             <tr className="border-b border-outline/30 bg-primary/[0.03]">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-800 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-primary z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
-                                  <Sliders className="w-3.5 h-3.5 md:mr-2.5 text-sky-800 opacity-55 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">VCF 54B</span>
+                                  <Sliders className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-55 shrink-0" />
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">VCF 54B</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Volume Correction Factor (VCF 54B)
                                   </div>
@@ -1961,27 +1961,27 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* Kilo Litres @ 15C */}
                             <tr className="border-b border-outline/30 bg-primary/[0.05]">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-sky-900 z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-primary z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
-                                  <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-sky-900 opacity-60 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Kilo Litres @ 15°C</span>
+                                  <Droplet className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-60 shrink-0" />
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Kilo Litres @ 15°C</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Kilo Litres @ 15°C
                                   </div>
                                 </div>
                               </td>
-                              <td className="py-2 px-2 text-right font-mono text-sky-900 font-bold text-xs">
+                              <td className="py-2 px-2 text-right font-mono text-primary font-bold text-xs sm:text-sm md:text-[15px]">
                                 {activeCalcs.tData.t1?.beforeCalc?.kl15?.toLocaleString(undefined, { minimumFractionDigits: 3 })}
                               </td>
-                              <td className="py-2 px-2 text-right font-mono text-sky-900 font-bold text-xs">
+                              <td className="py-2 px-2 text-right font-mono text-primary font-bold text-xs sm:text-sm md:text-[15px]">
                                 {activeCalcs.tData.t1?.afterCalc?.kl15?.toLocaleString(undefined, { minimumFractionDigits: 3 })}
                               </td>
                               {showTank2 && (
                                 <>
-                                  <td className="py-2 px-2 text-right font-mono text-sky-900 font-bold text-xs">
+                                  <td className="py-2 px-2 text-right font-mono text-primary font-bold text-xs sm:text-sm md:text-[15px]">
                                     {activeCalcs.tData.t2?.beforeCalc?.kl15 ? activeCalcs.tData.t2?.beforeCalc?.kl15?.toLocaleString(undefined, { minimumFractionDigits: 3 }) : '-'}
                                   </td>
-                                  <td className="py-2 px-2 text-right font-mono text-sky-900 font-bold text-xs">
+                                  <td className="py-2 px-2 text-right font-mono text-primary font-bold text-xs sm:text-sm md:text-[15px]">
                                     {activeCalcs.tData.t2?.afterCalc?.kl15 ? activeCalcs.tData.t2?.afterCalc?.kl15?.toLocaleString(undefined, { minimumFractionDigits: 3 }) : '-'}
                                   </td>
                                 </>
@@ -1990,10 +1990,10 @@ export const TankerDischarge: React.FC = () => {
 
                             {/* Receipt @ 15C */}
                             <tr className="bg-sky-500/10 font-bold">
-                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                              <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                                 <div className="flex items-center justify-center md:justify-start">
                                   <ClipboardCheck className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-60 shrink-0" />
-                                  <span className="inline text-[10px] sm:text-[11px] leading-tight">Receipt @ 15°C (KL)</span>
+                                  <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Receipt @ 15°C (KL)</span>
                                   <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                     Receipt @ 15°C (KL)
                                   </div>
@@ -2014,10 +2014,10 @@ export const TankerDischarge: React.FC = () => {
                         {/* Petrol Specific Receipt Outturn Row */}
                         {reportType === 'PETROL' && (
                           <tr className="bg-sky-500/10 font-bold">
-                            <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-14 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
+                            <td className="sticky left-0 bg-surface-lowest border-r border-outline/30 px-2 md:px-5 py-3 font-black text-on-surface z-10 w-10 md:w-56 group cursor-pointer focus:outline-none" tabIndex={0}>
                               <div className="flex items-center justify-center md:justify-start">
                                 <ClipboardCheck className="w-3.5 h-3.5 md:mr-2.5 text-primary opacity-60 shrink-0" />
-                                <span className="inline text-[10px] sm:text-[11px] leading-tight">Total Observed Volume (KL)</span>
+                                <span className="hidden md:inline text-[10px] sm:text-[11px] leading-tight">Total Observed Volume (KL)</span>
                                 <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 md:hidden font-sans">
                                   Total Observed Volume (KL)
                                 </div>
@@ -2054,7 +2054,7 @@ export const TankerDischarge: React.FC = () => {
                         <div className="mt-4">
                           <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2 tracking-widest opacity-40">Remarks / Log Notes</label>
                           <textarea 
-                            className="w-full px-2.5 md:px-4 py-3 bg-surface-container-low border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
+                            className="w-full px-2.5 md:px-4 py-3 bg-surface-dim border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
                             rows={3}
                             value={petrolHeader.remarks}
                             onChange={(e) => handleHeaderChange('PETROL', 'remarks', e.target.value)}
@@ -2070,39 +2070,39 @@ export const TankerDischarge: React.FC = () => {
                             Outturn summary
                         </h3>
                         <div className="space-y-4 text-xs font-mono text-on-surface uppercase">
-                          <div className="flex justify-between border-b border-outline pb-2">
+                          <div className="flex justify-between items-center border-b border-outline pb-2">
                             <span className="text-on-surface-dim">Total Observed Volume</span>
-                            <span className="font-black font-mono">{activeCalcs.summary.totalObservedVolume?.toLocaleString(undefined, { minimumFractionDigits: 3 })} KL</span>
+                            <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.totalObservedVolume?.toLocaleString(undefined, { minimumFractionDigits: 3 })} KL</span>
                           </div>
-                          <div className="flex justify-between border-b border-outline pb-2">
+                          <div className="flex justify-between items-center border-b border-outline pb-2">
                             <span className="text-on-surface-dim text-sky-400">Total Volume @ 15 °C</span>
-                            <span className="font-black font-mono text-sky-400">{activeCalcs.summary.totalVolume15?.toLocaleString(undefined, { minimumFractionDigits: 3 })} KL</span>
+                            <span className="font-black font-mono text-sky-400 text-sm sm:text-[15px]">{activeCalcs.summary.totalVolume15?.toLocaleString(undefined, { minimumFractionDigits: 3 })} KL</span>
                           </div>
                           <div className="flex justify-between border-b border-outline pb-2 items-center">
                             <span className="text-on-surface-dim">B/L Density @ 15 °C (g/cm³)</span>
                             <input 
                               type="number"
                               step="0.0001"
-                              className="w-[100px] bg-surface-container-low border border-outline text-on-surface px-3 py-1.5 rounded-lg text-right font-black font-mono text-xs focus:ring-2 focus:ring-primary/20"
+                              className="w-[116px] bg-surface-dim border border-outline text-on-surface px-3 py-1.5 rounded-lg text-right font-black font-mono text-sm sm:text-[15px] focus:ring-2 focus:ring-primary/20 outline-none focus:border-primary"
                               value={activeHeader.blDensity}
                               onChange={(e) => handleHeaderChange(reportType, 'blDensity', e.target.value)}
                             />
                           </div>
-                          <div className="flex justify-between border-b border-outline pb-2">
+                          <div className="flex justify-between items-center border-b border-outline pb-2">
                             <span className="text-on-surface-dim">W.C.F</span>
-                            <span className="font-black font-mono">{activeCalcs.summary.wcf?.toFixed(4)}</span>
+                            <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.wcf?.toFixed(4)}</span>
                           </div>
-                          <div className="flex justify-between border-b border-outline pb-2 bg-primary/5 p-2 rounded-xl">
+                          <div className="flex justify-between items-center border-b border-outline pb-2 bg-primary/5 p-2.5 rounded-xl">
                             <span className="text-primary font-black">Metric Tons (Air)</span>
-                            <span className="font-black font-mono text-primary text-sm">{activeCalcs.summary.metricTonsAir?.toLocaleString(undefined, { minimumFractionDigits: 3 })} MT</span>
+                            <span className="font-black font-mono text-primary text-base sm:text-lg">{activeCalcs.summary.metricTonsAir?.toLocaleString(undefined, { minimumFractionDigits: 3 })} MT</span>
                           </div>
-                          <div className="flex justify-between border-b border-outline pb-2">
+                          <div className="flex justify-between items-center border-b border-outline pb-2">
                             <span className="text-on-surface-dim">Long Tons (Air)</span>
-                            <span className="font-black font-mono">{activeCalcs.summary.longTons?.toLocaleString(undefined, { minimumFractionDigits: 3 })} LT</span>
+                            <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.longTons?.toLocaleString(undefined, { minimumFractionDigits: 3 })} LT</span>
                           </div>
-                          <div className="flex justify-between">
+                          <div className="flex justify-between items-center">
                             <span className="text-on-surface-dim">US Barrels @ 60 °F</span>
-                            <span className="font-black font-mono">{activeCalcs.summary.usBarrels?.toLocaleString(undefined, { minimumFractionDigits: 0 })} BBL</span>
+                            <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.usBarrels?.toLocaleString(undefined, { minimumFractionDigits: 0 })} BBL</span>
                           </div>
                         </div>
                       </div>
@@ -2120,18 +2120,18 @@ export const TankerDischarge: React.FC = () => {
                                 <input 
                                   type="number"
                                   step="0.001"
-                                  className="w-[120px] bg-surface-container-low border border-outline text-on-surface px-3 py-1.5 rounded-lg text-right font-black font-mono text-xs focus:ring-2 focus:ring-primary/20"
+                                  className="w-[132px] bg-surface-dim border border-outline text-on-surface px-3 py-1.5 rounded-lg text-right font-black font-mono text-sm sm:text-[15px] focus:ring-2 focus:ring-primary/20 outline-none focus:border-primary"
                                   value={jetA1Header.blQtyAir}
                                   onChange={(e) => handleHeaderChange('JETA1', 'blQtyAir', e.target.value)}
                                 />
                               </div>
-                              <div className={`flex justify-between border-b border-outline pb-2 p-2 rounded-xl ${activeCalcs.summary.diffQty >= 0 ? 'bg-success/5 text-success' : 'bg-error/5 text-error'}`}>
+                              <div className={`flex justify-between items-center border-b border-outline pb-2 p-2.5 rounded-xl ${activeCalcs.summary.diffQty >= 0 ? 'bg-success/5 text-success' : 'bg-error/5 text-error'}`}>
                                 <span className="font-bold">Outturn Difference</span>
-                                <span className="font-black font-mono">{activeCalcs.summary.diffQty?.toLocaleString(undefined, { minimumFractionDigits: 3 })} MT</span>
+                                <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.diffQty?.toLocaleString(undefined, { minimumFractionDigits: 3 })} MT</span>
                               </div>
-                              <div className={`flex justify-between p-2 rounded-xl ${activeCalcs.summary.diffPercentage >= 0 ? 'bg-success/5 text-success font-black' : 'bg-error/5 text-error font-black'}`}>
+                              <div className={`flex justify-between items-center p-2.5 rounded-xl ${activeCalcs.summary.diffPercentage >= 0 ? 'bg-success/5 text-success font-black' : 'bg-error/5 text-error font-black'}`}>
                                 <span>Percentage Difference</span>
-                                <span className="font-black font-mono">{activeCalcs.summary.diffPercentage?.toFixed(2)} %</span>
+                                <span className="font-black font-mono text-sm sm:text-[15px]">{activeCalcs.summary.diffPercentage?.toFixed(2)} %</span>
                               </div>
                             </div>
                           </div>
@@ -2139,7 +2139,7 @@ export const TankerDischarge: React.FC = () => {
                           <div className="mt-4">
                             <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2 tracking-widest opacity-40">Remarks / Log Notes</label>
                             <textarea 
-                              className="w-full px-2.5 md:px-4 py-3 bg-surface-container-low border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
+                              className="w-full px-2.5 md:px-4 py-3 bg-surface-dim border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
                               rows={2}
                               value={jetA1Header.remarks}
                               onChange={(e) => handleHeaderChange('JETA1', 'remarks', e.target.value)}
@@ -2162,7 +2162,7 @@ export const TankerDischarge: React.FC = () => {
                           <div>
                             <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2 tracking-widest opacity-40">Remarks / Log Notes</label>
                             <textarea 
-                              className="w-full px-2.5 md:px-4 py-3 bg-surface-container-low border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
+                              className="w-full px-2.5 md:px-4 py-3 bg-surface-dim border border-outline text-on-surface rounded-xl text-[10px] font-mono outline-none focus:ring-2 focus:ring-primary/20 uppercase"
                               rows={3}
                               value={mgoHeader.remarks}
                               onChange={(e) => handleHeaderChange('MGO', 'remarks', e.target.value)}
@@ -2274,7 +2274,11 @@ export const TankerDischarge: React.FC = () => {
                     )}
                 </div>
                 <div className="p-6 border-t border-outline bg-surface-container-low/30">
-                    <button className="text-[10px] font-black text-primary hover:text-on-surface uppercase tracking-[0.3em] transition-all w-full flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setActiveView?.('history')}
+                      className="text-[10px] font-black text-primary hover:text-on-surface uppercase tracking-[0.3em] transition-all w-full flex items-center justify-center cursor-pointer"
+                    >
                         <FileText className="w-3.5 h-3.5 mr-3" />
                         ACCESS TASK ARCHIVE
                     </button>

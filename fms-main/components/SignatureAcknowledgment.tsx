@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { PenTool, RotateCcw, CheckCircle2, ShieldCheck, UserCheck, Briefcase, Mail, Maximize2, Minimize2 } from 'lucide-react';
+import { useMySignature } from '../hooks/useMySignature';
 
 export interface SignatureData {
   signatureDataUrl: string;
@@ -27,6 +28,8 @@ export interface SignatureAcknowledgmentProps {
   lockSignerInfo?: boolean;
   required?: boolean;
   fullScreenSection?: boolean;
+  /** Staff-signing contexts: id of the logged-in staff. Auto-applies their enrolled signature. */
+  staffSignerId?: string;
 }
 
 export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = ({
@@ -50,8 +53,17 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
   disabled = false,
   lockSignerInfo = false,
   required = false,
-  fullScreenSection = false
+  fullScreenSection = false,
+  staffSignerId
 }) => {
+  const isStaffManaged = Boolean(staffSignerId);
+  const { signature: mySignature } = useMySignature(staffSignerId || null);
+  useEffect(() => {
+    if (isStaffManaged && mySignature && !disabled && signatureDataUrl !== mySignature) {
+      onSignatureChange(mySignature);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaffManaged, mySignature, signatureDataUrl, disabled]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(!!signatureDataUrl);
@@ -69,7 +81,10 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
       const img = new Image();
       img.onload = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const scale = Math.min((canvas.width * 0.85) / img.width, (canvas.height * 0.8) / img.height);
+        const drawW = img.width * scale;
+        const drawH = img.height * scale;
+        ctx.drawImage(img, (canvas.width - drawW) / 2, (canvas.height - drawH) / 2, drawW, drawH);
         setHasDrawn(true);
       };
       img.src = signatureDataUrl;
@@ -201,29 +216,31 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
-          {hasDrawn && (
+          {(isStaffManaged ? Boolean(signatureDataUrl) : hasDrawn) && (
             <span className="flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full bg-success/10 text-success border border-success/20 text-[8px] sm:text-[9px] font-black uppercase tracking-widest animate-in fade-in">
               <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" /> Certified
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => setIsOverlayFullscreen(!isOverlayFullscreen)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline/50 text-on-surface-dim hover:text-cyan-400 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer"
-            title={isOverlayFullscreen ? 'Exit Full Screen' : 'Open Full Screen Signature'}
-          >
-            {isOverlayFullscreen ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Exit Full Screen</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Full Screen</span>
-              </>
-            )}
-          </button>
+          {!isStaffManaged && (
+            <button
+              type="button"
+              onClick={() => setIsOverlayFullscreen(!isOverlayFullscreen)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline/50 text-on-surface-dim hover:text-cyan-400 text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer"
+              title={isOverlayFullscreen ? 'Exit Full Screen' : 'Open Full Screen Signature'}
+            >
+              {isOverlayFullscreen ? (
+                <>
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Exit Full Screen</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Full Screen</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
@@ -232,150 +249,195 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
         "{declarationText}"
       </div>
 
-      {/* Signer Details: Full Name & Designation */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 shrink-0">
-        {/* Name Field */}
-        <div>
-          <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-            Signer Full Name {required && <span className="text-error">*</span>}
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={signerName}
-              onChange={(e) => {
-                if (!lockSignerInfo) onSignerNameChange(e.target.value.toUpperCase());
-              }}
-              disabled={disabled || lockSignerInfo}
-              readOnly={lockSignerInfo}
-              placeholder=""
-              className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface uppercase focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-75 disabled:cursor-not-allowed"
-            />
-            <UserCheck className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
+      {/* Main Body: On desktop (inline), stack signer fields on the left and show signature on the right */}
+      <div className={isExpanded ? 'flex-1 flex flex-col space-y-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 items-stretch'}>
+        {/* Left Column: Signer Details */}
+        <div className="space-y-3 sm:space-y-4 shrink-0">
+          <div className={isExpanded ? 'grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4' : 'space-y-3 sm:space-y-4'}>
+            {/* Name Field */}
+            <div>
+              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
+                Signer Full Name {required && <span className="text-error">*</span>}
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={signerName}
+                  onChange={(e) => {
+                    if (!lockSignerInfo) onSignerNameChange(e.target.value.toUpperCase());
+                  }}
+                  disabled={disabled || lockSignerInfo}
+                  readOnly={lockSignerInfo}
+                  placeholder=""
+                  className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface uppercase focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-75 disabled:cursor-not-allowed"
+                />
+                <UserCheck className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Designation Field */}
+            <div>
+              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
+                Designation / Title {required && <span className="text-error">*</span>}
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={signerDesignation}
+                  onChange={(e) => {
+                    if (!lockSignerInfo) onSignerDesignationChange(e.target.value);
+                  }}
+                  disabled={disabled || lockSignerInfo}
+                  readOnly={lockSignerInfo}
+                  placeholder=""
+                  className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-75 disabled:cursor-not-allowed"
+                />
+                <Briefcase className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
+              </div>
+            </div>
           </div>
-        </div>
 
-        {/* Designation Field */}
-        <div>
-          <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-            Designation / Title {required && <span className="text-error">*</span>}
-          </label>
-          <div className="relative">
-            <input
-              type="text"
-              value={signerDesignation}
-              onChange={(e) => {
-                if (!lockSignerInfo) onSignerDesignationChange(e.target.value);
-              }}
-              disabled={disabled || lockSignerInfo}
-              readOnly={lockSignerInfo}
-              placeholder=""
-              className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-75 disabled:cursor-not-allowed"
-            />
-            <Briefcase className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Designation Presets */}
-      {designationPresets && designationPresets.length > 0 && !disabled && !lockSignerInfo && (
-        <div className="flex items-center gap-1.5 flex-wrap pt-0.5 shrink-0">
-          <span className="text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mr-1">
-            Presets:
-          </span>
-          {designationPresets.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => onSignerDesignationChange(preset)}
-              className={`text-[9px] sm:text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
-                signerDesignation === preset
-                  ? 'bg-cyan-500/15 border-cyan-400 text-cyan-300 shadow-sm'
-                  : 'bg-surface-dim border-outline/40 text-on-surface-dim hover:text-on-surface hover:border-outline'
-              }`}
-            >
-              {preset}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Representative Email for Instant Invoice Dispatch */}
-      {onSignerEmailChange && (
-        <div className="shrink-0">
-          <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-            Representative Email Address <span className="opacity-50 text-[8px] font-medium lowercase">(for instant invoice delivery)</span>
-          </label>
-          <div className="relative">
-            <input
-              type="email"
-              value={signerEmail || ''}
-              onChange={(e) => onSignerEmailChange(e.target.value)}
-              disabled={disabled}
-              placeholder=""
-              className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-50"
-            />
-            <Mail className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
-          </div>
-        </div>
-      )}
-
-      {/* JavaScript Signature Box */}
-      <div className={`space-y-2 ${isExpanded ? 'flex-1 flex flex-col min-h-[260px] sm:min-h-[340px]' : ''}`}>
-        <div className="flex items-center justify-between shrink-0">
-          <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-60">
-            Digital Signature Box {required && <span className="text-error">*</span>}
-          </label>
-          {hasDrawn && !disabled && (
-            <button
-              type="button"
-              onClick={handleClear}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[10px] font-black uppercase tracking-wider text-rose-400 hover:text-rose-300 flex items-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Clear Signature
-            </button>
-          )}
-        </div>
-
-        {/* Canvas Pad */}
-        <div className={`relative rounded-2xl border-2 border-dashed border-outline/60 bg-surface-container-lowest overflow-hidden transition-all hover:border-cyan-400/50 ${isExpanded ? 'flex-1 flex flex-col min-h-[240px] sm:min-h-[320px]' : ''}`}>
-          <canvas
-            ref={canvasRef}
-            width={900}
-            height={isExpanded ? 380 : 220}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={finishDrawing}
-            onPointerLeave={finishDrawing}
-            onPointerCancel={finishDrawing}
-            className={`w-full block select-none ${
-              isExpanded ? 'flex-1 min-h-[240px] sm:min-h-[320px]' : 'h-36 sm:h-44'
-            } ${
-              disabled ? 'cursor-not-allowed opacity-60' : 'cursor-crosshair'
-            }`}
-            style={{ touchAction: 'none' }}
-          />
-
-          {/* Guidelines & Empty State Placeholder */}
-          {!hasDrawn && (
-            <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center text-center p-4">
-              <PenTool className="w-6 h-6 text-cyan-400/30 mb-2" />
-              <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-on-surface-dim opacity-30">
-                Sign Here Using Touch Screen or Mouse
+          {/* Quick Designation Presets */}
+          {designationPresets && designationPresets.length > 0 && !disabled && !lockSignerInfo && (
+            <div className="flex items-center gap-1.5 flex-wrap pt-0.5 shrink-0">
+              <span className="text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mr-1">
+                Presets:
               </span>
-              <div className="w-3/4 border-b border-outline/30 mt-6"></div>
+              {designationPresets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => onSignerDesignationChange(preset)}
+                  className={`text-[9px] sm:text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
+                    signerDesignation === preset
+                      ? 'bg-cyan-500/15 border-cyan-400 text-cyan-300 shadow-sm'
+                      : 'bg-surface-dim border-outline/40 text-on-surface-dim hover:text-on-surface hover:border-outline'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
             </div>
           )}
 
-          {/* Base guideline when signing */}
-          {hasDrawn && (
-            <div className="absolute bottom-6 left-8 right-8 border-b border-outline/20 pointer-events-none">
-              <span className="absolute -top-3.5 right-0 text-[8px] font-mono uppercase text-on-surface-dim opacity-25">
-                Signer Line
-              </span>
+          {/* Representative Email for Instant Invoice Dispatch */}
+          {onSignerEmailChange && (
+            <div className="shrink-0">
+              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
+                Representative Email Address <span className="opacity-50 text-[8px] font-medium lowercase">(for instant invoice delivery)</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="email"
+                  value={signerEmail || ''}
+                  onChange={(e) => onSignerEmailChange(e.target.value)}
+                  disabled={disabled}
+                  placeholder=""
+                  className="w-full px-4 py-3 bg-surface-dim border border-outline rounded-xl text-xs sm:text-sm font-bold text-on-surface focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 outline-none transition-all disabled:opacity-50"
+                />
+                <Mail className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim opacity-40 pointer-events-none" />
+              </div>
             </div>
           )}
         </div>
+
+        {/* Right Column: Digital Signature Section */}
+        {isStaffManaged ? (
+          <div className="flex flex-col space-y-1.5">
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-60">
+                Digital Signature {required && <span className="text-error">*</span>}
+              </label>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-on-surface-dim opacity-55">
+                Managed in Settings
+              </span>
+            </div>
+
+            <div className="relative flex-1 w-full min-h-[124px] max-h-40 rounded-2xl border border-outline bg-surface-dim px-5 py-3 flex items-center justify-center overflow-hidden">
+              {signatureDataUrl ? (
+                <>
+                  <img
+                    src={signatureDataUrl}
+                    alt="Digital signature"
+                    className="max-h-24 max-w-full object-contain signature-ink-adaptive pointer-events-none select-none relative z-10"
+                  />
+                  <div className="absolute bottom-3 left-5 right-5 border-b border-outline/40 pointer-events-none">
+                    <span className="absolute -top-3.5 right-0 text-[8px] font-mono uppercase text-on-surface-dim opacity-40">
+                      Signer Line
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center text-center px-3">
+                  <PenTool className="w-5 h-5 text-on-surface-dim opacity-40 mb-1.5" />
+                  <span className="text-[10px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
+                    No signature on file
+                  </span>
+                  <span className="text-[9px] font-medium text-on-surface-dim opacity-55 mt-0.5">
+                    Set up your signature in Settings to certify this form.
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className={`flex flex-col space-y-1.5 ${isExpanded ? 'flex-1 min-h-[260px] sm:min-h-[340px]' : ''}`}>
+            <div className="flex items-center justify-between shrink-0">
+              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-60">
+                Digital Signature Box {required && <span className="text-error">*</span>}
+              </label>
+              {hasDrawn && !disabled && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="min-h-[32px] px-2.5 py-1 rounded-xl bg-rose-500/10 border border-rose-500/20 text-[10px] font-black uppercase tracking-wider text-rose-500 hover:text-rose-400 flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Clear Signature
+                </button>
+              )}
+            </div>
+
+            {/* Canvas Pad */}
+            <div className={`relative flex-1 rounded-2xl border-2 border-dashed border-outline bg-surface-dim overflow-hidden transition-all hover:border-cyan-400/50 w-full ${isExpanded ? 'flex flex-col min-h-[240px] sm:min-h-[320px]' : 'min-h-[124px]'}`}>
+              <canvas
+                ref={canvasRef}
+                width={640}
+                height={isExpanded ? 360 : 200}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={finishDrawing}
+                onPointerLeave={finishDrawing}
+                onPointerCancel={finishDrawing}
+                className={`w-full block select-none ${
+                  isExpanded ? 'flex-1 min-h-[240px] sm:min-h-[320px]' : 'h-full min-h-[124px] max-h-44'
+                } ${
+                  disabled ? 'cursor-not-allowed opacity-60' : 'cursor-crosshair'
+                }`}
+                style={{ touchAction: 'none' }}
+              />
+
+              {/* Guidelines & Empty State Placeholder */}
+              {!hasDrawn && (
+                <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center text-center p-4">
+                  <PenTool className="w-6 h-6 text-cyan-400/40 mb-2" />
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-on-surface-dim opacity-40">
+                    Sign Here Using Touch Screen or Mouse
+                  </span>
+                  <div className="w-3/4 border-b border-outline/40 mt-6"></div>
+                </div>
+              )}
+
+              {/* Base guideline when signing */}
+              {hasDrawn && (
+                <div className="absolute bottom-5 left-6 right-6 border-b border-outline/30 pointer-events-none">
+                  <span className="absolute -top-3.5 right-0 text-[8px] font-mono uppercase text-on-surface-dim opacity-35">
+                    Signer Line
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {isOverlayFullscreen && (

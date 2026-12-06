@@ -711,10 +711,12 @@ export function generateO003IPdfHtml(
         <td class="c-mono">${log.observedTempC !== null && log.observedTempC !== undefined ? `${log.observedTempC}°C` : '—'}</td>
         <td class="c-left">${escapeHtml(log.remarks || (log.overallResult === 'C&B_PASS' ? 'Clear & Bright' : ''))}</td>
         <td class="c-sig">
+          ${sanitizeSignature(log.doneBySignature) ? `<img src="${sanitizeSignature(log.doneBySignature)}" alt="Done By Signature" style="max-height:22px;max-width:90px;object-fit:contain;display:block;margin:0 auto 1px;" />` : ''}
           <div class="sig-name">${escapeHtml(log.doneByName || '—')}</div>
           ${log.doneByRc ? `<div class="sub-val">${escapeHtml(log.doneByRc)}</div>` : ''}
         </td>
         <td class="c-sig">
+          ${sanitizeSignature(log.reviewedBySignature) ? `<img src="${sanitizeSignature(log.reviewedBySignature)}" alt="Reviewed By Signature" style="max-height:22px;max-width:90px;object-fit:contain;display:block;margin:0 auto 1px;" />` : ''}
           <div class="sig-name">${escapeHtml(log.reviewedByName || 'Pending')}</div>
           ${log.reviewedByRc ? `<div class="sub-val">${escapeHtml(log.reviewedByRc)}</div>` : ''}
         </td>
@@ -1009,6 +1011,7 @@ export function generateO003MonthlyPdfHtml(
             <td class="c-mono">${escapeHtml(hs?.settlingTo || '')}</td>
             <td class="c-left">${escapeHtml(log.remarks || '')}</td>
             <td class="c-sig">
+              ${sanitizeSignature(log.doneBySignature) ? `<img src="${sanitizeSignature(log.doneBySignature)}" alt="Done By Signature" style="max-height:22px;max-width:90px;object-fit:contain;display:block;margin:0 auto 1px;" />` : ''}
               <div class="sig-name">${escapeHtml(log.doneByName || '—')}</div>
               ${log.reviewedByName ? `<div class="checker-sub">Rev: ${escapeHtml(log.reviewedByName)}</div>` : ''}
             </td>

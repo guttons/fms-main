@@ -733,10 +733,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
                 </div>
 
                 {/* Volume Input - Prominent */}
-                <div className="mb-6 lg:mb-10 p-4 sm:p-6 lg:p-10 bg-surface-dim/30 rounded-2xl sm:rounded-[32px] lg:rounded-[40px] border border-outline shadow-inner relative overflow-hidden">
-                    <div className="absolute top-0 right-0 p-4 opacity-5">
-                       <Fuel className="w-16 lg:w-32 h-16 lg:h-32 text-on-surface" />
-                    </div>
+                <div className="mb-6 lg:mb-10 py-2 relative overflow-hidden">
                     <label className="block text-[10px] font-bold text-on-surface uppercase mb-4 sm:mb-6 tracking-[0.25em] sm:tracking-[0.3em] font-mono opacity-60 text-center">Fuel Provision Volume (Liters)</label>
                     <div className="relative w-full">
                         <input 
@@ -744,7 +741,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
                             type="text" 
                             name="volume"
                             inputMode="numeric"
-                            className="w-full text-3xl sm:text-5xl lg:text-6xl font-[900] py-4 px-5 pr-14 sm:p-6 lg:p-10 sm:pr-20 bg-surface-lowest border border-outline rounded-2xl sm:rounded-[32px] lg:rounded-[40px] focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-primary tracking-tighter text-center transition-all font-mono shadow-premium"
+                            className="w-full text-3xl sm:text-5xl lg:text-6xl font-[900] py-4 px-5 pr-14 sm:p-6 lg:p-10 sm:pr-20 bg-surface-dim border border-outline rounded-2xl sm:rounded-[32px] lg:rounded-[40px] focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none text-primary tracking-tighter text-center transition-all font-mono placeholder:text-on-surface-dim/40"
                             placeholder="0" 
                             value={formData.volume ? parseInt(formData.volume.toString().replace(/,/g, '')).toLocaleString() : ''}
                             onChange={(e) => {

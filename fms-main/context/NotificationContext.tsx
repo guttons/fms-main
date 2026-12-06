@@ -148,53 +148,48 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
 
   const config = {
     critical: {
-      icon: <BellRing className="w-5 h-5 text-red-400 animate-bounce" />,
-      containerClasses: 'bg-gradient-to-r from-red-950/95 via-rose-950/90 to-slate-950/95 text-white border-red-500/40 border-l-[6px] border-l-red-500 shadow-2xl',
-      iconClasses: 'bg-red-500/20 text-red-400 ring-1 ring-red-500/30',
-      labelColor: 'text-red-400',
-      badgeBg: 'bg-red-500/25 border-red-500/40 text-red-300',
-      progressBar: 'bg-gradient-to-r from-red-500 via-rose-400 to-amber-400',
-      label: 'HIGH ALERT',
+      icon: <BellRing className="w-4 h-4 text-rose-500 animate-bounce" />,
+      containerClasses: 'bg-surface-container-lowest text-on-surface border-rose-500/50 ring-1 ring-rose-500/20 shadow-lg',
+      iconClasses: 'bg-rose-500/15 text-rose-500',
+      labelColor: 'text-rose-500',
+      progressBar: 'bg-rose-500',
+      label: 'High Alert',
       isCritical: true,
     },
     error: {
-      icon: <AlertOctagon className="w-5 h-5 text-rose-400" />,
-      containerClasses: 'bg-gradient-to-r from-rose-950/95 via-slate-900/95 to-slate-950/95 text-white border-rose-500/30 border-l-[6px] border-l-rose-500 shadow-2xl',
-      iconClasses: 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30',
-      labelColor: 'text-rose-400',
-      badgeBg: 'bg-rose-500/15 border-rose-500/30 text-rose-300',
+      icon: <AlertOctagon className="w-4 h-4 text-rose-500" />,
+      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      iconClasses: 'bg-rose-500/12 text-rose-500',
+      labelColor: 'text-rose-500',
       progressBar: 'bg-rose-500',
-      label: 'SYSTEM ERROR',
+      label: 'Error',
       isCritical: false,
     },
     warning: {
-      icon: <AlertTriangle className="w-5 h-5 text-amber-400" />,
-      containerClasses: 'bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-slate-950/95 text-white border-amber-500/30 border-l-[6px] border-l-amber-500 shadow-2xl',
-      iconClasses: 'bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/30',
-      labelColor: 'text-amber-400',
-      badgeBg: 'bg-amber-500/15 border-amber-500/30 text-amber-300',
+      icon: <AlertTriangle className="w-4 h-4 text-amber-500" />,
+      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      iconClasses: 'bg-amber-500/12 text-amber-500',
+      labelColor: 'text-amber-500',
       progressBar: 'bg-amber-500',
-      label: 'WARNING',
+      label: 'Warning',
       isCritical: false,
     },
     success: {
-      icon: <CheckCircle className="w-5 h-5 text-emerald-400" />,
-      containerClasses: 'bg-gradient-to-r from-emerald-950/95 via-slate-900/95 to-slate-950/95 text-white border-emerald-500/30 border-l-[6px] border-l-emerald-500 shadow-2xl',
-      iconClasses: 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30',
-      labelColor: 'text-emerald-400',
-      badgeBg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300',
+      icon: <CheckCircle className="w-4 h-4 text-emerald-500" />,
+      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      iconClasses: 'bg-emerald-500/12 text-emerald-500',
+      labelColor: 'text-emerald-500',
       progressBar: 'bg-emerald-500',
-      label: 'SUCCESS',
+      label: 'Success',
       isCritical: false,
     },
     info: {
-      icon: <Info className="w-5 h-5 text-sky-400" />,
-      containerClasses: 'bg-gradient-to-r from-sky-950/95 via-slate-900/95 to-slate-950/95 text-white border-sky-500/30 border-l-[6px] border-l-sky-500 shadow-2xl',
-      iconClasses: 'bg-sky-500/15 text-sky-400 ring-1 ring-sky-500/30',
-      labelColor: 'text-sky-400',
-      badgeBg: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
+      icon: <Info className="w-4 h-4 text-sky-500" />,
+      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      iconClasses: 'bg-sky-500/12 text-sky-500',
+      labelColor: 'text-sky-500',
       progressBar: 'bg-sky-500',
-      label: 'INFORMATION',
+      label: 'Information',
       isCritical: false,
     }
   }[type];
@@ -202,7 +197,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
   return (
     <div
       onClick={handleDismiss}
-      className={`pointer-events-auto cursor-pointer relative overflow-hidden flex items-stretch gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl sm:rounded-2xl border backdrop-blur-xl transition-all duration-300 transform group hover:brightness-105 active:scale-[0.99] select-none ${
+      className={`pointer-events-auto cursor-pointer relative overflow-hidden flex items-start gap-3 px-4 py-3.5 rounded-2xl border transition-all duration-300 transform group active:scale-[0.99] select-none ${
         config.containerClasses
       } ${
         isDismissing 
@@ -211,22 +206,22 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
       }`}
       title="Click to dismiss notification"
     >
-      <div className={`flex items-center justify-center p-2 rounded-xl shrink-0 self-center ${config.iconClasses}`}>
+      <div className={`flex items-center justify-center w-8 h-8 rounded-xl shrink-0 mt-0.5 ${config.iconClasses}`}>
         {config.icon}
       </div>
-      <div className="flex-1 flex flex-col justify-center py-0.5 min-w-0 pr-1">
-        <div className="flex items-center gap-1.5 mb-1">
-          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-[900] tracking-widest border uppercase ${config.badgeBg}`}>
-            {config.isCritical && (
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
-              </span>
-            )}
+      <div className="flex-1 flex flex-col justify-center min-w-0 pr-1">
+        <div className="flex items-center gap-1.5 mb-0.5">
+          {config.isCritical && (
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+            </span>
+          )}
+          <span className={`text-[11px] font-bold tracking-tight ${config.labelColor}`}>
             {config.label}
           </span>
         </div>
-        <p className="text-xs sm:text-[13px] font-bold leading-snug text-white/95 break-words">
+        <p className="text-[13px] font-medium leading-snug text-on-surface break-words">
           {typeof message === 'object' && message !== null ? (message as any).message || (message as any).title || JSON.stringify(message) : String(message ?? '')}
         </p>
         {action && (
@@ -236,9 +231,9 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
               action.onClick();
               handleDismiss();
             }}
-            className="mt-2.5 self-start flex items-center gap-1.5 px-3 py-1.5 kinetic-gradient text-white text-[9px] font-black uppercase tracking-[0.1em] rounded-lg shadow-md active:scale-95 transition-all"
+            className="mt-2.5 self-start flex items-center gap-1.5 px-3 py-1.5 kinetic-gradient text-white text-[11px] font-bold tracking-wide rounded-lg active:scale-95 transition-all cursor-pointer"
           >
-            <Download className="w-3 h-3" />
+            <Download className="w-3.5 h-3.5" />
             {action.label}
           </button>
         )}
@@ -248,15 +243,15 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
           e.stopPropagation();
           handleDismiss();
         }}
-        className="flex items-center justify-center min-w-[44px] min-h-[44px] -mr-2 -mt-2 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors shrink-0 self-start"
+        className="flex items-center justify-center w-7 h-7 -mr-1 -mt-0.5 rounded-lg hover:bg-surface-container-low text-on-surface-dim hover:text-on-surface transition-colors shrink-0 cursor-pointer"
         title="Dismiss notification"
       >
-        <X className="w-4 h-4" />
+        <X className="w-3.5 h-3.5" />
       </button>
 
-      {/* Sleek countdown timer progress bar */}
+      {/* Subtle countdown progress bar */}
       {dur > 0 && (
-        <div className="absolute bottom-0 left-0 right-0 h-1 bg-white/10 overflow-hidden">
+        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-outline-variant overflow-hidden">
           <div 
             className={`h-full ${config.progressBar}`}
             style={{

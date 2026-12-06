@@ -2,6 +2,7 @@ import { FlightLog, User } from '../types';
 import { numberToWords } from '../utils/numberToWords';
 import { MACL_LOGO_BASE64 } from './maclLogoBase64';
 import { serverTimeService } from './serverTimeService';
+import { staffSignatureService } from './staffSignatureService';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -107,6 +108,46 @@ function sanitizeSignatureDataUrl(val?: string | null): string {
     return trimmed;
   }
   return '';
+}
+
+/**
+ * Delivering officer's enrolled digital signature (from the staff signature vault cache).
+ * Prefers the officer recorded on the log; falls back to the logged-in operator.
+ */
+function resolveOfficerStaffId(log: Partial<FlightLog>, operatorUser?: Partial<User>): string | null {
+  const l = log as any;
+  const rawOpId: string = typeof l.operatorId === 'string' ? l.operatorId : '';
+  const nameHint = String(l.officer || l.tacticalOperator || (rawOpId && !rawOpId.startsWith('st-') ? rawOpId : '') || '').toLowerCase().trim();
+  const idHint = rawOpId.toLowerCase().trim();
+
+  // Logged-in user counts only if the log actually belongs to them (or names nobody)
+  if (operatorUser?.id) {
+    const u = operatorUser;
+    if (!nameHint && !idHint) return u.id!;
+    if ((idHint && u.id!.toLowerCase() === idHint) || (nameHint && (u.name || '').toLowerCase().trim() === nameHint)) return u.id!;
+  }
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem('fms_staff_list_v3') : null;
+    if (raw) {
+      const list: any[] = JSON.parse(raw);
+      const m = list.find(s =>
+        (idHint && (String(s.id).toLowerCase() === idHint || String(s.employeeId || '').toLowerCase() === idHint)) ||
+        (nameHint && String(s.name || '').toLowerCase().trim() === nameHint)
+      );
+      if (m?.id) return String(m.id);
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
+function resolveOfficerSignature(log: Partial<FlightLog>, operatorUser?: Partial<User>): string {
+  const id = resolveOfficerStaffId(log, operatorUser);
+  return id ? sanitizeSignatureDataUrl(staffSignatureService.getCached(id)) : '';
+}
+
+/** Warm the signature cache before building an invoice (HTML builders are synchronous). */
+export async function prepareInvoiceSignatures(log: Partial<FlightLog>, operatorUser?: Partial<User>): Promise<void> {
+  await staffSignatureService.prefetch([resolveOfficerStaffId(log, operatorUser)]);
 }
 
 /**
@@ -273,6 +314,7 @@ function resolveG002InvoiceFields(log: Partial<FlightLog>, operatorUser?: Partia
     meterBefore,
     meterAfter,
     deliveringOfficer,
+    deliveringSignature: resolveOfficerSignature(log, operatorUser),
     deliveringDesignation,
     signatureImg,
     signerName,
@@ -681,7 +723,7 @@ export function generateG002InvoiceHtml(log: Partial<FlightLog>, operatorUser?: 
           <div class="sig-col">
             <div class="sig-title">DELIVERED BY</div>
             <div class="sig-draw-box">
-              <span class="sig-badge">${escapeHtml(d.deliveringOfficer)}</span>
+              ${d.deliveringSignature ? `<img class="sig-img" src="${escapeHtml(d.deliveringSignature)}" alt="Officer Signature" />` : `<span class="sig-badge">${escapeHtml(d.deliveringOfficer)}</span>`}
             </div>
             <div class="sig-field">(NAME): <span>${escapeHtml(d.deliveringOfficer)}</span></div>
             <div class="sig-field">(DESIGNATION): <span>${escapeHtml(d.deliveringDesignation)}</span></div>
@@ -887,6 +929,7 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
 
   signerName = escapeHtml(signerName ? signerName.toUpperCase() : 'Authorized Flight Crew Rep');
   signerDesignation = escapeHtml(signerDesignation || 'Captain / Representative');
+  const officerSignatureImg = resolveOfficerSignature(log, operatorUser);
   deliveringOfficer = escapeHtml(deliveringOfficer);
   deliveringDesignation = escapeHtml(deliveringDesignation);
 
@@ -1450,9 +1493,9 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
       <div class="sig-col">
         <div class="sig-title">DELIVERED BY (MACL FUEL SERVICES)</div>
         <div class="sig-pad-box">
-          <div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 24px; color: #1e3a8a; font-style: italic;">
+          ${officerSignatureImg ? `<img src="${escapeHtml(officerSignatureImg)}" alt="Officer Signature" style="max-width:90%;max-height:100%;object-fit:contain;" />` : `<div style="font-family: 'Brush Script MT', cursive, sans-serif; font-size: 24px; color: #1e3a8a; font-style: italic;">
             ${deliveringOfficer}
-          </div>
+          </div>`}
         </div>
         <div class="sig-fields">
           <div class="sig-field-row">
@@ -1693,6 +1736,7 @@ function resolveInvoiceFields(log: Partial<FlightLog>, operatorUser?: Partial<Us
     commencedTime: String(commencedTime),
     overTime: String(overTime),
     deliveringOfficer: String(deliveringOfficer),
+    deliveringSignature: resolveOfficerSignature(log, operatorUser),
     deliveringDesignation: String(deliveringDesignation),
     signatureImg,
     signerName: String(signerName),
@@ -2184,8 +2228,16 @@ async function renderInvoiceToCanvas(log: Partial<FlightLog>, operatorUser?: Par
   // Left signature (Delivering Officer cursive)
   ctx.textAlign = 'center';
   ctx.fillStyle = '#0369a1';
-  ctx.font = 'italic bold 38px Georgia, "Times New Roman", serif';
-  ctx.fillText(fitText(d.deliveringOfficer, sigColW - 48), leftSigX + sigColW / 2, curY + 210);
+  const officerSigEl = d.deliveringSignature ? await loadImageSafe(d.deliveringSignature, 1000) : null;
+  if (officerSigEl) {
+    const maxW = sigColW - 48, maxH = 260;
+    const sc = Math.min(maxW / (officerSigEl.width || 400), maxH / (officerSigEl.height || 150));
+    const dw = (officerSigEl.width || 400) * sc, dh = (officerSigEl.height || 150) * sc;
+    ctx.drawImage(officerSigEl, leftSigX + (sigColW - dw) / 2, curY + 54 + (maxH - dh) / 2, dw, dh);
+  } else {
+    ctx.font = 'italic bold 38px Georgia, "Times New Roman", serif';
+    ctx.fillText(fitText(d.deliveringOfficer, sigColW - 48), leftSigX + sigColW / 2, curY + 210);
+  }
 
   // Right signature (Customer Signature image)
   if (d.signatureImg) {
@@ -2492,8 +2544,16 @@ async function renderG002InvoiceToCanvas(log: Partial<FlightLog>, operatorUser?:
   ctx.strokeRect(leftX + 16, lY + 54, halfSigW - 32, 290);
 
   ctx.fillStyle = '#0369a1';
-  ctx.font = 'italic 700 26px Georgia, serif';
-  ctx.fillText(fitText(d.deliveringOfficer, halfSigW - 48), leftX + 24, lY + 195);
+  const g002OfficerSig = d.deliveringSignature ? await loadImageSafe(d.deliveringSignature, 1000) : null;
+  if (g002OfficerSig) {
+    const maxW = halfSigW - 56, maxH = 262;
+    const sc = Math.min(maxW / (g002OfficerSig.width || 400), maxH / (g002OfficerSig.height || 150));
+    const dw = (g002OfficerSig.width || 400) * sc, dh = (g002OfficerSig.height || 150) * sc;
+    ctx.drawImage(g002OfficerSig, leftX + 16 + (halfSigW - 32 - dw) / 2, lY + 54 + (290 - dh) / 2, dw, dh);
+  } else {
+    ctx.font = 'italic 700 26px Georgia, serif';
+    ctx.fillText(fitText(d.deliveringOfficer, halfSigW - 48), leftX + 24, lY + 195);
+  }
 
   ctx.fillStyle = '#64748b';
   ctx.font = '900 11.5px Arial, Helvetica, sans-serif';
@@ -2816,6 +2876,7 @@ function buildPdfFromJpegBytes(jpegBytes: Uint8Array, imgWidth: number, imgHeigh
  * Generates an actual A4 .pdf File object for the given FlightLog delivery invoice
  */
 export async function generateInvoicePdfFile(log: Partial<FlightLog>, operatorUser?: Partial<User>): Promise<File> {
+  await prepareInvoiceSignatures(log, operatorUser);
   const canvas = await renderInvoiceToCanvas(log, operatorUser);
   const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.92);
   const base64Data = jpegDataUrl.split(',')[1] || '';

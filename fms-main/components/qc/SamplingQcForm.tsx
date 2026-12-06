@@ -452,10 +452,10 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           const active = current === opt.value;
           const activeStyle =
             opt.tone === 'ok'
-              ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+              ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-sm'
               : opt.tone === 'warn'
-              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-400/50 shadow-sm'
-              : 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm';
+              ? 'bg-amber-600 text-white border-amber-400/50 shadow-sm'
+              : 'bg-rose-600 text-white border-rose-400/50 shadow-sm';
           return (
             <button
               key={opt.value}
@@ -615,7 +615,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                     onClick={() => setDrain((prev) => ({ ...prev, finalSampleCB: 'OK' }))}
                     className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                       drain.finalSampleCB === 'OK'
-                        ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                        ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-sm'
                         : 'bg-surface-lowest text-on-surface-dim border-outline'
                     }`}
                   >
@@ -627,7 +627,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                     onClick={() => setDrain((prev) => ({ ...prev, finalSampleCB: 'NOT_OK' }))}
                     className={`py-2 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                       drain.finalSampleCB === 'NOT_OK'
-                        ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                        ? 'bg-rose-600 text-white border-rose-400/50 shadow-sm'
                         : 'bg-surface-lowest text-on-surface-dim border-outline'
                     }`}
                   >
@@ -759,7 +759,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-sky-600 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>{isOfficerForm ? 'O-003-I PDF' : 'O-003 PDF'}</span>
@@ -1023,7 +1023,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   onClick={() => setHdSample((prev) => ({ ...prev, finalSampleCB: 'OK' }))}
                   className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                     hdSample.finalSampleCB === 'OK'
-                      ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                      ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-sm'
                       : 'bg-surface-lowest text-on-surface-dim border-outline'
                   }`}
                 >
@@ -1035,7 +1035,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   onClick={() => setHdSample((prev) => ({ ...prev, finalSampleCB: 'NOT_OK' }))}
                   className={`py-2.5 rounded-xl text-[10px] font-black uppercase border cursor-pointer disabled:opacity-60 ${
                     hdSample.finalSampleCB === 'NOT_OK'
-                      ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                      ? 'bg-rose-600 text-white border-rose-400/50 shadow-sm'
                       : 'bg-surface-lowest text-on-surface-dim border-outline'
                   }`}
                 >
@@ -1259,6 +1259,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
           designationPresets={[]}
           signatureDataUrl={signatureDataUrl}
           onSignatureChange={setSignatureDataUrl}
+          staffSignerId={user.id}
           disabled={isLocked}
           lockSignerInfo
           required

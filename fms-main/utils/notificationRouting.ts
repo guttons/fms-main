@@ -103,6 +103,9 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
   } else if (alertType === 'FORECAST_ADVISORY') {
     targetView = 'forecasting';
     title = 'Live Forecast Advisory';
+  } else if (msgLower.includes('qc review') || msgLower.includes('daily equipment check') || msgLower.includes('daily qc') || msgLower.includes('sampling qc')) {
+    targetView = 'qc-checks';
+    title = vehicleId ? `QC Update: ${vehicleId}` : 'Quality Control Update';
   } else if (msgLower.includes('replenish') || msgLower.includes('bridging') || (vehicleId && vehicleId.startsWith('RF-'))) {
     targetView = 'bridging';
     title = vehicleId ? `Replenishment Request: ${vehicleId}` : 'Refueller Replenishment';
@@ -134,7 +137,14 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
 
   const requiresFullscreen = alertRequiresFullScreen(alert);
 
-  const qcForm = alert.metadata?.qcForm || undefined;
+  const qcForm =
+    alert.metadata?.qcForm ||
+    (alertType === 'QC_REVIEW_REQUIRED' ||
+    alertType === 'QC_DEFECT_ALERT' ||
+    msgLower.includes('qc review') ||
+    msgLower.includes('review and sign off')
+      ? 'review'
+      : undefined);
   const params = new URLSearchParams();
   params.set('view', targetView);
   if (alert.id) params.set('alertId', alert.id);

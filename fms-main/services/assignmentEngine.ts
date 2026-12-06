@@ -68,16 +68,36 @@ export function getTeamWeight(team?: string): number {
 }
 
 /**
- * Fetches historical assignments across domestic, equipment, and shift briefing tables.
+ * Fetches historical assignments across domestic, equipment, and shift briefing tables,
+ * strictly excluding the currently active (currentDate, currentShift) and any future dates
+ * so clicking Auto-Assign multiple times on the same shift never re-rotates against itself.
  */
 export async function fetchStaffAssignmentHistory(
-  knownStaffIds: string[]
+  knownStaffIds: string[],
+  currentDate?: string,
+  currentShift?: BriefingShift
 ): Promise<Map<string, StaffAssignmentHistory>> {
   const historyMap = new Map<string, StaffAssignmentHistory>();
 
   knownStaffIds.forEach(id => {
     historyMap.set(id, { staffId: id });
   });
+
+  const currentShiftWeight = currentShift ? getShiftWeight(currentShift) : 0;
+
+  // Returns true ONLY if (rowDate, rowShift) is strictly BEFORE (currentDate, currentShift).
+  // When rowShift is omitted (e.g. tables without a shift column), any row on or after currentDate is excluded.
+  const isStrictlyPrior = (rowDate?: string, rowShift?: string): boolean => {
+    if (!rowDate) return false;
+    if (!currentDate) return true;
+    const cleanRowDate = String(rowDate).split('T')[0];
+    const cleanCurrDate = String(currentDate).split('T')[0];
+    if (cleanRowDate < cleanCurrDate) return true;
+    if (cleanRowDate > cleanCurrDate) return false;
+    // Same date: only earlier shifts in the same day count as prior history
+    if (!rowShift || currentShiftWeight <= 1) return false;
+    return getShiftWeight(rowShift) < currentShiftWeight;
+  };
 
   try {
     const [domesticRes, equipmentRes, briefingRes] = await Promise.all([
@@ -101,15 +121,18 @@ export async function fetchStaffAssignmentHistory(
     const dateToShiftMap = new Map<string, BriefingShift>();
     if (briefingRes.data) {
       briefingRes.data.forEach((b: any) => {
+        if (!b.date) return;
+        const shift = (b.shift as BriefingShift) || 'Morning';
+        if (!isStrictlyPrior(b.date, shift)) return;
+
         if (b.date && b.shift) {
-          dateToShiftMap.set(b.date, b.shift as BriefingShift);
+          dateToShiftMap.set(b.date, shift);
         }
 
         // Check if briefing stored domesticTeams
         const dTeams = b.staff_assignments?.domesticTeams;
         if (Array.isArray(dTeams) && b.date) {
           dTeams.forEach((t: any) => {
-            const shift = (b.shift as BriefingShift) || 'Morning';
             [t.op1, t.op2].filter(Boolean).forEach((sId: string) => {
               const curr = historyMap.get(sId) || { staffId: sId };
               if (!curr.lastDomestic || curr.lastDomestic.date < b.date) {
@@ -128,7 +151,6 @@ export async function fetchStaffAssignmentHistory(
         const eqAssigns = b.staff_assignments?.equipmentAssignments;
         if (eqAssigns && typeof eqAssigns === 'object' && b.date) {
           Object.entries(eqAssigns).forEach(([eqId, assign]: [string, any]) => {
-            const shift = (b.shift as BriefingShift) || 'Morning';
             const staffIds = [assign?.op1, assign?.op2].filter(Boolean);
             staffIds.forEach((sId: string) => {
               const curr: StaffAssignmentHistory = historyMap.get(sId) || { staffId: sId };
@@ -149,7 +171,6 @@ export async function fetchStaffAssignmentHistory(
         // Check Jet Transfer task in briefing
         const jt = b.staff_assignments?.jetTransfer;
         if (jt && b.date) {
-          const shift = (b.shift as BriefingShift) || 'Morning';
           [jt.op1, jt.op2].filter(Boolean).forEach((sId: string) => {
             const curr: StaffAssignmentHistory = historyMap.get(sId) || { staffId: sId };
             if (!curr.lastJetTransfer || curr.lastJetTransfer.date < b.date) {
@@ -163,12 +184,11 @@ export async function fetchStaffAssignmentHistory(
         const dAssigns = b.staff_assignments?.dieselAssignments;
         if (dAssigns && typeof dAssigns === 'object' && b.date) {
           Object.entries(dAssigns).forEach(([eqId, assign]: [string, any]) => {
-            const shift = (b.shift as BriefingShift) || 'Evening';
             const staffIds = [assign?.op1, assign?.op2].filter(Boolean);
             staffIds.forEach((sId: string) => {
               const curr: StaffAssignmentHistory = historyMap.get(sId) || { staffId: sId };
               if (!curr.lastDiesel || curr.lastDiesel.date < b.date) {
-                curr.lastDiesel = { date: b.date, shift, equipmentId: eqId };
+                curr.lastDiesel = { date: b.date, shift: shift || 'Evening', equipmentId: eqId };
                 historyMap.set(sId, curr);
               }
             });
@@ -178,22 +198,21 @@ export async function fetchStaffAssignmentHistory(
         // Check Stock assignment in briefing
         const stAssign = b.staff_assignments?.stockAssignment;
         if (stAssign?.staffId && b.date) {
-          const shift = (b.shift as BriefingShift) || 'Night';
           const sId = stAssign.staffId;
           const curr: StaffAssignmentHistory = historyMap.get(sId) || { staffId: sId };
           if (!curr.lastStock || curr.lastStock.date < b.date) {
-            curr.lastStock = { date: b.date, shift };
+            curr.lastStock = { date: b.date, shift: shift || 'Night' };
             historyMap.set(sId, curr);
           }
         }
       });
     }
 
-    // Process domestic_assignments table
+    // Process domestic_assignments table (no shift column -> strictly prior dates only)
     if (domesticRes.data) {
       domesticRes.data.forEach((row: any) => {
         const d = row.assignment_date;
-        if (!d) return;
+        if (!isStrictlyPrior(d)) return;
         const shift: BriefingShift = dateToShiftMap.get(d) || 'Morning';
         const team = row.team_name || 'Team 1';
 
@@ -209,11 +228,11 @@ export async function fetchStaffAssignmentHistory(
       });
     }
 
-    // Process equipment_assignments table
+    // Process equipment_assignments table (strictly prior dates only)
     if (equipmentRes.data) {
       equipmentRes.data.forEach((row: any) => {
         const d = row.assignment_date;
-        if (!d) return;
+        if (!isStrictlyPrior(d)) return;
         const shift: BriefingShift = dateToShiftMap.get(d) || (row.shift_type === 'DIESEL' ? 'Evening' : 'Morning');
         const eqId = row.equipment_id;
 
@@ -465,9 +484,25 @@ export function runAutoAssignDomestic(params: {
   const sortedOps = sortDomesticCandidates(eligibleOps, historyMap);
   const sortedOffs = sortDomesticCandidates(eligibleOffs, historyMap);
 
-  // Allocate into cyclic slots
+  // Allocate operators into cyclic slots first
   const opSlotAllocations = allocateCyclicTeamSlots(sortedOps, historyMap, targetTeamNames);
-  const offSlotAllocations = allocateCyclicTeamSlots(sortedOffs, historyMap, targetTeamNames);
+
+  // When fewer officers than teams exist, prioritize pairing officers onto teams that already have an operator
+  // so active teams (e.g. Team 1) get a complete Operator + Officer pair rather than half-empty teams.
+  let offSlotAllocations: Record<string, string>;
+  if (sortedOffs.length > 0 && sortedOffs.length < targetTeamNames.length) {
+    const teamsWithOp = targetTeamNames.filter(t => Boolean(opSlotAllocations[t]));
+    const teamsWithoutOp = targetTeamNames.filter(t => !opSlotAllocations[t]);
+    const prioritizedForOffs = [...teamsWithOp, ...teamsWithoutOp];
+    const primaryTargetTeams = prioritizedForOffs.slice(0, sortedOffs.length);
+    const allocatedPrimary = allocateCyclicTeamSlots(sortedOffs, historyMap, primaryTargetTeams);
+    offSlotAllocations = {};
+    targetTeamNames.forEach(t => {
+      offSlotAllocations[t] = allocatedPrimary[t] || '';
+    });
+  } else {
+    offSlotAllocations = allocateCyclicTeamSlots(sortedOffs, historyMap, targetTeamNames);
+  }
 
   return targetTeamNames.map((name, idx) => ({
     id: `t${name.replace(/\D/g, '') || (idx + 1)}`,
@@ -613,7 +648,7 @@ export function runAutoAssignDaily(params: {
 
   // Filter for unassigned units so existing assignments are preserved
   const unassignedRf = rfUnits.filter(unit => !assignments[unit.id] || (!assignments[unit.id].op1 && !assignments[unit.id].op2));
-  const unassignedHd = hdUnits.filter(unit => !assignments[unit.id] || !assignments[unit.id].op1);
+  const unassignedHd = hdUnits.filter(unit => !assignments[unit.id] || (!assignments[unit.id].op1 && !assignments[unit.id].op2));
 
   // Assign RF units to operators (op1) AND officers (op2)
   unassignedRf.forEach((unit, idx) => {
@@ -622,10 +657,16 @@ export function runAutoAssignDaily(params: {
     assignments[unit.id] = { op1: assignedOp, op2: assignedOff };
   });
 
-  // Assign HD units to hydrant officers (op1), op2 is empty
+  // Assign HD units to 2 staff: Operator (op1) AND Officer / Hydrant Officer (op2)
+  const hdOfficerPool = sortedHydrant.length > 0 ? sortedHydrant : sortedOffs;
+  const hdOperatorPool = sortedOps.length > 0 ? sortedOps : hdOfficerPool;
   unassignedHd.forEach((unit, idx) => {
-    const assignedStaff = sortedHydrant.length > 0 ? sortedHydrant[idx % sortedHydrant.length] : '';
-    assignments[unit.id] = { op1: assignedStaff, op2: '' };
+    const assignedOp = hdOperatorPool.length > 0 ? hdOperatorPool[idx % hdOperatorPool.length] : '';
+    let assignedOff = hdOfficerPool.length > 0 ? hdOfficerPool[idx % hdOfficerPool.length] : '';
+    if (assignedOff && assignedOff === assignedOp && hdOfficerPool.length > 1) {
+      assignedOff = hdOfficerPool[(idx + 1) % hdOfficerPool.length];
+    }
+    assignments[unit.id] = { op1: assignedOp, op2: assignedOff };
   });
 
   return assignments;

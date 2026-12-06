@@ -19,7 +19,7 @@ import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice, getInvoiceEmailDetails } from '../services/invoicePdfService';
 import { EmailDispatchModal } from './EmailDispatchModal';
 import { useFuelDispatch } from '../hooks/useFuelDispatch';
-import { useFinanceData, FuelRateRecord } from '../context/FinanceDataContext';
+import { useFinanceData, FuelRateRecord, getCustomerBalanceLiters } from '../context/FinanceDataContext';
 
 interface IntoPlaneProps {
     user: User;
@@ -1082,7 +1082,7 @@ const ScreenDashboard: React.FC<{
                                   {!isDomesticOrAdhoc && (
                                     <div 
                                       onClick={canEditStand ? (e) => { e.stopPropagation(); setEditingJob(job); } : undefined}
-                                      className={`flex items-center justify-center bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider shrink-0 ${
+                                      className={`flex items-center justify-center bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider shrink-0 ${
                                           canEditStand ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500' : ''
                                       }`}
                                       title={canEditStand ? "Click to edit aircraft & stand" : undefined}
@@ -1315,10 +1315,10 @@ const ScreenDashboard: React.FC<{
                                            }}
                                             className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg sm:rounded-xl flex items-center justify-center transition-all border shadow-sm cursor-pointer active:scale-95 ${
                                                 isAssignedToMe
-                                                    ? 'bg-violet-500/10 text-violet-400 border-violet-500/25 hover:bg-violet-500/20'
+                                                    ? 'bg-violet-500/10 text-violet-600 border-violet-500/30 hover:bg-violet-500/20'
                                                     : isWatched
-                                                    ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 shadow-sm hover:bg-emerald-500/20'
-                                                    : 'bg-surface-container-high/40 text-on-surface-dim hover:text-on-surface hover:bg-surface-container border-outline'
+                                                    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30 shadow-sm hover:bg-emerald-500/20'
+                                                    : 'bg-surface-container-low text-on-surface-dim hover:text-on-surface hover:bg-surface-container-highest border-outline'
                                             }`}
                                             title={
                                                 isAssignedToMe
@@ -1329,11 +1329,11 @@ const ScreenDashboard: React.FC<{
                                             }
                                         >
                                             {isAssignedToMe ? (
-                                                <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-violet-400" />
+                                                <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-violet-600" />
                                             ) : isWatched ? (
-                                                <BellRing className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+                                                <BellRing className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
                                             ) : (
-                                                <BellOff className="w-4 h-4 sm:w-5 sm:h-5 opacity-40 hover:opacity-70 transition-opacity" />
+                                                <BellOff className="w-4 h-4 sm:w-5 sm:h-5 opacity-70 hover:opacity-100 transition-opacity" />
                                             )}
                                         </button>
 
@@ -2081,16 +2081,16 @@ const ScreenTimestamps: React.FC<{
               </div>
 
               {isAutoJetA1 && !isPaperMode ? (
-                <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
+                <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
                   <div className="text-4xl sm:text-5xl font-mono font-black text-error">
                     {activeFlight?.deliveryNumber || previewNextTicketNumber('JET_A1')}
                   </div>
-                  <span className="text-[9px] font-black text-on-surface-dim opacity-50 uppercase tracking-widest bg-surface-container-low px-3 py-1.5 rounded-xl border border-outline shrink-0">
+                  <span className="text-[9px] font-black text-on-surface-dim opacity-60 uppercase tracking-widest bg-surface-container-low px-3 py-1.5 rounded-xl border border-outline shrink-0">
                     System Assigned
                   </span>
                 </div>
               ) : isPaperMode && isAutoPaper ? (
-                <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
+                <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
                   <div className="text-4xl sm:text-5xl font-mono font-black text-success">
                     {activeFlight?.deliveryNumber || previewNextTicketNumber('PAPER_OFFLINE')}
                   </div>
@@ -2099,8 +2099,8 @@ const ScreenTimestamps: React.FC<{
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 max-w-full overflow-hidden">
-                    <span className="text-2xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-30 shrink-0">
+                <div className="flex items-center gap-2 max-w-full overflow-hidden px-4 py-2 bg-surface-dim border border-outline rounded-2xl focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
+                    <span className="text-2xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-40 shrink-0">
                       {isPaperMode ? 'MLE-P-' : 'MLE-'}
                     </span>
                     <input 
@@ -2109,7 +2109,7 @@ const ScreenTimestamps: React.FC<{
                         disabled={isReadOnly(user.role)}
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        className="flex-1 min-w-0 text-5xl font-mono font-black py-2 bg-transparent outline-none border-b-2 border-outline focus:border-primary transition-all text-error placeholder:text-error/20"
+                        className="flex-1 min-w-0 text-5xl font-mono font-black py-1 bg-transparent outline-none transition-all text-error placeholder:text-error/30"
                         placeholder="000000"
                         value={
                           isPaperMode
@@ -2177,17 +2177,21 @@ const ScreenTimestamps: React.FC<{
                     )}
                 </div>
                 <div className="flex flex-col gap-3">
-                    <div className="flex items-center gap-2 max-w-full overflow-hidden">
+                    <div className={`flex items-center gap-2 max-w-full overflow-hidden px-4 py-2 bg-surface-dim border rounded-2xl transition-all focus-within:ring-4 ${
+                        showValidationErrors && !isPitValid
+                            ? 'border-error focus-within:ring-error/15'
+                            : 'border-outline focus-within:border-primary focus-within:ring-primary/10'
+                    }`}>
                         <span className={`text-2xl sm:text-3xl font-mono font-black shrink-0 ${
-                            showValidationErrors && !isPitValid ? 'text-error opacity-60' : 'text-primary opacity-30'
+                            showValidationErrors && !isPitValid ? 'text-error opacity-60' : 'text-primary opacity-40'
                         }`}>J</span>
                         <input 
                             type="text" 
                             disabled={isReadOnly(user.role)}
-                            className={`flex-1 min-w-0 text-5xl font-mono font-black py-2 bg-transparent outline-none border-b-2 transition-all uppercase ${
+                            className={`flex-1 min-w-0 text-5xl font-mono font-black py-1 bg-transparent outline-none transition-all uppercase ${
                                 showValidationErrors && !isPitValid 
-                                    ? 'border-error text-error placeholder:text-error/20' 
-                                    : 'border-outline focus:border-primary text-primary placeholder:text-primary/10'
+                                    ? 'text-error placeholder:text-error/30' 
+                                    : 'text-primary placeholder:text-primary/35'
                             }`}
                             placeholder="000-0"
                             value={activeFlight?.pitNumber?.startsWith('J') ? activeFlight.pitNumber.substring(1) : (activeFlight?.pitNumber || '')}
@@ -2310,8 +2314,8 @@ const ScreenTimestamps: React.FC<{
                       ${activeFlight?.timestampArrived 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : isReadOnly(user.role)
-                              ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                              : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                              ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                              : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                   `}
               >
                   <div className="relative z-10">
@@ -2343,7 +2347,7 @@ const ScreenTimestamps: React.FC<{
                           disabled={isReadOnly(user.role)}
                           value={activeFlight?.timestampArrived ? getLocalTimeValue(activeFlight.timestampArrived) : ''}
                           onChange={(val) => setManualTime('timestampArrived', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30"
+                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
                       />
                   </div>
               </div>
@@ -2358,8 +2362,8 @@ const ScreenTimestamps: React.FC<{
                       ${activeFlight?.timestampPosition 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : (!activeFlight?.timestampArrived || isReadOnly(user.role))
-                              ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                              : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                              ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                              : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                   `}
               >
                   <div className="relative z-10">
@@ -2391,7 +2395,7 @@ const ScreenTimestamps: React.FC<{
                           disabled={!activeFlight?.timestampArrived || isReadOnly(user.role)}
                           value={activeFlight?.timestampPosition ? getLocalTimeValue(activeFlight.timestampPosition) : ''}
                           onChange={(val) => setManualTime('timestampPosition', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30 disabled:opacity-40"
+                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
@@ -2406,8 +2410,8 @@ const ScreenTimestamps: React.FC<{
                       ${activeFlight?.timestampStart 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : (!activeFlight?.timestampPosition || isReadOnly(user.role))
-                              ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                              : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                              ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                              : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                   `}
               >
                   <div className="relative z-10">
@@ -2439,7 +2443,7 @@ const ScreenTimestamps: React.FC<{
                           disabled={!activeFlight?.timestampPosition || isReadOnly(user.role)}
                           value={activeFlight?.timestampStart ? getLocalTimeValue(activeFlight.timestampStart) : ''}
                           onChange={(val) => setManualTime('timestampStart', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30 disabled:opacity-40"
+                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
@@ -2467,7 +2471,7 @@ const ScreenTimestamps: React.FC<{
           className={`mt-6 w-full text-white p-4 lg:p-6 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center active:scale-95 transition-all shadow-premium cursor-pointer ${
             isFormValid 
               ? 'kinetic-gradient hover:opacity-95' 
-              : 'bg-gradient-to-r from-slate-700 to-slate-800 opacity-90 hover:opacity-100 border border-outline'
+              : 'bg-slate-700 opacity-90 hover:opacity-100 border border-outline'
           }`}
       >
           Proceed to Metering <ChevronRight className="ml-3 w-5 h-5" />
@@ -2561,8 +2565,8 @@ const ScreenMetering: React.FC<{
                       ${activeFlight?.timestampInitialEnd 
                           ? 'bg-success/5 border-success text-on-surface' 
                           : (activeFlight?.meterOpen === undefined || isReadOnly(user.role))
-                              ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                              : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                              ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                              : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                   `}
               >
                   <div className="relative z-10">
@@ -2587,7 +2591,7 @@ const ScreenMetering: React.FC<{
                           disabled={activeFlight?.meterOpen === undefined || isReadOnly(user.role)}
                           value={activeFlight?.timestampInitialEnd ? getLocalTimeValue(activeFlight.timestampInitialEnd) : ''}
                           onChange={(val) => setManualTime('timestampInitialEnd', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30 disabled:opacity-40"
+                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
@@ -2643,8 +2647,8 @@ const ScreenMetering: React.FC<{
                                     ${activeFlight?.timestampFinalStart 
                                         ? 'bg-success/5 border-success text-on-surface' 
                                         : isReadOnly(user.role)
-                                            ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                                            : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                                            ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                                            : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                                 `}
                             >
                                 <div className="relative z-10">
@@ -2669,7 +2673,7 @@ const ScreenMetering: React.FC<{
                                         disabled={isReadOnly(user.role)}
                                         value={activeFlight?.timestampFinalStart ? getLocalTimeValue(activeFlight.timestampFinalStart) : ''}
                                         onChange={(val) => setManualTime('timestampFinalStart', val)}
-                                        className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30"
+                                        className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
                                     />
                                 </div>
                             </div>
@@ -2684,8 +2688,8 @@ const ScreenMetering: React.FC<{
                                     ${activeFlight?.timestampFinalEnd 
                                         ? 'bg-success/5 border-success text-on-surface' 
                                         : isReadOnly(user.role)
-                                            ? 'bg-surface-container-low border-outline opacity-40 cursor-not-allowed'
-                                            : 'bg-surface-container-lowest border-outline hover:border-primary active:scale-[0.98]'}
+                                            ? 'bg-surface-dim border-outline opacity-40 cursor-not-allowed'
+                                            : 'bg-surface-dim border-outline hover:border-primary active:scale-[0.98]'}
                                 `}
                             >
                                 <div className="relative z-10">
@@ -2710,7 +2714,7 @@ const ScreenMetering: React.FC<{
                                         disabled={isReadOnly(user.role)}
                                         value={activeFlight?.timestampFinalEnd ? getLocalTimeValue(activeFlight.timestampFinalEnd) : ''}
                                         onChange={(val) => setManualTime('timestampFinalEnd', val)}
-                                        className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30"
+                                        className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
                                     />
                                 </div>
                             </div>
@@ -2719,7 +2723,7 @@ const ScreenMetering: React.FC<{
                 )}
           </div>
 
-          <div className="mt-4 p-4 lg:p-8 bg-surface-dim/30 rounded-[32px] lg:rounded-[40px] border border-outline">
+          <div className="mt-4 py-2">
                <label className="block text-[10px] font-black text-on-surface uppercase mb-6 tracking-widest text-center opacity-60">Manual Volume Entry (L)</label>
                <div className="relative w-full max-w-md mx-auto">
                    <input 
@@ -2727,7 +2731,7 @@ const ScreenMetering: React.FC<{
                        inputMode="numeric"
                        pattern="[0-9,]*"
                        disabled={isReadOnly(user.role)}
-                       className="w-full px-6 lg:px-10 py-4 lg:py-6 bg-surface-lowest border border-outline/50 rounded-[24px] lg:rounded-[32px] text-4xl sm:text-6xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary transition-all font-mono disabled:opacity-50"
+                       className="w-full px-6 lg:px-10 py-4 lg:py-6 bg-surface-dim border border-outline rounded-[24px] lg:rounded-[32px] text-4xl sm:text-6xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all font-mono placeholder:text-on-surface-dim/40 disabled:opacity-50"
                        placeholder="0,000"
                        value={activeFlight?.volume ? activeFlight.volume.toLocaleString() : ''}
                        onChange={(e) => {
@@ -2802,7 +2806,7 @@ const ScreenQC: React.FC<{
         </button>
         <h2 className="text-on-surface text-xl sm:text-2xl font-black mb-8 tracking-tighter uppercase px-2 sm:px-0">JIG <span className="text-primary italic">Compliance Protocol</span></h2>
 
-        <div className="space-y-6 p-2 sm:p-8 sm:card-premium sm:border sm:border-outline sm:shadow-inner bg-transparent sm:bg-surface-container-lowest rounded-none sm:rounded-3xl border-0">
+        <div className="space-y-6 p-2 sm:p-0 bg-transparent border-0">
            <div className="space-y-4">
              {['panelCheck', 'walkAroundCheck', 'appearanceCheck', 'waterCheck'].map((check) => {
                  const isChecked = !!activeFlight?.[check as keyof FlightLog];
@@ -2925,7 +2929,7 @@ const ScreenQC: React.FC<{
                               disabled={isReadOnly(user.role)}
                               value={activeFlight?.timestampClearance && getLocalTimeValue ? getLocalTimeValue(activeFlight.timestampClearance) : ''}
                               onChange={(val) => setManualTime ? setManualTime('timestampClearance', val) : undefined}
-                              className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/30"
+                              className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
                           />
                       </div>
                   </div>
@@ -4197,7 +4201,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
 
 
   return (
-    <div className="min-h-full flex flex-col bg-surface-container-lowest transition-colors duration-500">
+    <div className="min-h-full flex flex-col bg-surface transition-colors duration-500">
         <MobileHeader 
           user={user} 
           isOnline={isOnline} 
@@ -4676,22 +4680,21 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-4 ml-auto">
-                  <div className="text-right">
-                    <span className="block text-[8px] font-black uppercase tracking-widest text-on-surface-dim opacity-60">
-                      Live Balance (Auto-Deduct)
-                    </span>
-                    <span className="text-xs sm:text-sm font-mono font-black text-emerald-400">
-                      ${(activeAccountResolution.customer.classification === 'ADVANCE'
-                        ? activeAccountResolution.customer.advanceBalance
-                        : activeAccountResolution.customer.runningBalance
-                      ).toLocaleString()}
-                      {activeAccountResolution.customer.balanceLiters
-                        ? ` • ${activeAccountResolution.customer.balanceLiters.toLocaleString()} L`
-                        : ''}
-                    </span>
-                  </div>
-                </div>
+                {(() => {
+                  const balanceLiters = getCustomerBalanceLiters(activeAccountResolution.customer);
+                  return (
+                    <div className="flex items-center gap-4 ml-auto">
+                      <div className="text-right">
+                        <span className="block text-[8px] font-black uppercase tracking-widest text-on-surface-dim opacity-60">
+                          Balance Litres (Auto-Deduct)
+                        </span>
+                        <span className={`text-xs sm:text-sm font-mono font-black ${balanceLiters > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                          {balanceLiters.toLocaleString()} L
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
             {currentScreen === 'dashboard' && (
@@ -4951,25 +4954,25 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                   </div>
                 </div>
 
-                {completedAccountResolution.customer && (
-                  <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
-                    <div>
-                      <span className="block text-[8px] font-black uppercase tracking-widest text-emerald-400">
-                        Real-Time Account Balance Deducted
-                      </span>
-                      <span className="text-xs font-black text-on-surface">
-                        {completedAccountResolution.customer.name}
-                        {completedAccountResolution.airlineHolding ? ` (${completedAccountResolution.airlineHolding.code})` : ''}
+                {completedAccountResolution.customer && (() => {
+                  const balanceLiters = getCustomerBalanceLiters(completedAccountResolution.customer);
+                  return (
+                    <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="block text-[8px] font-black uppercase tracking-widest text-emerald-400">
+                          Real-Time Account Balance Deducted
+                        </span>
+                        <span className="text-xs font-black text-on-surface">
+                          {completedAccountResolution.customer.name}
+                          {completedAccountResolution.airlineHolding ? ` (${completedAccountResolution.airlineHolding.code})` : ''}
+                        </span>
+                      </div>
+                      <span className={`text-xs font-mono font-black shrink-0 ${balanceLiters > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        Bal: {balanceLiters.toLocaleString()} L
                       </span>
                     </div>
-                    <span className="text-xs font-mono font-black text-emerald-400">
-                      Bal: ${(completedAccountResolution.customer.classification === 'ADVANCE'
-                        ? completedAccountResolution.customer.advanceBalance
-                        : completedAccountResolution.customer.runningBalance
-                      ).toLocaleString()}
-                    </span>
-                  </div>
-                )}
+                  );
+                })()}
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div className="p-3 rounded-xl bg-surface-container-lowest border border-outline/20">

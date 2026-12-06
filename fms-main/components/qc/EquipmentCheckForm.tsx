@@ -503,7 +503,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 onClick={() => setItemStatus(item.key, 'OK')}
                 className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                   item.status === 'OK'
-                    ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                    ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-sm'
                     : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-success/50 hover:text-success'
                 }`}
               >
@@ -517,7 +517,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 onClick={() => setItemStatus(item.key, 'DEFECTIVE')}
                 className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                   item.status === 'DEFECTIVE'
-                    ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                    ? 'bg-rose-600 text-white border-rose-400/50 shadow-sm'
                     : 'bg-surface-lowest text-on-surface-dim border-outline hover:border-error/50 hover:text-error'
                 }`}
               >
@@ -747,7 +747,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 <button
                   type="button"
                   onClick={() => handleExportPdf()}
-                  className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-sky-600 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>PDF</span>
@@ -949,7 +949,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
             <div className="w-full h-2 bg-surface-dim rounded-full overflow-hidden border border-outline/40">
               <div
                 className={`h-full transition-all duration-500 ${
-                  stats.defectCount > 0 ? 'bg-amber-500' : stats.pct === 100 ? 'bg-gradient-to-r from-emerald-500 to-green-500' : 'bg-primary'
+                  stats.defectCount > 0 ? 'bg-amber-500' : stats.pct === 100 ? 'bg-emerald-600' : 'bg-primary'
                 }`}
                 style={{ width: `${stats.pct}%` }}
               />
@@ -997,7 +997,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 <button
                   type="button"
                   onClick={() => markSectionAllOk('A')}
-                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-emerald-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
                   <span>Mark Section A OK</span>
@@ -1034,7 +1034,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
                 <button
                   type="button"
                   onClick={() => markSectionAllOk('B')}
-                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="w-full sm:w-auto justify-center px-3.5 py-2 sm:py-1.5 rounded-xl bg-emerald-600 hover:brightness-110 text-white border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
                   <span>Mark Section B OK</span>
@@ -1130,6 +1130,7 @@ export const EquipmentCheckForm: React.FC<EquipmentCheckFormProps> = ({
               designationPresets={[]}
               signatureDataUrl={signatureDataUrl}
               onSignatureChange={setSignatureDataUrl}
+              staffSignerId={user.id}
               disabled={isLocked}
               lockSignerInfo
               required

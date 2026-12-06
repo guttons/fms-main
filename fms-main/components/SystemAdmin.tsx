@@ -22,6 +22,7 @@ import { InternationalScheduleTab } from './InternationalScheduleTab';
 import { ActivityLogTab } from './ActivityLogTab';
 import { TicketSettingsTab } from './TicketSettingsTab';
 import { RoleManagerTab } from './RoleManagerTab';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tab = 'staff' | 'equipment' | 'tanks' | 'vessels' | 'flight-master' | 'intl-schedule' | 'activity-log' | 'ticket-settings' | 'role-manager';
@@ -1498,6 +1499,8 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
     setConfirm({ open: true, message, onConfirm });
   }, []);
 
+  const navPill = useSlidingPill(activeTab);
+
   const tabs: { key: Tab; label: string; icon: React.ReactNode }[] = [
     { key: 'staff', label: 'Staff Management', icon: <Users className="w-4 h-4" /> },
     { key: 'role-manager', label: 'Role Manager', icon: <ShieldCheck className="w-4 h-4" /> },
@@ -1538,7 +1541,11 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
       {/* Responsive Tab Navigation: Icon-only with tooltips on mobile; Centered Icon+Label on desktop */}
       <div className="bg-surface-container-lowest rounded-2xl border border-outline/40 shadow-sm">
         <div className="border-b border-outline p-1.5 sm:p-3 bg-surface-container-low/40 w-full rounded-t-2xl">
-          <div className="grid grid-cols-9 md:flex md:items-center md:justify-center gap-1 md:gap-1.5">
+          <div ref={navPill.containerRef} className="relative grid grid-cols-9 md:flex md:items-center md:justify-center gap-1 md:gap-1.5">
+            <div
+              className="absolute top-0 bottom-0 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              style={{ left: navPill.style.left, width: navPill.style.width, opacity: navPill.style.opacity }}
+            />
             {tabs.map((tab, idx) => {
               const isSelected = activeTab === tab.key;
               const isFirst = idx === 0;
@@ -1553,6 +1560,7 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
               return (
                 <button
                   key={tab.key}
+                  ref={navPill.setItemRef(tab.key)}
                   type="button"
                   title={tab.label}
                   aria-label={tab.label}
@@ -1560,10 +1568,10 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
                     setActiveTab(tab.key);
                     triggerTooltip(tab.key);
                   }}
-                  className={`relative shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-1 md:px-3 lg:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-all rounded-xl whitespace-nowrap cursor-pointer ${
+                  className={`relative z-10 shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-1 md:px-3 lg:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-colors rounded-xl whitespace-nowrap cursor-pointer ${
                     isSelected
-                      ? 'kinetic-gradient text-white shadow-premium'
-                      : 'text-on-surface-dim hover:bg-surface-dim hover:text-on-surface'
+                      ? 'text-white'
+                      : 'text-on-surface-dim hover:text-on-surface'
                   }`}
                 >
                   {activeTooltip === tab.key && (

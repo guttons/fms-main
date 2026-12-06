@@ -277,7 +277,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
 
       <div className="min-h-full w-full flex flex-col items-center justify-center p-4 py-8 sm:py-12 relative z-10">
         <div
-          className={`my-auto max-w-md w-full bg-surface p-8 sm:p-12 lg:p-14 border border-outline shadow-premium rounded-[36px] sm:rounded-[48px] relative z-10 fade-in ${
+          className={`my-auto max-w-md w-full bg-surface-container-lowest p-8 sm:p-12 lg:p-14 border border-outline shadow-premium rounded-[36px] sm:rounded-[48px] relative z-10 fade-in ${
             shake ? 'animate-shake' : ''
           }`}
         >
@@ -614,8 +614,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin }) => {
             )}
           </div>
 
-          <div className="mt-12 text-center">
-            <p className="text-[9px] font-black text-on-surface-dim opacity-20 uppercase tracking-[0.6em]">
+          <div className="mt-10 flex flex-col items-center gap-2.5 text-center">
+            <span
+              role="img"
+              aria-label="Maldives Airports Company Ltd"
+              className="h-10 sm:h-11 macl-logo-masked opacity-85 select-none"
+            />
+            <p className="text-[9px] font-black text-on-surface-dim opacity-35 uppercase tracking-[0.6em]">
               MACL FUEL SERVICES
             </p>
           </div>

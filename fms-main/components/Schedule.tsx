@@ -1516,7 +1516,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               {/* Yellow gradient stand badge */}
                               <div 
                                 onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                                className={`bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
+                                className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
                                   isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500 shadow-md' : ''
                                 }`}
                                 title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
@@ -1707,7 +1707,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             {/* Yellow gradient stand badge */}
                             <div 
                               onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                              className={`bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
+                              className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
                                 isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500' : ''
                               }`}
                               title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}

@@ -16,7 +16,7 @@
     <!-- PWA Core -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#0b121f" />
+    <meta name="theme-color" content="#070d18" />
     <meta name="color-scheme" content="dark light" />
 
     <!-- iOS PWA -->
@@ -143,18 +143,19 @@
       }
 
       #pwa-splash {
+        --splash-text: #ffffff;
+        --splash-sub: rgba(148, 163, 184, 0.72);
+        --splash-primary: #16AEDE;
         background:
-          radial-gradient(circle at 50% 42%, var(--splash-bg-radial) 0%, transparent 56%),
-          var(--splash-bg, #070d18);
+          radial-gradient(circle at 50% 50%, rgba(1, 155, 201, 0.16) 0%, transparent 56%),
+          #070d18;
       }
 
+      /* Keep stage pinned at exact (50%, 50%) matching OS icon/splash for seamless handoff,
+         while preserving the original hexagon draw, node ignite, drop reveal & sonar animations */
       .splash-logo-stage {
-        animation: splashPopIn 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
-      }
-
-      @keyframes splashPopIn {
-        0% { opacity: 0; transform: scale(0.82) translateY(8px); }
-        100% { opacity: 1; transform: scale(1) translateY(0); }
+        opacity: 1;
+        transform: scale(1);
       }
 
       .splash-hex-draw {
@@ -259,49 +260,48 @@
     </style>
 </head>
   <body class="font-sans antialiased overflow-hidden">
-    <div id="pwa-splash" style="position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1), transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), filter 0.55s ease, visibility 0.55s ease; will-change: opacity, transform;">
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 24px;">
-        <!-- Animated Brand Emblem -->
-        <div class="splash-logo-stage" style="width: 108px; height: 108px; position: relative;">
-          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: 100%; overflow: visible;">
-            <defs>
-              <radialGradient id="splash-glow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#019BC9" stop-opacity="0.45" />
-                <stop offset="100%" stop-color="#019BC9" stop-opacity="0" />
-              </radialGradient>
-            </defs>
-            <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-1" />
-            <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-2" />
-            <circle cx="60" cy="60" r="52" fill="url(#splash-glow)" class="splash-glow-pulse" />
-            <path
-              d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z"
-              stroke="var(--splash-primary, #019BC9)"
-              stroke-width="6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              class="splash-hex-draw"
-            />
-            <path
-              d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z"
-              fill="var(--splash-primary, #019BC9)"
-              class="splash-drop-pulse"
-            />
-            <circle cx="60" cy="22" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-1" />
-            <circle cx="94" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-2" />
-            <circle cx="94" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-3" />
-            <circle cx="60" cy="98" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-4" />
-            <circle cx="26" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-5" />
-            <circle cx="26" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-6" />
-          </svg>
-        </div>
+    <div id="pwa-splash" style="position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1), transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), filter 0.55s ease, visibility 0.55s ease; will-change: opacity, transform;">
+      <!-- Emblem pinned at EXACT geometric viewport center (50%, 50%) matching OS icon & native splash -->
+      <div class="splash-logo-stage" style="width: 108px; height: 108px; position: relative;">
+        <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: 100%; overflow: visible;">
+          <defs>
+            <radialGradient id="splash-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#019BC9" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#019BC9" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-1" />
+          <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #019BC9)" class="splash-wave wave-2" />
+          <circle cx="60" cy="60" r="52" fill="url(#splash-glow)" class="splash-glow-pulse" />
+          <circle cx="60" cy="60" r="53" fill="rgba(1, 155, 201, 0.06)" stroke="rgba(22, 174, 222, 0.24)" stroke-width="1.4" />
+          <path
+            d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z"
+            stroke="var(--splash-primary, #019BC9)"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="splash-hex-draw"
+          />
+          <path
+            d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z"
+            fill="var(--splash-primary, #019BC9)"
+            class="splash-drop-pulse"
+          />
+          <circle cx="60" cy="22" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-1" />
+          <circle cx="94" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-2" />
+          <circle cx="94" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-3" />
+          <circle cx="60" cy="98" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-4" />
+          <circle cx="26" cy="79" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-5" />
+          <circle cx="26" cy="41" r="4.5" fill="var(--splash-primary, #019BC9)" class="splash-node node-6" />
+        </svg>
+      </div>
 
-        <!-- Crisp Brand Wordmark -->
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center;">
-          <h2 class="splash-title-in" style="font-size: 18px; font-weight: 900; letter-spacing: 0.22em; text-transform: uppercase; color: var(--splash-text, #ffffff); margin: 0; font-family: 'Inter', system-ui, sans-serif;">FUEL SERVICES</h2>
-          <span class="splash-sub-in" style="font-size: 9px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: var(--splash-sub, rgba(148,163,184,0.75)); font-family: 'Inter', system-ui, sans-serif;">MACL FUEL MANAGEMENT SYSTEM</span>
-          <div style="width: 96px; height: 2.5px; background-color: rgba(1, 155, 201, 0.16); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 12px;">
-            <div style="position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--splash-primary, #019BC9); width: 38px; border-radius: 9999px;" class="splash-bar"></div>
-          </div>
+      <!-- Brand Wordmark anchored below dead-center so it never shifts the emblem vertically -->
+      <div style="position: absolute; left: 50%; top: calc(50% + 76px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; width: max-content; max-width: calc(100vw - 32px);">
+        <h2 class="splash-title-in" style="font-size: 18px; font-weight: 900; letter-spacing: 0.22em; text-transform: uppercase; color: var(--splash-text, #ffffff); margin: 0; font-family: 'Inter', system-ui, sans-serif;">FUEL SERVICES</h2>
+        <span class="splash-sub-in" style="font-size: 9px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: var(--splash-sub, rgba(148,163,184,0.75)); font-family: 'Inter', system-ui, sans-serif;">MACL FUEL MANAGEMENT SYSTEM</span>
+        <div style="width: 96px; height: 2.5px; background-color: rgba(1, 155, 201, 0.16); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 12px;">
+          <div style="position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--splash-primary, #019BC9); width: 38px; border-radius: 9999px;" class="splash-bar"></div>
         </div>
       </div>
     </div>

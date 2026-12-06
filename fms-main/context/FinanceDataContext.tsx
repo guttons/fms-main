@@ -59,6 +59,33 @@ export interface CustomerAccount {
   balanceLiters?: number;
 }
 
+/**
+ * Returns the live balance in litres for a customer account.
+ * Uses explicit `balanceLiters` when tracked, otherwise derives litres from
+ * the active monetary balance (advance or running) divided by the circular rate.
+ */
+export const getCustomerBalanceLiters = (customer: CustomerAccount): number => {
+  const monetaryBalance =
+    customer.classification === 'ADVANCE'
+      ? Number(customer.advanceBalance) || 0
+      : Number(customer.runningBalance) || 0;
+
+  if (
+    typeof customer.balanceLiters === 'number' &&
+    !Number.isNaN(customer.balanceLiters) &&
+    (customer.balanceLiters !== 0 || monetaryBalance <= 0)
+  ) {
+    return Math.round(customer.balanceLiters);
+  }
+
+  const pricePerLiter =
+    customer.defaultPricePerLiter && customer.defaultPricePerLiter > 0
+      ? customer.defaultPricePerLiter
+      : 1.19197;
+
+  return Math.round(monetaryBalance / pricePerLiter);
+};
+
 export interface UpcomingPayment {
   id: string;
   customerId: string;

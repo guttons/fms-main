@@ -652,7 +652,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
               disabled={isNotifyingAll}
               onClick={handleNotifyAllPending}
               title="Resend QC reminder notifications to pending assigned staff (notifications are already sent automatically on assignment)"
-              className="px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+              className="px-3 sm:px-4 py-2.5 rounded-xl bg-amber-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <Bell className={`w-3.5 h-3.5 ${isNotifyingAll ? 'animate-bounce' : ''}`} />
               <span className="hidden sm:inline">{isNotifyingAll ? 'Sending...' : 'Remind Staff'}</span>
@@ -996,7 +996,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                 const ok = qcPdfService.printO003I(dayRfLogs, operationalDate);
                 if (!ok) notify('Allow pop-ups to print O-003-I consolidated daily sheet.', 'warning');
               }}
-              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-gradient-to-r hover:from-sky-500 hover:to-cyan-500 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-sky-600 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export Consolidated O-003-I PDF</span>

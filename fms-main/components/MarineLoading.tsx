@@ -776,9 +776,9 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                         </div>
                     </div>
                     
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-8 mt-6 lg:mt-10 p-4 lg:p-6 bg-surface-dim/30 rounded-[24px] lg:rounded-[32px] shadow-inner">
-                        <div className="card-premium p-4 lg:p-6 border-outline/30 bg-surface">
-                            <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-4 opacity-40">Opening Totalizer</label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 mt-6 lg:mt-8">
+                        <div className="p-4 lg:p-6 rounded-2xl border border-outline bg-surface-dim">
+                            <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-4 opacity-60">Opening Totalizer</label>
                             <input 
                                 type="text" 
                                 name="meterOpen"
@@ -797,26 +797,26 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                         });
                                     }
                                 }}
-                                className="w-full text-2xl lg:text-4xl font-mono font-black py-2 bg-transparent outline-none border-b-2 border-outline focus:border-primary transition-all text-on-surface placeholder:opacity-10"
+                                className="w-full text-2xl lg:text-4xl font-mono font-black py-2 bg-transparent outline-none border-b-2 border-outline focus:border-primary transition-all text-on-surface placeholder:text-on-surface-dim/35"
                                 placeholder="000,000"
                             />
                         </div>
 
-                        <div className="card-premium p-4 lg:p-6 border-outline/30 bg-surface">
-                            <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-4 opacity-40">Calculated Closing Totalizer</label>
+                        <div className="p-4 lg:p-6 rounded-2xl border border-outline bg-surface-dim">
+                            <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-4 opacity-60">Calculated Closing Totalizer</label>
                             <input 
                                 type="text" 
                                 name="meterClose"
                                 readOnly
                                 inputMode="numeric"
                                 value={formData.meterClose ? parseInt(formData.meterClose.toString().replace(/,/g, '')).toLocaleString() : '0'}
-                                className="w-full text-2xl lg:text-4xl font-mono font-black py-2 bg-transparent outline-none border-b-2 border-outline/30 text-on-surface-dim opacity-70 cursor-not-allowed"
+                                className="w-full text-2xl lg:text-4xl font-mono font-black py-2 bg-transparent outline-none border-b-2 border-outline/40 text-on-surface-dim opacity-80 cursor-not-allowed"
                                 placeholder="000,000"
                             />
                         </div>
                     </div>
 
-                    <div className="mt-4 p-4 lg:p-8 bg-surface-dim/30 rounded-[32px] lg:rounded-[40px] border border-outline">
+                    <div className="mt-6 pt-2">
                         <label className="block text-[10px] font-black text-on-surface uppercase mb-4 tracking-widest text-center opacity-60">Transfer Volume (Liters)</label>
                         <div className="relative w-full max-w-md mx-auto">
                             <input 
@@ -838,7 +838,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                                         });
                                     }
                                 }}
-                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-lowest border border-outline/50 rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none transition-all font-mono shadow-inner focus:border-primary"
+                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-dim border border-outline rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none transition-all font-mono focus:border-primary focus:ring-4 focus:ring-primary/10 placeholder:text-on-surface-dim/40"
                             />
                             <span className="absolute right-4 sm:right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-35">LTRS</span>
                         </div>

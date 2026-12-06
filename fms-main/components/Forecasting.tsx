@@ -14,6 +14,7 @@ import {
   useRealtimeForecastEngine,
 } from '../hooks/useRealtimeForecastEngine';
 import { serverTimeService } from '../services/serverTimeService';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 export interface ForecastingProps {
   user?: User | null;
@@ -36,6 +37,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
   const isAdmin = user?.role === UserRole.ADMIN;
 
   const [activeTab, setActiveTab] = useState<ManagementTab>('demand');
+  const [activeTabTooltip, setActiveTabTooltip] = useState<ManagementTab | null>(null);
   const [heroChartMode, setHeroChartMode] = useState<HeroChartMode>('runway');
   const [showConfidenceBand, setShowConfidenceBand] = useState<boolean>(true);
   const [showAllAlerts, setShowAllAlerts] = useState<boolean>(false);
@@ -43,6 +45,12 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
   const [flightFeedFilter, setFlightFeedFilter] = useState<'ALL' | 'INT' | 'DOM' | 'ADHOC'>('ALL');
   const [flightSearch, setFlightSearch] = useState<string>('');
   const [targetDate, setTargetDate] = useState<string>(() => serverTimeService.getRelativeDate(22));
+
+  const heroPill = useSlidingPill(heroChartMode, [engine.horizonDays]);
+  const horizonPill = useSlidingPill(engine.horizonDays, [heroChartMode]);
+  const tabPill = useSlidingPill(activeTab);
+  const categoryPill = useSlidingPill(engine.forecastCategoryFilter, [activeTab, engine.selectedFuelType]);
+  const feedPill = useSlidingPill(flightFeedFilter, [activeTab, showLiveFlightQueue]);
 
   // Read-only Replenishment Planning Worksheet (Strictly operational — NO Finance link)
   const parsedBurnRate = parseFloat(engine.burnRateInput.replace(/,/g, '')) || engine.projectedSales.dailyAvgLiters;
@@ -566,19 +574,25 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
       <div className="card-premium p-5 sm:p-6 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex bg-surface-dim p-1 rounded-xl border border-outline">
+            <div ref={heroPill.containerRef} className="relative flex bg-surface-dim p-1 rounded-xl border border-outline shadow-inner">
+              <div
+                className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                style={{ left: heroPill.style.left, width: heroPill.style.width, opacity: heroPill.style.opacity }}
+              />
               <button
+                ref={heroPill.setItemRef('runway')}
                 onClick={() => setHeroChartMode('runway')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  heroChartMode === 'runway' ? 'bg-primary text-white shadow-sm' : 'text-on-surface-dim hover:text-on-surface'
+                className={`relative z-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  heroChartMode === 'runway' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                 }`}
               >
                 {engine.horizonDays}-Day Stock Runway
               </button>
               <button
+                ref={heroPill.setItemRef('intraday')}
                 onClick={() => setHeroChartMode('intraday')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  heroChartMode === 'intraday' ? 'bg-primary text-white shadow-sm' : 'text-on-surface-dim hover:text-on-surface'
+                className={`relative z-10 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  heroChartMode === 'intraday' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                 }`}
               >
                 Today 24h Intraday
@@ -595,13 +609,18 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
           {heroChartMode === 'runway' ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline">
+              <div ref={horizonPill.containerRef} className="relative flex bg-surface-dim p-0.5 rounded-xl border border-outline shadow-inner">
+                <div
+                  className="absolute top-0.5 bottom-0.5 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                  style={{ left: horizonPill.style.left, width: horizonPill.style.width, opacity: horizonPill.style.opacity }}
+                />
                 {([14, 30, 60, 90] as const).map(d => (
                   <button
                     key={d}
+                    ref={horizonPill.setItemRef(d)}
                     onClick={() => engine.setHorizonDays(d)}
-                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-all ${
-                      engine.horizonDays === d ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                    className={`relative z-10 min-h-[32px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition-colors cursor-pointer ${
+                      engine.horizonDays === d ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                     }`}
                   >
                     {d}D
@@ -765,29 +784,53 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
       {/* ── 6. STREAMLINED 3-TAB MANAGEMENT WORKSPACE ── */}
       <div className="space-y-5">
-        <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
-          {[
-            { id: 'demand' as ManagementTab, label: 'Sales Outlook & Carriers', icon: TrendingUp },
-            { id: 'supply' as ManagementTab, label: 'NFF Ullage & Tanker Planning', icon: Ship },
-            { id: 'scenarios' as ManagementTab, label: 'Scenario Lab & Ramp Ops', icon: Sliders },
-          ].map(tab => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[44px] shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs font-bold border transition-all ${
-                  active
-                    ? 'kinetic-gradient text-white border-transparent shadow-premium'
-                    : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface hover:border-primary/35'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="pb-1">
+          <div ref={tabPill.containerRef} className="relative grid grid-cols-3 md:inline-flex gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner w-full md:w-auto">
+            <div
+              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
+            />
+            {[
+              { id: 'demand' as ManagementTab, label: 'Sales Outlook & Carriers', icon: TrendingUp },
+              { id: 'supply' as ManagementTab, label: 'NFF Ullage & Tanker Planning', icon: Ship },
+              { id: 'scenarios' as ManagementTab, label: 'Scenario Lab & Ramp Ops', icon: Sliders },
+            ].map((tab, idx, arr) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              const isFirst = idx === 0;
+              const isLast = idx === arr.length - 1;
+              const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2';
+              const arrowPos = isFirst ? 'left-5' : isLast ? 'right-5' : 'left-1/2 -translate-x-1/2';
+              return (
+                <button
+                  key={tab.id}
+                  ref={tabPill.setItemRef(tab.id)}
+                  type="button"
+                  title={tab.label}
+                  aria-label={tab.label}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setActiveTabTooltip(tab.id);
+                    setTimeout(() => setActiveTabTooltip(prev => (prev === tab.id ? null : prev)), 1800);
+                  }}
+                  className={`relative z-10 min-h-[42px] flex md:inline-flex items-center justify-center gap-2 px-2 md:px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer group ${
+                    active ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+                  }`}
+                >
+                  <div
+                    className={`absolute bottom-full mb-2.5 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[10px] font-black text-on-surface uppercase tracking-wider shadow-premium z-50 whitespace-nowrap pointer-events-none transition-opacity duration-200 md:hidden ${
+                      activeTabTooltip === tab.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                    }`}
+                  >
+                    {tab.label}
+                    <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline`} />
+                  </div>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="hidden md:inline whitespace-nowrap">{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════════ */}
@@ -810,13 +853,18 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   </div>
                   <div className="flex items-center gap-1.5">
                     {engine.selectedFuelType === FuelType.JET_A1 && (
-                      <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline">
+                      <div ref={categoryPill.containerRef} className="relative flex bg-surface-dim p-0.5 rounded-xl border border-outline shadow-inner">
+                        <div
+                          className="absolute top-0.5 bottom-0.5 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                          style={{ left: categoryPill.style.left, width: categoryPill.style.width, opacity: categoryPill.style.opacity }}
+                        />
                         {(['ALL', 'INT', 'DOM'] as const).map(cat => (
                           <button
                             key={cat}
+                            ref={categoryPill.setItemRef(cat)}
                             onClick={() => engine.setForecastCategoryFilter(cat)}
-                            className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                              engine.forecastCategoryFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                            className={`relative z-10 min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                              engine.forecastCategoryFilter === cat ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                             }`}
                           >
                             {cat}
@@ -1013,13 +1061,18 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                         className="pl-8 pr-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs text-on-surface outline-none focus:border-primary w-40"
                       />
                     </div>
-                    <div className="flex items-center gap-1 bg-surface-dim p-0.5 rounded-xl border border-outline">
+                    <div ref={feedPill.containerRef} className="relative flex items-center gap-0.5 bg-surface-dim p-0.5 rounded-xl border border-outline shadow-inner">
+                      <div
+                        className="absolute top-0.5 bottom-0.5 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                        style={{ left: feedPill.style.left, width: feedPill.style.width, opacity: feedPill.style.opacity }}
+                      />
                       {(['ALL', 'INT', 'DOM', 'ADHOC'] as const).map(cat => (
                         <button
                           key={cat}
+                          ref={feedPill.setItemRef(cat)}
                           onClick={() => setFlightFeedFilter(cat)}
-                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold ${
-                            flightFeedFilter === cat ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                          className={`relative z-10 px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                            flightFeedFilter === cat ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                           }`}
                         >
                           {cat}

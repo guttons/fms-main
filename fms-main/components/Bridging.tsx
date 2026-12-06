@@ -509,7 +509,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                         <ArrowRight className="w-8 h-8 transform rotate-90 md:rotate-0" />
                     </div>
 
-                    <div className="mt-4 p-4 lg:p-8 bg-surface-dim/30 rounded-[32px] lg:rounded-[40px] border border-outline">
+                    <div className="mt-4 p-2 lg:p-4">
                         <label className="block text-[10px] font-black text-on-surface uppercase mb-4 tracking-widest text-center opacity-60">Fuel Volume Provision (L)</label>
                         <div className="relative w-full max-w-md mx-auto">
                             <input 
@@ -525,7 +525,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                         setFormData(prev => ({ ...prev, volume: val }));
                                     }
                                 }}
-                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-lowest border border-outline/50 rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary transition-all font-mono"
+                                className="w-full px-4 sm:px-8 pr-14 sm:pr-16 py-3.5 sm:py-5 lg:py-6 bg-surface-dim border border-outline rounded-2xl lg:rounded-[32px] text-3xl sm:text-4xl lg:text-5xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all font-mono placeholder:text-on-surface-dim/40"
                             />
                             <span className="absolute right-4 sm:right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-35">LTRS</span>
                         </div>

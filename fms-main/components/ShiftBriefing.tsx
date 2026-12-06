@@ -111,14 +111,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     let isMounted = true;
     const loadHistory = async () => {
       const allStaffIds = activeStaff.map(s => s.id);
-      const map = await fetchStaffAssignmentHistory(allStaffIds);
+      const map = await fetchStaffAssignmentHistory(allStaffIds, selectedBriefingDate, selectedBriefingShift);
       if (isMounted) {
         setHistoryMap(map);
       }
     };
     loadHistory();
     return () => { isMounted = false; };
-  }, [activeStaff, selectedBriefingDate]);
+  }, [activeStaff, selectedBriefingDate, selectedBriefingShift]);
 
   const getRankInRoles = (staffId: string, roles: UserRole[], type: 'DOM' | 'DAILY' | 'DIESEL' | 'JET' | 'STOCK') => {
     const compatibleStaffIds = activeStaff
@@ -501,6 +501,13 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
   const [isAutoAssigningJetTransfer, setIsAutoAssigningJetTransfer] = useState(false);
   const [isAutoAssigningStock, setIsAutoAssigningStock] = useState(false);
   const [assignmentTableTab, setAssignmentTableTab] = useState<'domestic' | 'jet' | 'daily' | 'diesel' | 'stock' | 'all'>('domestic');
+  const [activeAssignmentTabTooltip, setActiveAssignmentTabTooltip] = useState<string | null>(null);
+  const triggerAssignmentTabTooltip = (tabId: string) => {
+    setActiveAssignmentTabTooltip(tabId);
+    setTimeout(() => {
+      setActiveAssignmentTabTooltip(prev => (prev === tabId ? null : prev));
+    }, 1800);
+  };
   const [assignmentViewMode, setAssignmentViewMode] = useState<'table' | 'card'>('table');
 
   // Close dropdown on outside click
@@ -1144,18 +1151,33 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
   const handleDomesticAssignmentChange = async (teamId: string, roleSlot: 'op1' | 'op2', staffId: string) => {
     if (isHistoricalView || !canEdit) return;
+    const affectedTeamIds = new Set<string>([teamId]);
     const updated = domesticTeams.map(t => {
       if (t.id === teamId) {
-        return { ...t, [roleSlot]: staffId };
+        const nextTeam = { ...t, [roleSlot]: staffId };
+        // Avoid same staff in both slots of the same team
+        if (staffId && roleSlot === 'op1' && nextTeam.op2 === staffId) nextTeam.op2 = '';
+        if (staffId && roleSlot === 'op2' && nextTeam.op1 === staffId) nextTeam.op1 = '';
+        return nextTeam;
+      }
+      // If staff was previously on another domestic team, cleanly move them to this team
+      if (staffId && (t.op1 === staffId || t.op2 === staffId)) {
+        affectedTeamIds.add(t.id);
+        return {
+          ...t,
+          op1: t.op1 === staffId ? '' : t.op1,
+          op2: t.op2 === staffId ? '' : t.op2,
+        };
       }
       return t;
     });
 
     setDomesticTeams(updated);
 
-    const changedTeam = updated.find(t => t.id === teamId);
-    if (changedTeam) {
-      await updateDomesticAssignment(changedTeam.name, changedTeam.op1, changedTeam.op2);
+    for (const t of updated) {
+      if (affectedTeamIds.has(t.id)) {
+        await updateDomesticAssignment(t.name, t.op1, t.op2);
+      }
     }
 
     const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
@@ -1475,10 +1497,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               metadata: { vehicleId: eqId, qcForm: isHdEq ? 'hd-daily' : 'rf-daily', operationalDate: selectedBriefingDate }
             });
           }
-          if (!isHdEq && val.op2 && val.op2 !== prevSlot?.op2) {
+          if (val.op2 && val.op2 !== prevSlot?.op2 && val.op2 !== val.op1) {
             await createAlert({
               severity: 'medium',
-              message: `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
+              message: isHdEq
+                ? `Daily QC Assigned (${eqId}): Complete HD Daily Check (OM-001) & Jet A-1 Sampling (O-003).`
+                : `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
               timestamp: serverTimeService.getServerIso(),
               acknowledged: false,
               alertType: 'QC_ASSIGNED',
@@ -1486,7 +1510,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               flightDate: selectedBriefingDate,
               senderId: user?.id,
               senderName: user?.name,
-              metadata: { vehicleId: eqId, qcForm: 'rf-sampling', operationalDate: selectedBriefingDate }
+              metadata: { vehicleId: eqId, qcForm: isHdEq ? 'hd-daily' : 'rf-sampling', operationalDate: selectedBriefingDate }
             });
           }
         }
@@ -1544,10 +1568,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       });
       sent++;
     }
-    if (!isHdEq && slot.op2) {
+    if (slot.op2 && slot.op2 !== slot.op1) {
       await createAlert({
         severity: 'medium',
-        message: `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
+        message: isHdEq
+          ? `Daily QC Assigned (${eqId}): Complete HD Daily Check (OM-001) & Jet A-1 Sampling (O-003).`
+          : `Daily Sampling QC Assigned (${eqId}): Complete Officer Daily Fuel Sampling Log (O-003-I).`,
         timestamp: serverTimeService.getServerIso(),
         acknowledged: false,
         alertType: 'QC_ASSIGNED',
@@ -1555,7 +1581,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         flightDate: selectedBriefingDate,
         senderId: user?.id,
         senderName: user?.name,
-        metadata: { vehicleId: eqId, qcForm: 'rf-sampling', operationalDate: selectedBriefingDate }
+        metadata: { vehicleId: eqId, qcForm: isHdEq ? 'hd-daily' : 'rf-sampling', operationalDate: selectedBriefingDate }
       });
       sent++;
     }
@@ -1885,12 +1911,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
             {renderOptionalTeamButton()}
             {!isHistoricalView && canEdit && (
-              <button
-                onClick={handleAutoAssignDomestic}
-                disabled={isAutoAssigningDomestic}
-                className="px-4 py-2.5 kinetic-gradient text-white rounded-xl active:scale-95 hover:scale-105 transition-all flex items-center justify-center space-x-2 border border-sky-400/30 cursor-pointer shrink-0 shadow-premium"
-                title="Automatically assign present Operators and Officers using fair rotation hierarchy"
-              >
+                <button
+                  onClick={handleAutoAssignDomestic}
+                  disabled={isAutoAssigningDomestic}
+                  className="px-4 py-2.5 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center justify-center space-x-2 border border-sky-400/30 cursor-pointer shrink-0 shadow-premium"
+                  title="Automatically assign present Operators and Officers using fair rotation hierarchy"
+                >
                 <Zap className={`w-4 h-4 ${isAutoAssigningDomestic ? 'animate-spin' : ''}`} />
                 <span className="text-[10px] font-black uppercase tracking-wider">
                   {isAutoAssigningDomestic ? 'Assigning...' : 'Auto-Assign Teams'}
@@ -1908,42 +1934,25 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
             const op1Rank = team.op1 ? getRankInRoles(team.op1, [UserRole.ITP_OPERATOR], 'DOM') : null;
             const op2Rank = team.op2 ? getRankInRoles(team.op2, [UserRole.ITP_OFFICER], 'DOM') : null;
 
-            const eligibleOps = activeStaff.filter(u => 
-              (staffAssignments.activeOperators || []).includes(u.id) && u.role === UserRole.ITP_OPERATOR
-            );
-            const eligibleOffs = activeStaff.filter(u => 
-              (staffAssignments.activeOfficers || []).includes(u.id) && u.role === UserRole.ITP_OFFICER
-            );
+            const activeOpIds = new Set(staffAssignments.activeOperators || []);
+            const activeOffIds = new Set(staffAssignments.activeOfficers || []);
+            const availableOps = activeStaff.filter(u => activeOpIds.has(u.id) || u.id === team.op1);
+            const availableOffs = activeStaff.filter(u => activeOffIds.has(u.id) || u.id === team.op2);
 
-            // Deduplicate: Exclude staff already assigned in any other domestic field
-            const otherAssignedForOp1 = new Set<string>();
+            const otherTeamByStaff = new Map<string, string>();
             domesticTeams.forEach(t => {
-              if (t.id === team.id) {
-                if (t.op2) otherAssignedForOp1.add(t.op2);
-              } else {
-                if (t.op1) otherAssignedForOp1.add(t.op1);
-                if (t.op2) otherAssignedForOp1.add(t.op2);
+              if (t.id !== team.id) {
+                if (t.op1) otherTeamByStaff.set(t.op1, t.name);
+                if (t.op2) otherTeamByStaff.set(t.op2, t.name);
               }
             });
-            const availableOps = eligibleOps.filter(op => op.id === team.op1 || !otherAssignedForOp1.has(op.id));
-
-            const otherAssignedForOp2 = new Set<string>();
-            domesticTeams.forEach(t => {
-              if (t.id === team.id) {
-                if (t.op1) otherAssignedForOp2.add(t.op1);
-              } else {
-                if (t.op1) otherAssignedForOp2.add(t.op1);
-                if (t.op2) otherAssignedForOp2.add(t.op2);
-              }
-            });
-            const availableOffs = eligibleOffs.filter(off => off.id === team.op2 || !otherAssignedForOp2.has(off.id));
 
             return (
               <div 
                 key={team.id}
-                className="bg-surface-dim border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-primary/30 transition-all shadow-sm"
+                className="bg-surface-dim border border-outline rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-primary/30 transition-all shadow-sm"
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                <div className="flex items-center justify-between border-b border-outline pb-3">
                   <div className="flex items-center space-x-2.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_8px_rgba(14,165,233,0.5)]"></div>
                     <span className="text-xs font-[900] text-on-surface uppercase tracking-wider">
@@ -1977,7 +1986,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     value={team.op1}
                     disabled={!canEdit}
                     onChange={(e) => handleDomesticAssignmentChange(team.id, 'op1', e.target.value)}
-                    className={`bg-surface border border-white/10 rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
+                    className={`bg-surface border border-outline rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
                       !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
                     }`}
                   >
@@ -1986,9 +1995,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       const tag = staffStatuses[op.id];
                       const isTagLate = tag === 'LATE';
                       const isIgnored = tag && !isTagLate;
+                      const otherTeam = otherTeamByStaff.get(op.id);
                       return (
                         <option key={op.id} value={op.id}>
-                          {op.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
                         </option>
                       );
                     })}
@@ -1999,7 +2009,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       {op1Hist ? (
                         <>
                           <span className="text-on-surface font-bold">Last: {formatDateShort(op1Hist.date)}</span>
-                          <span className="px-1 py-0.2 rounded bg-surface border border-white/10 uppercase">{op1Hist.shift}</span>
+                          <span className="px-1 py-0.2 rounded bg-surface border border-outline uppercase">{op1Hist.shift}</span>
                           <span className="px-1 py-0.2 rounded bg-primary/10 text-primary border border-primary/20 uppercase">{op1Hist.team}</span>
                         </>
                       ) : (
@@ -2022,7 +2032,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     value={team.op2}
                     disabled={!canEdit}
                     onChange={(e) => handleDomesticAssignmentChange(team.id, 'op2', e.target.value)}
-                    className={`bg-surface border border-white/10 rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
+                    className={`bg-surface border border-outline rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
                       !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                     }`}
                   >
@@ -2031,9 +2041,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       const tag = staffStatuses[off.id];
                       const isTagLate = tag === 'LATE';
                       const isIgnored = tag && !isTagLate;
+                      const otherTeam = otherTeamByStaff.get(off.id);
                       return (
                         <option key={off.id} value={off.id}>
-                          {off.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
                         </option>
                       );
                     })}
@@ -2044,7 +2055,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       {op2Hist ? (
                         <>
                           <span className="text-on-surface font-bold">Last: {formatDateShort(op2Hist.date)}</span>
-                          <span className="px-1 py-0.2 rounded bg-surface border border-white/10 uppercase">{op2Hist.shift}</span>
+                          <span className="px-1 py-0.2 rounded bg-surface border border-outline uppercase">{op2Hist.shift}</span>
                           <span className="px-1 py-0.2 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 uppercase">{op2Hist.team}</span>
                         </>
                       ) : (
@@ -2098,7 +2109,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               <div className="flex items-center gap-2.5">
                 <h3 className="text-xs font-black opacity-40 uppercase tracking-[0.3em]">Jet Fuel Transfer Task</h3>
                 <span className={`px-2.5 py-0.5 rounded-full text-[9px] font-black tracking-wider uppercase ${
-                  jetTransfer.enabled ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-surface border border-white/10 text-on-surface-dim'
+                  jetTransfer.enabled ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-surface border border-outline text-on-surface-dim'
                 }`}>
                   {jetTransfer.enabled ? 'Active Task' : 'Optional Task'}
                 </span>
@@ -2117,7 +2128,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border cursor-pointer ${
                     jetTransfer.enabled 
                       ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/30' 
-                      : 'bg-surface border-white/10 text-on-surface-dim hover:text-on-surface'
+                      : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface'
                   }`}
                 >
                   {jetTransfer.enabled ? '✓ Task Enabled' : '+ Enable Task'}
@@ -2125,7 +2136,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <button
                   onClick={handleAutoAssignJetTransfer}
                   disabled={isAutoAssigningJetTransfer}
-                  className="px-4 py-2 kinetic-gradient text-white rounded-xl active:scale-95 hover:scale-105 transition-all flex items-center justify-center space-x-2 border border-sky-400/30 cursor-pointer shrink-0 shadow-premium"
+                  className="px-4 py-2 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center justify-center space-x-2 border border-sky-400/30 cursor-pointer shrink-0 shadow-premium"
                   title="Automatically assign Jet Transfer Operator & Officer"
                 >
                   <Zap className={`w-3.5 h-3.5 ${isAutoAssigningJetTransfer ? 'animate-spin' : ''}`} />
@@ -2149,8 +2160,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 relative z-10">
           {/* Operator Slot */}
-          <div className="bg-surface-dim border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-cyan-400/30 transition-all shadow-sm">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="bg-surface-dim border border-outline rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-cyan-400/30 transition-all shadow-sm">
+            <div className="flex items-center justify-between border-b border-outline pb-3">
               <div className="flex items-center space-x-2.5">
                 <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.5)]"></div>
                 <span className="text-xs font-[900] text-on-surface uppercase tracking-wider">
@@ -2167,7 +2178,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 value={jetTransfer.op1}
                 disabled={!canEdit}
                 onChange={(e) => handleJetTransferAssignmentChange('op1', e.target.value)}
-                className={`bg-surface border border-white/10 rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
+                className={`bg-surface border border-outline rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
                   !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                 }`}
               >
@@ -2190,7 +2201,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <>
                       <span className="text-on-surface font-bold">Last: {formatDateShort(op1Hist.date)}</span>
                       {op1Hist.shift && (
-                        <span className="px-1 py-0.2 rounded bg-surface border border-white/10 uppercase">{op1Hist.shift}</span>
+                        <span className="px-1 py-0.2 rounded bg-surface border border-outline uppercase">{op1Hist.shift}</span>
                       )}
                     </>
                   ) : (
@@ -2204,8 +2215,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           </div>
 
           {/* Officer Slot */}
-          <div className="bg-surface-dim border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-cyan-400/30 transition-all shadow-sm">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="bg-surface-dim border border-outline rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-cyan-400/30 transition-all shadow-sm">
+            <div className="flex items-center justify-between border-b border-outline pb-3">
               <div className="flex items-center space-x-2.5">
                 <div className="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.5)]"></div>
                 <span className="text-xs font-[900] text-on-surface uppercase tracking-wider">
@@ -2222,7 +2233,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 value={jetTransfer.op2}
                 disabled={!canEdit}
                 onChange={(e) => handleJetTransferAssignmentChange('op2', e.target.value)}
-                className={`bg-surface border border-white/10 rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
+                className={`bg-surface border border-outline rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
                   !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                 }`}
               >
@@ -2245,7 +2256,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <>
                       <span className="text-on-surface font-bold">Last: {formatDateShort(op2Hist.date)}</span>
                       {op2Hist.shift && (
-                        <span className="px-1 py-0.2 rounded bg-surface border border-white/10 uppercase">{op2Hist.shift}</span>
+                        <span className="px-1 py-0.2 rounded bg-surface border border-outline uppercase">{op2Hist.shift}</span>
                       )}
                     </>
                   ) : (
@@ -2266,7 +2277,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     return (
       <div className="space-y-4">
         {/* Table Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-outline">
           <div className="flex items-center space-x-3">
             <div className="p-2 badge-custom-primary rounded-xl">
               <Users className="w-4 h-4" />
@@ -2293,7 +2304,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <button
                   onClick={handleAutoAssignDomestic}
                   disabled={isAutoAssigningDomestic}
-                  className="px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 hover:scale-105 transition-all flex items-center space-x-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0"
+                  className="px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center space-x-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0"
                   title="Auto-Assign active domestic teams"
                 >
                   <Zap className={`w-3.5 h-3.5 ${isAutoAssigningDomestic ? 'animate-spin' : ''}`} />
@@ -2304,7 +2315,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 {domesticTeams.some(t => t.op1 || t.op2) && (
                   <button
                     onClick={handleClearAllDomestic}
-                    className="px-3 py-2 bg-surface hover:bg-error/10 text-on-surface-dim hover:text-error border border-white/10 hover:border-error/30 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                    className="px-3 py-2 bg-surface hover:bg-error/10 text-on-surface-dim hover:text-error border border-outline hover:border-error/30 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                     title="Clear all domestic team assignments"
                   >
                     Clear All
@@ -2316,14 +2327,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         </div>
 
         {/* Responsive Table */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface-dim/40 shadow-sm">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-x-auto rounded-2xl border border-outline bg-surface-dim/40 shadow-sm">
+          <table className="w-full table-fixed sm:table-auto text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-white/10">
-                <th className="py-3.5 px-4 font-black">Squadron Team</th>
-                <th className="py-3.5 px-4 font-black">RF Operator</th>
-                <th className="py-3.5 px-4 font-black">Officer</th>
-                <th className="py-3.5 px-4 font-black text-right">Actions</th>
+              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-outline">
+                <th className="hidden sm:table-cell py-3.5 px-4 font-black">Squadron Team</th>
+                <th className="w-1/2 sm:w-auto py-3 px-2.5 sm:py-3.5 sm:px-4 font-black">Operator</th>
+                <th className="w-1/2 sm:w-auto py-3 px-2.5 sm:py-3.5 sm:px-4 font-black">Officer</th>
+                <th className="hidden sm:table-cell py-3.5 px-4 font-black text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
@@ -2333,39 +2344,22 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 const op1Rank = team.op1 ? getRankInRoles(team.op1, [UserRole.ITP_OPERATOR], 'DOM') : null;
                 const op2Rank = team.op2 ? getRankInRoles(team.op2, [UserRole.ITP_OFFICER], 'DOM') : null;
 
-                const eligibleOps = activeStaff.filter(u => 
-                  (staffAssignments.activeOperators || []).includes(u.id) && u.role === UserRole.ITP_OPERATOR
-                );
-                const eligibleOffs = activeStaff.filter(u => 
-                  (staffAssignments.activeOfficers || []).includes(u.id) && u.role === UserRole.ITP_OFFICER
-                );
+                const activeOpIds = new Set(staffAssignments.activeOperators || []);
+                const activeOffIds = new Set(staffAssignments.activeOfficers || []);
+                const availableOps = activeStaff.filter(u => activeOpIds.has(u.id) || u.id === team.op1);
+                const availableOffs = activeStaff.filter(u => activeOffIds.has(u.id) || u.id === team.op2);
 
-                // Deduplicate: Exclude staff already assigned in other domestic slots
-                const otherAssignedForOp1 = new Set<string>();
+                const otherTeamByStaff = new Map<string, string>();
                 domesticTeams.forEach(t => {
-                  if (t.id === team.id) {
-                    if (t.op2) otherAssignedForOp1.add(t.op2);
-                  } else {
-                    if (t.op1) otherAssignedForOp1.add(t.op1);
-                    if (t.op2) otherAssignedForOp1.add(t.op2);
+                  if (t.id !== team.id) {
+                    if (t.op1) otherTeamByStaff.set(t.op1, t.name);
+                    if (t.op2) otherTeamByStaff.set(t.op2, t.name);
                   }
                 });
-                const availableOps = eligibleOps.filter(op => op.id === team.op1 || !otherAssignedForOp1.has(op.id));
-
-                const otherAssignedForOp2 = new Set<string>();
-                domesticTeams.forEach(t => {
-                  if (t.id === team.id) {
-                    if (t.op1) otherAssignedForOp2.add(t.op1);
-                  } else {
-                    if (t.op1) otherAssignedForOp2.add(t.op1);
-                    if (t.op2) otherAssignedForOp2.add(t.op2);
-                  }
-                });
-                const availableOffs = eligibleOffs.filter(off => off.id === team.op2 || !otherAssignedForOp2.has(off.id));
 
                 return (
                   <tr key={team.id} className="hover:bg-surface-container/50 transition-colors">
-                    <td className="py-3.5 px-4 align-top">
+                    <td className="hidden sm:table-cell py-3.5 px-4 align-top">
                       <div className="flex items-center space-x-2.5">
                         <div className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_8px_rgba(14,165,233,0.5)]"></div>
                         <span className="font-[900] text-[13px] text-on-surface">{team.name}</span>
@@ -2375,29 +2369,34 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 align-top max-w-xs">
+                    <td className="py-3 px-2.5 sm:py-3.5 sm:px-4 align-top sm:max-w-xs">
+                      <div className="sm:hidden flex items-center gap-1.5 h-6 mb-1.5">
+                        <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
+                        <span className="text-[10px] font-black uppercase tracking-wider text-primary">{team.name}</span>
+                      </div>
                       <select
                         value={team.op1}
                         disabled={!canEdit}
                         onChange={(e) => handleDomesticAssignmentChange(team.id, 'op1', e.target.value)}
-                        className={`w-full bg-surface border border-white/10 rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
+                        className={`w-full bg-surface border border-outline rounded-xl px-2.5 sm:px-3 py-2 text-[11.5px] sm:text-[12px] font-bold text-on-surface outline-none transition-colors ${
                           !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
                         }`}
                       >
-                        <option value="" className="text-on-surface-dim italic">-- Unassigned Operator --</option>
+                        <option value="" className="text-on-surface-dim italic">-- Operator --</option>
                         {availableOps.map(op => {
                           const tag = staffStatuses[op.id];
                           const isTagLate = tag === 'LATE';
                           const isIgnored = tag && !isTagLate;
+                          const otherTeam = otherTeamByStaff.get(op.id);
                           return (
                             <option key={op.id} value={op.id}>
-                              {op.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                              {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
                             </option>
                           );
                         })}
                       </select>
                       {team.op1 && (
-                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[9px] font-mono">
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[8.5px] sm:text-[9px] font-mono leading-tight">
                           {op1Rank && op1Rank !== '-' && (
                             <span className="text-primary font-bold">Rank #{op1Rank}</span>
                           )}
@@ -2412,29 +2411,42 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 align-top max-w-xs">
+                    <td className="py-3 px-2.5 sm:py-3.5 sm:px-4 align-top sm:max-w-xs">
+                      <div className="sm:hidden flex items-center justify-end h-6 mb-1.5">
+                        {canEdit && (team.op1 || team.op2) && (
+                          <button
+                            type="button"
+                            onClick={() => handleClearDomesticTeam(team.id)}
+                            className="p-1 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-all cursor-pointer inline-flex items-center"
+                            title="Clear this team assignment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                       <select
                         value={team.op2}
                         disabled={!canEdit}
                         onChange={(e) => handleDomesticAssignmentChange(team.id, 'op2', e.target.value)}
-                        className={`w-full bg-surface border border-white/10 rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
+                        className={`w-full bg-surface border border-outline rounded-xl px-2.5 sm:px-3 py-2 text-[11.5px] sm:text-[12px] font-bold text-on-surface outline-none transition-colors ${
                           !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                         }`}
                       >
-                        <option value="" className="text-on-surface-dim italic">-- Unassigned Officer --</option>
+                        <option value="" className="text-on-surface-dim italic">-- Officer --</option>
                         {availableOffs.map(off => {
                           const tag = staffStatuses[off.id];
                           const isTagLate = tag === 'LATE';
                           const isIgnored = tag && !isTagLate;
+                          const otherTeam = otherTeamByStaff.get(off.id);
                           return (
                             <option key={off.id} value={off.id}>
-                              {off.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                              {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
                             </option>
                           );
                         })}
                       </select>
                       {team.op2 && (
-                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[9px] font-mono">
+                        <div className="mt-1 flex items-center gap-1.5 flex-wrap text-[8.5px] sm:text-[9px] font-mono leading-tight">
                           {op2Rank && op2Rank !== '-' && (
                             <span className="text-cyan-400 font-bold">Rank #{op2Rank}</span>
                           )}
@@ -2449,7 +2461,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </td>
 
-                    <td className="py-3.5 px-4 align-top text-right">
+                    <td className="hidden sm:table-cell py-3.5 px-4 align-top text-right">
                       {canEdit && (team.op1 || team.op2) && (
                         <button
                           onClick={() => handleClearDomesticTeam(team.id)}
@@ -2496,7 +2508,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     return (
       <div className="space-y-4">
         {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-outline">
           <div className="flex items-center space-x-3">
             <div className="p-2 badge-custom-cyan rounded-xl">
               <Fuel className="w-4 h-4 text-cyan-400" />
@@ -2507,7 +2519,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   Jet Fuel Transfer Task
                 </span>
                 <span className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase ${
-                  jetTransfer.enabled ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-surface border border-white/10 text-on-surface-dim'
+                  jetTransfer.enabled ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' : 'bg-surface border border-outline text-on-surface-dim'
                 }`}>
                   {jetTransfer.enabled ? 'Active Task' : 'Optional / Standby'}
                 </span>
@@ -2526,7 +2538,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   className={`px-3 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all border cursor-pointer ${
                     jetTransfer.enabled 
                       ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/30' 
-                      : 'bg-surface border-white/10 text-on-surface-dim hover:text-on-surface'
+                      : 'bg-surface border-outline text-on-surface-dim hover:text-on-surface'
                   }`}
                 >
                   {jetTransfer.enabled ? '✓ Task Enabled' : '+ Enable Task'}
@@ -2534,7 +2546,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <button
                   onClick={handleAutoAssignJetTransfer}
                   disabled={isAutoAssigningJetTransfer}
-                  className="px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 hover:scale-105 transition-all flex items-center space-x-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0"
+                  className="px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center space-x-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0"
                   title="Auto-Assign Jet Transfer personnel"
                 >
                   <Zap className={`w-3.5 h-3.5 ${isAutoAssigningJetTransfer ? 'animate-spin' : ''}`} />
@@ -2545,7 +2557,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 {(jetTransfer.op1 || jetTransfer.op2) && (
                   <button
                     onClick={handleClearJetTransfer}
-                    className="px-3 py-2 bg-surface hover:bg-error/10 text-on-surface-dim hover:text-error border border-white/10 hover:border-error/30 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
+                    className="px-3 py-2 bg-surface hover:bg-error/10 text-on-surface-dim hover:text-error border border-outline hover:border-error/30 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                     title="Clear Jet Transfer assignment"
                   >
                     Clear
@@ -2557,10 +2569,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface-dim/40 shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-outline bg-surface-dim/40 shadow-sm">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-white/10">
+              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-outline">
                 <th className="py-3.5 px-4 font-black">Operation / Task</th>
                 <th className="py-3.5 px-4 font-black">Transfer Operator</th>
                 <th className="py-3.5 px-4 font-black">Transfer Officer</th>
@@ -2584,7 +2596,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     value={jetTransfer.op1}
                     disabled={!canEdit}
                     onChange={(e) => handleJetTransferAssignmentChange('op1', e.target.value)}
-                    className={`w-full bg-surface border border-white/10 rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
+                    className={`w-full bg-surface border border-outline rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
                       !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                     }`}
                   >
@@ -2621,7 +2633,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     value={jetTransfer.op2}
                     disabled={!canEdit}
                     onChange={(e) => handleJetTransferAssignmentChange('op2', e.target.value)}
-                    className={`w-full bg-surface border border-white/10 rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
+                    className={`w-full bg-surface border border-outline rounded-xl px-3 py-2 text-[12px] font-bold text-on-surface outline-none transition-colors ${
                       !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
                     }`}
                   >
@@ -2657,7 +2669,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   <span className={`inline-block px-2.5 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider ${
                     jetTransfer.enabled 
                       ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' 
-                      : 'bg-surface border border-white/10 text-on-surface-dim opacity-60'
+                      : 'bg-surface border border-outline text-on-surface-dim opacity-60'
                   }`}>
                     {jetTransfer.enabled ? 'ACTIVE' : 'STANDBY'}
                   </span>
@@ -2677,15 +2689,16 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       if (t.op2) domesticAssignees.add(t.op2);
     });
 
-    const eligibleOpsStaff = activeStaff.filter(u => 
-      (staffAssignments.activeOperators || []).includes(u.id) && u.role === UserRole.ITP_OPERATOR
-    );
-    const eligibleOffsStaff = activeStaff.filter(u => 
-      (staffAssignments.activeOfficers || []).includes(u.id) && u.role === UserRole.ITP_OFFICER
-    );
-    const eligibleHydrantStaff = activeStaff.filter(u => 
-      (staffAssignments.hydrantOpsOfficers || []).includes(u.id)
-    );
+    const activeOpSet = new Set(staffAssignments.activeOperators || []);
+    const activeOffSet = new Set(staffAssignments.activeOfficers || []);
+    const hydrantOffSet = new Set(staffAssignments.hydrantOpsOfficers || []);
+
+    const eligibleOpsStaff = activeStaff.filter(u => activeOpSet.has(u.id));
+    const eligibleOffsStaff = activeStaff.filter(u => activeOffSet.has(u.id));
+    const eligibleHydrantStaff = activeStaff.filter(u => hydrantOffSet.has(u.id));
+    // For HD two-staff assignment: Operator slot accepts Active Operators + Hydrant Ops; Officer slot accepts Hydrant Ops + Active Officers
+    const eligibleHdOp1Staff = activeStaff.filter(u => activeOpSet.has(u.id) || hydrantOffSet.has(u.id));
+    const eligibleHdOp2Staff = activeStaff.filter(u => hydrantOffSet.has(u.id) || activeOffSet.has(u.id));
 
     const completedCount = rfHdEquipment.filter(eq => {
       const qc = getDailyQcStatus(eq.id, selectedBriefingDate);
@@ -2711,31 +2724,35 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 </span>
               </div>
               <p className="text-[9.5px] text-on-surface-dim font-bold opacity-60 uppercase tracking-wider">
-                RF: Operator (OM-001) &amp; Officer (O-003-I) • HD: Hydrant Ops (OM-001 &amp; O-003)
+                RF: Operator (OM-001) &amp; Officer (O-003-I) • HD: Operator &amp; Officer (OM-001 &amp; O-003)
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
             {!isHistoricalView && canEdit && (
               <>
                 <button
                   onClick={handleNotifyAllDailyStaff}
-                  className="px-3.5 py-2 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-xl active:scale-95 transition-all flex items-center space-x-1.5 border border-emerald-500/30 cursor-pointer shrink-0"
+                  className="px-2 sm:px-3.5 py-2 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-emerald-500/30 cursor-pointer shrink-0 whitespace-nowrap"
                   title="Send push & in-app notifications to all pending assigned daily QC staff"
                 >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span className="text-[10px] font-black uppercase tracking-wider">Notify Assigned Staff</span>
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                    <span className="sm:hidden">Notify</span>
+                    <span className="hidden sm:inline">Notify Assigned Staff</span>
+                  </span>
                 </button>
                 <button
                   onClick={() => handleAutoAssignFleet('DAILY')}
                   disabled={isAutoAssigningFleet}
-                  className="px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 hover:scale-105 transition-all flex items-center space-x-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0"
+                  className="px-2 sm:px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 sm:gap-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0 whitespace-nowrap"
                   title="Auto-Assign equipment safety check inspectors"
                 >
-                  <Zap className={`w-3.5 h-3.5 ${isAutoAssigningFleet ? 'animate-spin' : ''}`} />
-                  <span className="text-[10px] font-black uppercase tracking-wider">
-                    {isAutoAssigningFleet ? 'Assigning...' : 'Auto-Assign Daily'}
+                  <Zap className={`w-3.5 h-3.5 shrink-0 ${isAutoAssigningFleet ? 'animate-spin' : ''}`} />
+                  <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                    <span className="sm:hidden">{isAutoAssigningFleet ? 'Wait...' : 'Auto-Assign'}</span>
+                    <span className="hidden sm:inline">{isAutoAssigningFleet ? 'Assigning...' : 'Auto-Assign Daily'}</span>
                   </span>
                 </button>
               </>
@@ -2743,25 +2760,28 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
             {onOpenQcForm && (
               <button
                 onClick={() => onOpenQcForm(undefined, 'matrix')}
-                className="px-3.5 py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl active:scale-95 transition-all flex items-center space-x-1.5 border border-primary/30 cursor-pointer shrink-0"
+                className="px-2 sm:px-3.5 py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-primary/30 cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <ClipboardCheck className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-black uppercase tracking-wider">Open QC Forms</span>
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                  <span className="sm:hidden">QC Forms</span>
+                  <span className="hidden sm:inline">Open QC Forms</span>
+                </span>
               </button>
             )}
           </div>
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface-dim/40 shadow-sm">
-          <table className="w-full text-left border-collapse text-xs">
+        <div className="overflow-x-auto rounded-2xl border border-outline bg-surface-dim/40 shadow-sm">
+          <table className="w-full table-fixed sm:table-auto text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-white/10">
-                <th className="py-3.5 px-4 font-black">Equipment</th>
-                <th className="py-3.5 px-4 font-black">Daily Check</th>
-                <th className="py-3.5 px-4 font-black">Inspector / Operator</th>
-                <th className="py-3.5 px-4 font-black">Officer / Hydrant Officer</th>
-                <th className="py-3.5 px-4 font-black text-right">Actions</th>
+              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-outline">
+                <th className="hidden sm:table-cell py-3.5 px-4 font-black">Equipment</th>
+                <th className="hidden sm:table-cell py-3.5 px-4 font-black">Daily Check</th>
+                <th className="w-1/2 sm:w-auto py-3 px-2.5 sm:py-3.5 sm:px-4 font-black">Operator</th>
+                <th className="w-1/2 sm:w-auto py-3 px-2.5 sm:py-3.5 sm:px-4 font-black">Officer</th>
+                <th className="hidden sm:table-cell py-3.5 px-4 font-black text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
@@ -2781,13 +2801,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
                 return (
                   <tr key={eq.id} className="hover:bg-surface-container/50 transition-colors">
-                    <td className="py-3 px-4 align-middle">
+                    <td className="hidden sm:table-cell py-3 px-4 align-middle">
                       <div className="flex items-center space-x-2">
-                        <span className="font-[900] text-[13px] text-on-surface">{eq.id}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase ${
-                          isHd ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' : 'badge-custom-primary'
+                        <span className={`px-2 py-0.5 rounded-lg text-[11px] font-[900] uppercase tracking-wider ${
+                          isHd ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'badge-custom-primary'
                         }`}>
-                          {isHd ? 'HD' : 'RF'}
+                          {eq.id}
                         </span>
                         {isFromNight && (
                           <span className="px-1.5 py-0.5 rounded text-[7.5px] font-black uppercase bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
@@ -2795,14 +2814,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           </span>
                         )}
                       </div>
-                      <div className={`text-[9px] font-mono ${isOutOfService ? 'text-error font-bold' : 'text-on-surface-dim opacity-60'}`}>
+                      <div className={`text-[9px] font-mono mt-1 ${isOutOfService ? 'text-error font-bold' : 'text-on-surface-dim opacity-60'}`}>
                         {eq.status}
                       </div>
                     </td>
 
-                    <td className="py-3 px-4 align-middle">
+                    <td className="hidden sm:table-cell py-3 px-4 align-middle">
                       {isOutOfService ? (
-                        <span className="px-2.5 py-1 rounded-xl text-[9px] font-black uppercase tracking-wider bg-error/10 text-error border border-white/10 inline-block">
+                        <span className="px-2.5 py-1 rounded-xl text-[9px] font-black uppercase tracking-wider bg-error/10 text-error border border-outline inline-block">
                           Out of Service
                         </span>
                       ) : isFromNight ? (
@@ -2829,7 +2848,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                                 ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
                                 : qcSummary.stage === 'IN_PROGRESS'
                                 ? 'bg-sky-500/20 text-sky-400 border-sky-500/40'
-                                : 'bg-surface border-white/10 text-on-surface-dim opacity-50 hover:opacity-100'
+                                : 'bg-surface border-outline text-on-surface-dim opacity-50 hover:opacity-100'
                             }`}
                             title="Auto-completed when QC forms are reviewed, or click to override"
                           >
@@ -2860,19 +2879,57 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </td>
 
-                    <td className="py-3 px-4 align-middle max-w-xs">
+                    <td className="py-3 px-2.5 sm:px-4 align-top sm:align-middle sm:max-w-xs">
+                      {/* Mobile compact Equipment badge + full Daily Status header */}
+                      <div className="sm:hidden flex items-center gap-1.5 flex-wrap min-h-[24px] mb-1.5">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-[900] uppercase tracking-wider shrink-0 ${
+                          isHd ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'badge-custom-primary'
+                        }`}>
+                          {eq.id}
+                        </span>
+                        {isOutOfService ? (
+                          <span className="px-2 py-0.5 rounded-lg text-[8.5px] font-black uppercase tracking-wider bg-error/15 text-error border border-error/25 whitespace-nowrap">
+                            OUT OF SERVICE
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canEdit || isFromNight}
+                            onClick={() => !isFromNight && handleToggleDailyCompleted(eq.id)}
+                            className={`px-2 py-0.5 rounded-lg text-[8.5px] font-black uppercase tracking-wider border whitespace-nowrap ${
+                              isDailyDone
+                                ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                                : qcSummary.stage === 'DEFECT_HOLD'
+                                ? 'bg-error/20 text-error border-error/30'
+                                : qcSummary.stage === 'AWAITING_REVIEW'
+                                ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                : qcSummary.stage === 'IN_PROGRESS'
+                                ? 'bg-sky-500/20 text-sky-400 border-sky-500/30'
+                                : 'bg-surface text-on-surface-dim border-outline'
+                            }`}
+                          >
+                            {isDailyDone
+                              ? 'COMPLETED'
+                              : qcSummary.stage === 'DEFECT_HOLD'
+                              ? 'DEFECT / HOLD'
+                              : qcSummary.stage === 'AWAITING_REVIEW'
+                              ? 'AWAITING REVIEW'
+                              : qcSummary.stage === 'IN_PROGRESS'
+                              ? '1/2 DONE'
+                              : 'PENDING'}
+                          </button>
+                        )}
+                      </div>
                       {isOutOfService ? (
                         <span className="text-[10px] font-bold text-error/60 italic">No slot (Out of service)</span>
-                      ) : isHd ? (
-                        <div className="text-[10px] font-bold text-on-surface-dim opacity-40 italic">
-                          — (HD Inspected by Officer)
-                        </div>
                       ) : isFromNight ? (
-                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-white/10 text-on-surface text-[11px] font-bold">
-                          <span className="truncate">{activeStaff.find(s => s.id === assignedOp1)?.name || assignedOp1 || 'Night Operator'}</span>
-                          <span className="text-[8px] font-black uppercase tracking-wider text-indigo-300 bg-indigo-500/20 border border-indigo-500/30 px-1.5 py-0.5 rounded ml-2 shrink-0">
-                            Night Shift
-                          </span>
+                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-on-surface text-[11px] font-bold">
+                          <span className="truncate">{activeStaff.find(s => s.id === assignedOp1)?.name || assignedOp1 || '—'}</span>
+                          {assignedOp1 && (
+                            <span className="text-[8px] font-black uppercase tracking-wider text-indigo-300 bg-indigo-500/20 border border-indigo-500/30 px-1.5 py-0.5 rounded ml-2 shrink-0">
+                              Night Shift
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <div>
@@ -2880,12 +2937,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             value={assignedOp1}
                             disabled={!canEdit}
                             onChange={(e) => handleDailyAssignmentChange(eq.id, 'op1', e.target.value)}
-                            className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                            className={`w-full bg-surface border border-outline rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
                               !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
                             }`}
                           >
                             <option value="" className="text-on-surface-dim italic">-- Operator --</option>
-                            {eligibleOpsStaff.map(op => {
+                            {(isHd ? eligibleHdOp1Staff : eligibleOpsStaff).map(op => {
                               const isDom = domesticAssignees.has(op.id);
                               const tag = staffStatuses[op.id];
                               const isLate = tag === 'LATE';
@@ -2912,59 +2969,50 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </td>
 
-                    <td className="py-3 px-4 align-middle max-w-xs">
+                    <td className="py-3 px-2.5 sm:px-4 align-top sm:align-middle sm:max-w-xs">
+                      {/* Mobile top-right Actions bar */}
+                      <div className="sm:hidden flex items-center justify-end gap-1 h-6 mb-1.5">
+                        {onOpenQcForm && !isOutOfService && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenQcForm(eq.id, qcSummary.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
+                            className="p-1 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+                            title={`Open QC Form / Review for ${eq.id}`}
+                          >
+                            <ClipboardCheck className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canEdit && !isOutOfService && (assignedOp1 || assignedOp2) && (
+                          <button
+                            type="button"
+                            onClick={() => void handleNotifyDailyVehicleStaff(eq.id)}
+                            className="p-1 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                            title={`Send QC notification to assigned staff for ${eq.id}`}
+                          >
+                            <Bell className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canEdit && !isOutOfService && !isFromNight && (assignedOp1 || assignedOp2) && (
+                          <button
+                            type="button"
+                            onClick={() => handleClearDailyAssignment(eq.id)}
+                            className="p-1 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-colors cursor-pointer"
+                            title="Clear assignment"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                       {isOutOfService ? (
                         <span className="text-[10px] font-bold text-error/60 italic">No slot (Out of service)</span>
-                      ) : isHd ? (
-                        isFromNight ? (
-                          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-white/10 text-on-surface text-[11px] font-bold">
-                            <span className="truncate">{activeStaff.find(s => s.id === assignedOp1)?.name || assignedOp1 || 'Night Hydrant Officer'}</span>
+                      ) : isFromNight ? (
+                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-on-surface text-[11px] font-bold">
+                          <span className="truncate">{activeStaff.find(s => s.id === assignedOp2)?.name || assignedOp2 || '—'}</span>
+                          {assignedOp2 && (
                             <span className="text-[8px] font-black uppercase tracking-wider text-indigo-300 bg-indigo-500/20 border border-indigo-500/30 px-1.5 py-0.5 rounded ml-2 shrink-0">
                               Night Shift
                             </span>
-                          </div>
-                        ) : (
-                          <div>
-                            <select
-                              value={assignedOp1}
-                              disabled={!canEdit}
-                              onChange={(e) => handleDailyAssignmentChange(eq.id, 'op1', e.target.value)}
-                              className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
-                                !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-amber-500'
-                              }`}
-                            >
-                              <option value="" className="text-on-surface-dim italic">-- Hydrant Officer --</option>
-                              {eligibleHydrantStaff.map(st => {
-                                const isDom = domesticAssignees.has(st.id);
-                                const tag = staffStatuses[st.id];
-                                const isLate = tag === 'LATE';
-                                return (
-                                  <option key={st.id} value={st.id}>
-                                    {st.name} {isDom ? '(Domestic)' : tag && !isLate ? `(${tag})` : isLate ? '(LATE)' : ''}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                            {assignedOp1 && (
-                              <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[8.5px] font-mono">
-                                {op1Rank && op1Rank !== '-' && (
-                                  <span className="text-amber-400 font-bold">Rank #{op1Rank}</span>
-                                )}
-                                {op1Hist ? (
-                                  <span className="text-on-surface-dim opacity-75">Last: {formatDateShort(op1Hist.date)}</span>
-                                ) : (
-                                  <span className="text-emerald-400 font-bold">Never Assigned</span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      ) : isFromNight ? (
-                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-white/10 text-on-surface text-[11px] font-bold">
-                          <span className="truncate">{activeStaff.find(s => s.id === assignedOp2)?.name || assignedOp2 || 'Night Officer'}</span>
-                          <span className="text-[8px] font-black uppercase tracking-wider text-indigo-300 bg-indigo-500/20 border border-indigo-500/30 px-1.5 py-0.5 rounded ml-2 shrink-0">
-                            Night Shift
-                          </span>
+                          )}
                         </div>
                       ) : (
                         <div>
@@ -2972,12 +3020,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             value={assignedOp2}
                             disabled={!canEdit}
                             onChange={(e) => handleDailyAssignmentChange(eq.id, 'op2', e.target.value)}
-                            className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
-                              !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-cyan-400'
+                            className={`w-full bg-surface border border-outline rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                              !canEdit ? 'cursor-not-allowed opacity-80' : isHd ? 'cursor-pointer focus:border-amber-500' : 'cursor-pointer focus:border-cyan-400'
                             }`}
                           >
                             <option value="" className="text-on-surface-dim italic">-- Officer --</option>
-                            {eligibleOffsStaff.map(off => {
+                            {(isHd ? eligibleHdOp2Staff : eligibleOffsStaff).map(off => {
                               const isDom = domesticAssignees.has(off.id);
                               const tag = staffStatuses[off.id];
                               const isLate = tag === 'LATE';
@@ -2991,7 +3039,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           {assignedOp2 && (
                             <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[8.5px] font-mono">
                               {op2Rank && op2Rank !== '-' && (
-                                <span className="text-cyan-400 font-bold">Rank #{op2Rank}</span>
+                                <span className={isHd ? 'text-amber-400 font-bold' : 'text-cyan-400 font-bold'}>Rank #{op2Rank}</span>
                               )}
                               {op2Hist ? (
                                 <span className="text-on-surface-dim opacity-75">Last: {formatDateShort(op2Hist.date)}</span>
@@ -3004,7 +3052,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </td>
 
-                    <td className="py-3 px-4 align-middle text-right">
+                    <td className="hidden sm:table-cell py-3 px-4 align-middle text-right">
                       <div className="inline-flex items-center gap-1">
                         {onOpenQcForm && !isOutOfService && (
                           <button
@@ -3040,6 +3088,259 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               })}
             </tbody>
           </table>
+        </div>
+      </div>
+    );
+  };
+
+  const renderDailyCards = () => {
+    const domesticAssignees = new Set<string>();
+    domesticTeams.forEach(t => {
+      if (t.op1) domesticAssignees.add(t.op1);
+      if (t.op2) domesticAssignees.add(t.op2);
+    });
+
+    const activeOpSet = new Set(staffAssignments.activeOperators || []);
+    const activeOffSet = new Set(staffAssignments.activeOfficers || []);
+    const hydrantOffSet = new Set(staffAssignments.hydrantOpsOfficers || []);
+
+    const eligibleOpsStaff = activeStaff.filter(u => activeOpSet.has(u.id));
+    const eligibleOffsStaff = activeStaff.filter(u => activeOffSet.has(u.id));
+    const eligibleHdOp1Staff = activeStaff.filter(u => activeOpSet.has(u.id) || hydrantOffSet.has(u.id));
+    const eligibleHdOp2Staff = activeStaff.filter(u => hydrantOffSet.has(u.id) || activeOffSet.has(u.id));
+
+    const completedCount = rfHdEquipment.filter(eq => {
+      const qc = getDailyQcStatus(eq.id, selectedBriefingDate);
+      const isFromNightEq = Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
+      return dailyCompleted.includes(eq.id) || qc.isFullyCompleted || isFromNightEq;
+    }).length;
+
+    return (
+      <div className="space-y-4">
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-outline">
+          <div className="flex items-center space-x-3">
+            <div className="p-2 badge-custom-success rounded-xl">
+              <UserCheck className="w-4 h-4 text-emerald-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-[900] text-on-surface uppercase tracking-wider">
+                  Equipment Daily Safety Checks
+                </span>
+                <span className="badge-custom-success px-2 py-0.5 rounded-full text-[9px] font-black">
+                  {completedCount} / {rfHdEquipment.length} Checked
+                </span>
+              </div>
+              <p className="text-[9.5px] text-on-surface-dim font-bold opacity-60 uppercase tracking-wider">
+                RF: Operator (OM-001) &amp; Officer (O-003-I) • HD: Operator &amp; Officer (OM-001 &amp; O-003)
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 sm:flex sm:items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+            {!isHistoricalView && canEdit && (
+              <>
+                <button
+                  onClick={handleNotifyAllDailyStaff}
+                  className="px-2 sm:px-3.5 py-2 bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-400 rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-emerald-500/30 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                    <span className="sm:hidden">Notify</span>
+                    <span className="hidden sm:inline">Notify Assigned Staff</span>
+                  </span>
+                </button>
+                <button
+                  onClick={() => handleAutoAssignFleet('DAILY')}
+                  disabled={isAutoAssigningFleet}
+                  className="px-2 sm:px-3.5 py-2 kinetic-gradient text-white rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 sm:gap-2 border border-sky-400/30 cursor-pointer shadow-premium shrink-0 whitespace-nowrap"
+                >
+                  <Zap className={`w-3.5 h-3.5 shrink-0 ${isAutoAssigningFleet ? 'animate-spin' : ''}`} />
+                  <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                    <span className="sm:hidden">{isAutoAssigningFleet ? 'Wait...' : 'Auto-Assign'}</span>
+                    <span className="hidden sm:inline">{isAutoAssigningFleet ? 'Assigning...' : 'Auto-Assign Daily'}</span>
+                  </span>
+                </button>
+              </>
+            )}
+            {onOpenQcForm && (
+              <button
+                onClick={() => onOpenQcForm(undefined, 'matrix')}
+                className="px-2 sm:px-3.5 py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl active:scale-95 transition-all flex items-center justify-center gap-1.5 border border-primary/30 cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider">
+                  <span className="sm:hidden">QC Forms</span>
+                  <span className="hidden sm:inline">Open QC Forms</span>
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Cards Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {rfHdEquipment.map((eq) => {
+            const isHd = eq.type === EquipmentType.HYDRANT_DISPENSER;
+            const isOutOfService = eq.status === EquipmentStatus.OUT_OF_SERVICE;
+            const isFromNight = Boolean(nightCarriedDailyAssignments[eq.id]?.op1 || nightCarriedDailyAssignments[eq.id]?.op2);
+            const qcSummary = getDailyQcStatus(eq.id, selectedBriefingDate);
+            const isDailyDone = dailyCompleted.includes(eq.id) || qcSummary.isFullyCompleted || isFromNight;
+            const assignedOp1 = equipmentAssignments[eq.id]?.op1 || '';
+            const assignedOp2 = equipmentAssignments[eq.id]?.op2 || '';
+            const op1Hist = assignedOp1 ? historyMap.get(assignedOp1)?.lastDaily : undefined;
+            const op2Hist = assignedOp2 ? historyMap.get(assignedOp2)?.lastDaily : undefined;
+            const op1Rank = assignedOp1 ? getRankInRoles(assignedOp1, isHd ? [UserRole.ITP_OFFICER] : [UserRole.ITP_OPERATOR], 'DAILY') : null;
+            const op2Rank = assignedOp2 ? getRankInRoles(assignedOp2, [UserRole.ITP_OFFICER], 'DAILY') : null;
+
+            return (
+              <div key={eq.id} className="bg-surface-dim border border-outline rounded-2xl p-4 space-y-3.5 shadow-sm">
+                <div className="flex items-center justify-between gap-2 border-b border-outline/70 pb-2.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`px-2 py-0.5 rounded-lg text-[11px] font-[900] uppercase tracking-wider ${
+                      isHd ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30' : 'badge-custom-primary'
+                    }`}>
+                      {eq.id}
+                    </span>
+                    {isOutOfService ? (
+                      <span className="px-2 py-0.5 rounded-lg text-[8.5px] font-black uppercase tracking-wider bg-error/15 text-error border border-error/25">
+                        OUT OF SERVICE
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canEdit || isFromNight}
+                        onClick={() => !isFromNight && handleToggleDailyCompleted(eq.id)}
+                        className={`px-2 py-0.5 rounded-lg text-[8.5px] font-black uppercase tracking-wider border ${
+                          isDailyDone
+                            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+                            : qcSummary.stage === 'DEFECT_HOLD'
+                            ? 'bg-error/20 text-error border-error/30'
+                            : qcSummary.stage === 'AWAITING_REVIEW'
+                            ? 'bg-amber-500/20 text-amber-400 border-amber-500/30'
+                            : qcSummary.stage === 'IN_PROGRESS'
+                            ? 'bg-sky-500/20 text-sky-400 border-sky-500/30'
+                            : 'bg-surface text-on-surface-dim border-outline'
+                        }`}
+                      >
+                        {isDailyDone
+                          ? 'COMPLETED'
+                          : qcSummary.stage === 'DEFECT_HOLD'
+                          ? 'DEFECT / HOLD'
+                          : qcSummary.stage === 'AWAITING_REVIEW'
+                          ? 'AWAITING REVIEW'
+                          : qcSummary.stage === 'IN_PROGRESS'
+                          ? '1/2 DONE'
+                          : 'PENDING'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    {onOpenQcForm && !isOutOfService && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenQcForm(eq.id, qcSummary.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
+                        className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
+                        title={`Open QC Form for ${eq.id}`}
+                      >
+                        <ClipboardCheck className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canEdit && !isOutOfService && (assignedOp1 || assignedOp2) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleNotifyDailyVehicleStaff(eq.id)}
+                        className="p-1.5 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
+                        title={`Notify assigned staff for ${eq.id}`}
+                      >
+                        <Bell className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canEdit && !isOutOfService && !isFromNight && (assignedOp1 || assignedOp2) && (
+                      <button
+                        type="button"
+                        onClick={() => handleClearDailyAssignment(eq.id)}
+                        className="p-1.5 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-colors cursor-pointer"
+                        title="Clear assignment"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {isOutOfService ? (
+                  <div className="py-3 text-center text-[11px] font-bold text-error/70 italic">
+                    Unit is Out of Service — no daily check slot
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60 block">
+                        Operator
+                      </label>
+                      {isFromNight ? (
+                        <div className="px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-[11px] font-bold text-on-surface truncate">
+                          {activeStaff.find(s => s.id === assignedOp1)?.name || assignedOp1 || '—'}
+                        </div>
+                      ) : (
+                        <select
+                          value={assignedOp1}
+                          disabled={!canEdit}
+                          onChange={(e) => handleDailyAssignmentChange(eq.id, 'op1', e.target.value)}
+                          className={`w-full bg-surface border border-outline rounded-xl px-2.5 py-2 text-[11px] font-bold text-on-surface outline-none ${
+                            !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
+                          }`}
+                        >
+                          <option value="">-- Operator --</option>
+                          {(isHd ? eligibleHdOp1Staff : eligibleOpsStaff).map(op => (
+                            <option key={op.id} value={op.id}>{op.name}</option>
+                          ))}
+                        </select>
+                      )}
+                      {assignedOp1 && (
+                        <div className="text-[8.5px] font-mono text-on-surface-dim opacity-75">
+                          {op1Rank && op1Rank !== '-' ? `#${op1Rank} · ` : ''}{op1Hist ? `Last: ${formatDateShort(op1Hist.date)}` : 'Never Assigned'}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60 block">
+                        Officer
+                      </label>
+                      {isFromNight ? (
+                        <div className="px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-[11px] font-bold text-on-surface truncate">
+                          {activeStaff.find(s => s.id === assignedOp2)?.name || assignedOp2 || '—'}
+                        </div>
+                      ) : (
+                        <select
+                          value={assignedOp2}
+                          disabled={!canEdit}
+                          onChange={(e) => handleDailyAssignmentChange(eq.id, 'op2', e.target.value)}
+                          className={`w-full bg-surface border border-outline rounded-xl px-2.5 py-2 text-[11px] font-bold text-on-surface outline-none ${
+                            !canEdit ? 'cursor-not-allowed opacity-80' : isHd ? 'cursor-pointer focus:border-amber-500' : 'cursor-pointer focus:border-cyan-400'
+                          }`}
+                        >
+                          <option value="">-- Officer --</option>
+                          {(isHd ? eligibleHdOp2Staff : eligibleOffsStaff).map(off => (
+                            <option key={off.id} value={off.id}>{off.name}</option>
+                          ))}
+                        </select>
+                      )}
+                      {assignedOp2 && (
+                        <div className="text-[8.5px] font-mono text-on-surface-dim opacity-75">
+                          {op2Rank && op2Rank !== '-' ? `#${op2Rank} · ` : ''}{op2Hist ? `Last: ${formatDateShort(op2Hist.date)}` : 'Never Assigned'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     );
@@ -3115,10 +3416,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface-dim/40 shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-outline bg-surface-dim/40 shadow-sm">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-white/10">
+              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-outline">
                 <th className="py-3.5 px-4 font-black">Equipment</th>
                 <th className="py-3.5 px-4 font-black">Diesel Requirement</th>
                 <th className="py-3.5 px-4 font-black">Assigned Diesel Staff</th>
@@ -3185,7 +3486,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                               value={assignedStaffId}
                               disabled={!canEdit}
                               onChange={(e) => handleDieselAssignmentChange(eq.id, e.target.value)}
-                              className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                              className={`w-full bg-surface border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
                                 !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-amber-500'
                               }`}
                             >
@@ -3224,7 +3525,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                               value={assignedStaffId}
                               disabled={!canEdit}
                               onChange={(e) => handleDieselAssignmentChange(eq.id, e.target.value)}
-                              className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                              className={`w-full bg-surface border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
                                 !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
                               }`}
                             >
@@ -3347,8 +3648,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         </div>
 
         <div className="max-w-md relative z-10">
-          <div className="bg-surface-dim border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-purple-400/30 transition-all shadow-sm">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="bg-surface-dim border border-outline rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 hover:border-purple-400/30 transition-all shadow-sm">
+            <div className="flex items-center justify-between border-b border-outline pb-3">
               <div className="flex items-center space-x-2.5">
                 <div className="w-2.5 h-2.5 rounded-full bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.5)]"></div>
                 <span className="text-xs font-[900] text-on-surface uppercase tracking-wider">
@@ -3365,7 +3666,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 value={assignedStaffId}
                 disabled={!canEdit}
                 onChange={(e) => handleStockAssignmentChange(e.target.value)}
-                className={`bg-surface border border-white/10 rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
+                className={`bg-surface border border-outline rounded-xl p-2.5 text-[12px] font-bold text-on-surface outline-none w-full transition-colors ${
                   !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-purple-400'
                 }`}
               >
@@ -3388,7 +3689,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <>
                       <span className="text-on-surface font-bold">Last Stock: {formatDateShort(staffHist.date)}</span>
                       {staffHist.shift && (
-                        <span className="px-1 py-0.2 rounded bg-surface border border-white/10 uppercase">{staffHist.shift}</span>
+                        <span className="px-1 py-0.2 rounded bg-surface border border-outline uppercase">{staffHist.shift}</span>
                       )}
                     </>
                   ) : (
@@ -3425,7 +3726,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     return (
       <div className="space-y-4">
         {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-white/10">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-dim/60 p-3.5 rounded-2xl border border-outline">
           <div className="flex items-center space-x-3">
             <div className="p-2 badge-custom-purple rounded-xl">
               <Package className="w-4 h-4 text-purple-400" />
@@ -3465,10 +3766,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         </div>
 
         {/* Table */}
-        <div className="overflow-x-auto rounded-2xl border border-white/10 bg-surface-dim/40 shadow-sm">
+        <div className="overflow-x-auto rounded-2xl border border-outline bg-surface-dim/40 shadow-sm">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-white/10">
+              <tr className="bg-surface-lowest/80 text-[10px] font-black uppercase tracking-wider text-on-surface-dim border-b border-outline">
                 <th className="py-3.5 px-4 font-black">Duty Name</th>
                 <th className="py-3.5 px-4 font-black">Shift</th>
                 <th className="py-3.5 px-4 font-black">Assigned Officer / Hydrant Ops Officer</th>
@@ -3504,7 +3805,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       value={assignedStaffId}
                       disabled={!canEdit}
                       onChange={(e) => handleStockAssignmentChange(e.target.value)}
-                      className={`w-full bg-surface border border-white/10 rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                      className={`w-full bg-surface border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
                         !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-purple-400'
                       }`}
                     >
@@ -3595,7 +3896,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     return (
       <div className="card-premium p-5 sm:p-8 space-y-6 relative overflow-hidden group w-full hover-glow-primary">
         {/* Hub Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-outline pb-5">
           <div className="flex items-center space-x-4">
             <div className="p-3.5 badge-custom-primary rounded-2xl shadow-sm">
               <ClipboardList className="w-6 h-6 text-primary" />
@@ -3622,7 +3923,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           </div>
 
           {/* View Mode Toggle: [ Table View | Card View ] */}
-          <div className="relative grid grid-cols-2 bg-surface-dim p-1 rounded-xl border border-white/10 shrink-0 self-start md:self-auto shadow-xs">
+          <div className="relative grid grid-cols-2 bg-surface-dim p-1 rounded-xl border border-outline shrink-0 self-start md:self-auto shadow-xs">
             <div 
               className="absolute top-1 bottom-1 rounded-lg kinetic-gradient transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform pointer-events-none"
               style={{
@@ -3658,34 +3959,65 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           </div>
         </div>
 
-        {/* If Table View, show Task Tabs */}
-        {assignmentViewMode === 'table' && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = assignmentTableTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setAssignmentTableTab(tab.id as any)}
-                  className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-all border ${
-                    isActive
-                      ? 'bg-surface-lowest text-primary border-sky-400/40 shadow-sm'
-                      : 'bg-surface-dim/60 text-on-surface-dim border-white/10 hover:border-white/20 hover:text-on-surface'
+        {/* Task Tabs — shown in BOTH Table View & Card View (Icons + well-aligned tooltips on mobile; full labels on sm+) */}
+        <div className="flex items-center gap-2 pb-1 overflow-visible sm:overflow-x-auto custom-scrollbar">
+          {tabs.map((tab, tabIdx) => {
+            const Icon = tab.icon;
+            const isActive = assignmentTableTab === tab.id;
+            const isFirst = tabIdx === 0;
+            const isLast = tabIdx === tabs.length - 1;
+            const tooltipPosClass = isFirst
+              ? 'left-0'
+              : isLast
+              ? 'right-0'
+              : 'left-1/2 -translate-x-1/2';
+            const arrowPosClass = isFirst
+              ? 'left-5'
+              : isLast
+              ? 'right-5'
+              : 'left-1/2 -translate-x-1/2';
+            const showMobileTip = activeAssignmentTabTooltip === tab.id;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  haptic('TAP');
+                  setAssignmentTableTab(tab.id as any);
+                  triggerAssignmentTabTooltip(tab.id);
+                }}
+                aria-label={`${tab.label} (${tab.count})`}
+                className={`group/tab relative flex-1 sm:flex-none flex items-center justify-center sm:justify-start sm:space-x-2 px-3 sm:px-3.5 py-2.5 sm:py-2 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-all border ${
+                  isActive
+                    ? 'bg-surface-lowest text-primary border-sky-400/40 shadow-sm'
+                    : 'bg-surface-dim/60 text-on-surface-dim border-outline hover:border-white/20 hover:text-on-surface'
+                }`}
+              >
+                {/* Well-aligned mobile tooltip (tap or hover, never clips off viewport edges) */}
+                <div
+                  className={`sm:hidden pointer-events-none absolute bottom-full mb-2.5 ${tooltipPosClass} z-50 px-2.5 py-1.5 rounded-xl bg-surface-container border border-outline shadow-premium text-[10px] font-black uppercase tracking-wider text-on-surface whitespace-nowrap transition-all duration-150 ${
+                    showMobileTip
+                      ? 'opacity-100 translate-y-0'
+                      : 'opacity-0 translate-y-1 group-hover/tab:opacity-100 group-hover/tab:translate-y-0'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span>{tab.label}</span>
-                  <span className={`px-1.5 py-0.5 rounded-md text-[8.5px] font-black ${
-                    isActive ? 'bg-primary/20 text-primary border border-sky-400/30' : 'bg-surface/80 border border-white/10 text-on-surface-dim'
-                  }`}>
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                  <span className="ml-1.5 text-primary font-mono">({tab.count})</span>
+                  <div className={`absolute top-full ${arrowPosClass} w-0 h-0 border-x-[5px] border-x-transparent border-t-[5px] border-t-outline`} />
+                </div>
+
+                <Icon className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className={`hidden sm:inline-block px-1.5 py-0.5 rounded-md text-[8.5px] font-black ${
+                  isActive ? 'bg-primary/20 text-primary border border-sky-400/30' : 'bg-surface/80 border border-outline text-on-surface-dim'
+                }`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
         {/* Content rendering based on View Mode */}
         {assignmentViewMode === 'table' ? (
@@ -3700,21 +4032,21 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 {renderDomesticTable()}
                 {selectedBriefingShift === 'Evening' && (
                   <>
-                    <div className="border-t border-white/10 pt-6">
+                    <div className="border-t border-outline pt-6">
                       {renderDieselTable()}
                     </div>
-                    <div className="border-t border-white/10 pt-6">
+                    <div className="border-t border-outline pt-6">
                       {renderJetTransferTable()}
                     </div>
                   </>
                 )}
                 {(selectedBriefingShift === 'Morning' || selectedBriefingShift === 'Night') && (
-                  <div className="border-t border-white/10 pt-6">
+                  <div className="border-t border-outline pt-6">
                     {renderDailyTable()}
                   </div>
                 )}
                 {selectedBriefingShift === 'Night' && (
-                  <div className="border-t border-white/10 pt-6">
+                  <div className="border-t border-outline pt-6">
                     {renderStockTable()}
                   </div>
                 )}
@@ -3723,9 +4055,36 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           </div>
         ) : (
           <div className="space-y-8 animate-in fade-in duration-200">
-            {renderDomesticSquadron()}
-            {selectedBriefingShift === 'Evening' && renderJetTransferCard()}
-            {selectedBriefingShift === 'Night' && renderStockCard()}
+            {assignmentTableTab === 'domestic' && renderDomesticSquadron()}
+            {assignmentTableTab === 'jet' && selectedBriefingShift === 'Evening' && renderJetTransferCard()}
+            {assignmentTableTab === 'daily' && (selectedBriefingShift === 'Morning' || selectedBriefingShift === 'Night') && renderDailyCards()}
+            {assignmentTableTab === 'diesel' && selectedBriefingShift === 'Evening' && renderDieselTable()}
+            {assignmentTableTab === 'stock' && selectedBriefingShift === 'Night' && renderStockCard()}
+            {assignmentTableTab === 'all' && (
+              <div className="space-y-8">
+                {renderDomesticSquadron()}
+                {selectedBriefingShift === 'Evening' && (
+                  <>
+                    <div className="border-t border-outline pt-6">
+                      {renderDieselTable()}
+                    </div>
+                    <div className="border-t border-outline pt-6">
+                      {renderJetTransferCard()}
+                    </div>
+                  </>
+                )}
+                {(selectedBriefingShift === 'Morning' || selectedBriefingShift === 'Night') && (
+                  <div className="border-t border-outline pt-6">
+                    {renderDailyCards()}
+                  </div>
+                )}
+                {selectedBriefingShift === 'Night' && (
+                  <div className="border-t border-outline pt-6">
+                    {renderStockCard()}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -4539,7 +4898,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   const needsDiesel = dieselNeeds.includes(eq.id);
 
                   return (
-                    <div key={eq.id} className="bg-surface-dim border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 group/eq hover:bg-surface-container hover:border-sky-400/30 transition-all cursor-default shadow-sm hover:shadow-md">
+                    <div key={eq.id} className="bg-surface-dim border border-outline rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 group/eq hover:bg-surface-container hover:border-sky-400/30 transition-all cursor-default shadow-sm hover:shadow-md">
                       <div className="space-y-4">
                         <div className="flex justify-between items-center">
                           <div className="flex flex-col">
@@ -4592,8 +4951,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             }}
                             className={`w-full flex items-center justify-center space-x-2 py-2 rounded-xl border transition-all ${
                               needsDiesel 
-                              ? 'bg-gradient-to-r from-amber-500 to-amber-600 text-white border-transparent' 
-                              : 'bg-surface border-white/10 text-on-surface-dim opacity-50 ' + (canEdit ? 'hover:opacity-100 hover:border-amber-500/30' : 'cursor-default')
+                              ? 'bg-amber-600 text-white border-transparent' 
+                              : 'bg-surface border-outline text-on-surface-dim opacity-50 ' + (canEdit ? 'hover:opacity-100 hover:border-amber-500/30' : 'cursor-default')
                             }`}
                           >
                             <Droplet className={`w-3 h-3 ${needsDiesel ? 'animate-bounce' : ''}`} />
@@ -4614,14 +4973,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                               ? 'DAILY: 1/2 DONE'
                               : 'DAILY: PENDING';
                             const btnStyle = isDailyCompleted
-                              ? 'bg-gradient-to-r from-green-500 to-green-600 text-white border-transparent'
+                              ? 'bg-green-600 text-white border-transparent'
                               : qcSummary.stage === 'DEFECT_HOLD'
                               ? 'bg-error/20 text-error border-error/40'
                               : qcSummary.stage === 'AWAITING_REVIEW'
                               ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
                               : qcSummary.stage === 'IN_PROGRESS'
                               ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
-                              : 'bg-surface border-white/10 text-on-surface-dim opacity-50 ' + (canEdit || onOpenQcForm ? 'hover:opacity-100 hover:border-warning/30' : 'cursor-default');
+                              : 'bg-surface border-outline text-on-surface-dim opacity-50 ' + (canEdit || onOpenQcForm ? 'hover:opacity-100 hover:border-warning/30' : 'cursor-default');
 
                             return (
                               <div className="space-y-1.5">

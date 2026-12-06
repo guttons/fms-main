@@ -730,7 +730,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
 
       <div className="space-y-4 lg:space-y-6">
         {Object.entries(equipmentByType).map(([type, statusGroups]) => (
-          <div key={`${type}-${filterType}`} className="bg-surface-lowest rounded-2xl lg:rounded-3xl p-4 lg:p-8 border border-outline shadow-sm relative overflow-hidden group/section animate-in fade-in slide-in-from-left-4 duration-500">
+          <div key={`${type}-${filterType}`} className="rounded-2xl lg:rounded-3xl p-0 lg:p-2 relative overflow-hidden group/section animate-in fade-in slide-in-from-left-4 duration-500">
             <div className="absolute top-0 right-0 w-[200px] lg:w-[300px] h-[200px] lg:h-[300px] bg-primary/5 rounded-full blur-[60px] lg:blur-[80px] -mr-20 lg:-mr-32 -mt-20 lg:-mt-32 pointer-events-none group-hover/section:bg-primary/10 transition-all duration-700"></div>
             
             <div 
@@ -778,7 +778,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
                     </h4>
                       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6 lg:gap-8">
                         {statusGroups.inService.map(eq => (
-                          <div key={eq.id} className="card-premium bg-surface-dim border border-outline flex flex-col group transition-all duration-500 hover:scale-[1.02] hover:border-primary/30 hover:shadow-glow shadow-premium">
+                          <div key={eq.id} className="card-premium bg-surface-container-low border border-outline flex flex-col group transition-all duration-500 hover:scale-[1.02] hover:border-primary/30 hover:shadow-glow shadow-premium">
                           <div className="p-4 sm:p-5 md:p-6 flex-1">
                             <div className="flex justify-between items-center gap-3 mb-4 sm:mb-6">
                               <div className="min-w-0">
@@ -810,7 +810,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
                             </div>
 
                             {eq.maxCapacity > 0 && (
-                              <div className="mb-6 bg-surface-lowest border border-outline p-4 rounded-2xl shadow-inner">
+                              <div className="mb-4 bg-surface-lowest p-3.5 rounded-xl">
                                 <div className="flex justify-between items-end mb-2">
                                   <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">Volume</span>
                                   {editingVolumeEqId === eq.id ? (
@@ -888,7 +888,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
                                 ? 'bg-error/10 border-error/30 text-error'
                                 : qc.stage === 'AWAITING_REVIEW'
                                 ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
-                                : 'bg-surface-lowest border-outline text-on-surface-dim';
+                                : 'bg-surface-lowest border-transparent text-on-surface-dim';
 
                               return (
                                 <div className={`w-full mb-2 px-2.5 py-2 rounded-xl border flex items-center justify-between gap-2 ${stripCls}`}>

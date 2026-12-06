@@ -1174,7 +1174,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                 <div className="flex justify-between items-center mb-4 gap-4">
                                     <div className="min-w-0">
                                         <div className="flex flex-wrap items-center gap-2.5">
-                                            <div className="flex items-center gap-1 bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider shrink-0">
+                                            <div className="flex items-center gap-1 bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider shrink-0">
                                                 <span>{job.stand || 'TBA'}</span>
                                             </div>
                                             <span className="text-2xl sm:text-3xl font-[900] text-on-surface tracking-tighter leading-none">{job.flightNumber}</span>

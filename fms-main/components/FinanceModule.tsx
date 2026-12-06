@@ -684,7 +684,7 @@ export const FinanceModule: React.FC = () => {
                                                 <span
                                                   key={h.code}
                                                   title={`${h.code} — ${h.name} (${(h.flightJobEmails || []).join(', ')})`}
-                                                  className="px-1.5 py-0.5 rounded bg-gradient-to-r from-sky-500 to-blue-600 text-white border border-sky-400/30 text-[9px] font-black uppercase tracking-wider font-mono shadow-sm"
+                                                  className="px-1.5 py-0.5 rounded bg-sky-600 text-white border border-sky-400/30 text-[9px] font-black uppercase tracking-wider font-mono shadow-sm"
                                                 >
                                                   {h.code}
                                                 </span>
@@ -693,7 +693,7 @@ export const FinanceModule: React.FC = () => {
                                               (c.associatedAirlines || []).slice(0, 6).map(code => (
                                                 <span
                                                   key={code}
-                                                  className="px-1.5 py-0.5 rounded bg-gradient-to-r from-sky-500 to-blue-600 text-white border border-sky-400/30 text-[9px] font-black uppercase font-mono shadow-sm"
+                                                  className="px-1.5 py-0.5 rounded bg-sky-600 text-white border border-sky-400/30 text-[9px] font-black uppercase font-mono shadow-sm"
                                                 >
                                                   {code}
                                                 </span>
@@ -958,7 +958,7 @@ export const FinanceModule: React.FC = () => {
                                     {holdings.map(h => (
                                       <span
                                         key={h.code}
-                                        className="px-1.5 py-0.2 rounded bg-gradient-to-r from-sky-500 to-blue-600 text-white font-mono text-[8.5px] font-black shadow-sm border border-sky-400/30"
+                                        className="px-1.5 py-0.2 rounded bg-sky-600 text-white font-mono text-[8.5px] font-black shadow-sm border border-sky-400/30"
                                         title={h.name}
                                       >
                                         {h.code}
@@ -1018,7 +1018,7 @@ export const FinanceModule: React.FC = () => {
                                     >
                                       <div className="flex items-start justify-between gap-2">
                                         <div>
-                                          <span className="px-2 py-0.5 rounded bg-gradient-to-r from-sky-500 to-blue-600 text-white border border-sky-400/30 text-[9px] font-black uppercase tracking-widest mr-1.5 font-mono shadow-sm">
+                                          <span className="px-2 py-0.5 rounded bg-sky-600 text-white border border-sky-400/30 text-[9px] font-black uppercase tracking-widest mr-1.5 font-mono shadow-sm">
                                             {h.code}
                                           </span>
                                           <span className="text-xs font-black text-on-surface">{h.name}</span>
@@ -2966,7 +2966,7 @@ export const FinanceModule: React.FC = () => {
                     >
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 rounded bg-gradient-to-r from-sky-500 to-blue-600 text-white border border-sky-400/30 text-[10px] font-black uppercase font-mono shadow-sm">
+                          <span className="px-2 py-0.5 rounded bg-sky-600 text-white border border-sky-400/30 text-[10px] font-black uppercase font-mono shadow-sm">
                             {h.code}
                           </span>
                           <span className="font-black text-on-surface">{h.name}</span>

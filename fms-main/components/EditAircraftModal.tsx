@@ -323,7 +323,7 @@ export const EditAircraftModal: React.FC<EditAircraftModalProps> = ({
                       onClick={() => setStand(s)}
                       className={`px-2.5 py-1 text-[9px] font-black uppercase rounded-lg border transition-all cursor-pointer active:scale-95 font-mono ${
                         stand === s
-                          ? 'bg-gradient-to-br from-yellow-400 to-amber-500 text-slate-950 border-transparent shadow-sm'
+                          ? 'bg-amber-400 text-slate-950 border-transparent shadow-sm'
                           : 'bg-surface-dim border-outline text-on-surface-dim hover:border-amber-500/50 hover:text-on-surface'
                       }`}
                     >

@@ -192,10 +192,10 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                   <span
                     className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider shrink-0 ${
                       isDispatchAcknowledged
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                        ? 'bg-emerald-500/20 text-emerald-600 border border-emerald-500/30'
                         : dispatchStatus === 'REQUEST_FUELING'
-                        ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-                        : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                        ? 'bg-rose-500/20 text-rose-500 border border-rose-500/30'
+                        : 'bg-amber-500/20 text-amber-600 border border-amber-500/30'
                     }`}
                   >
                     {isDispatchAcknowledged ? 'Acknowledged' : 'Pending Ack'}
@@ -241,7 +241,7 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                   <span className="text-on-surface-dim font-medium">Acknowledged:</span>
                   <span
                     className={`font-mono font-bold ${
-                      isDispatchAcknowledged ? 'text-emerald-400' : 'text-amber-400'
+                      isDispatchAcknowledged ? 'text-emerald-600' : 'text-amber-600'
                     }`}
                   >
                     {isDispatchAcknowledged ? dispatchAcknowledgedTime || '--:--' : 'Awaiting Crew'}
@@ -264,9 +264,9 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                       setIsProcessing(false);
                     }
                   }}
-                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/25 hover:bg-rose-500/20 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+                  className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-rose-500/15 text-rose-500 border border-rose-500/25 hover:bg-rose-500/20 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
                 >
-                  <Ban className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                  <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                   <span>Cancel Alert</span>
                 </button>
 
@@ -284,9 +284,9 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                         setIsProcessing(false);
                       }
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/25 hover:bg-amber-500/25 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-500/20 text-amber-600 border border-amber-500/25 hover:bg-amber-500/25 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
                   >
-                    <Ban className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <Ban className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                     <span>Switch to No Fuel</span>
                   </button>
                 )}
@@ -305,9 +305,9 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                         setIsProcessing(false);
                       }
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-rose-600/20 text-rose-300 border border-rose-500/25 hover:bg-rose-600/25 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
+                    className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-rose-600/20 text-rose-500 border border-rose-500/25 hover:bg-rose-600/25 text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-95"
                   >
-                    <Fuel className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <Fuel className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     <span>Switch to Fuel Request</span>
                   </button>
                 )}
@@ -356,8 +356,8 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
         }}
         className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all relative shrink-0 ${
           effectiveDisabled
-            ? 'bg-surface-dim/30 text-white/30 border border-white/10 cursor-not-allowed select-none'
-            : 'bg-amber-500/10 text-amber-400 border border-amber-500/25 hover:bg-amber-500/20 active:scale-95 shadow-sm cursor-pointer'
+            ? 'bg-surface-container-low text-on-surface-dim border border-outline opacity-60 cursor-not-allowed select-none'
+            : 'bg-amber-500/15 text-amber-600 border border-amber-500/40 hover:bg-amber-500/25 active:scale-95 shadow-sm cursor-pointer'
         }`}
         title={
           effectiveDisabled
@@ -402,9 +402,9 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                   setIsProcessing(false);
                 }
               }}
-              className="w-full text-left px-3.5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-rose-500/10 hover:text-rose-400 text-on-surface-dim transition-all flex items-center gap-2.5 cursor-pointer active:scale-95"
+              className="w-full text-left px-3.5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-rose-500/10 hover:text-rose-500 text-on-surface-dim transition-all flex items-center gap-2.5 cursor-pointer active:scale-95"
             >
-              <Fuel className="w-4 h-4 text-rose-400 shrink-0" />
+              <Fuel className="w-4 h-4 text-rose-500 shrink-0" />
               <span>Request Fueling</span>
             </button>
 
@@ -421,9 +421,9 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
                   setIsProcessing(false);
                 }
               }}
-              className="w-full text-left px-3.5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-amber-500/10 hover:text-amber-400 text-on-surface-dim transition-all flex items-center gap-2.5 cursor-pointer border-t border-outline-variant pt-2 active:scale-95"
+              className="w-full text-left px-3.5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-amber-500/10 hover:text-amber-600 text-on-surface-dim transition-all flex items-center gap-2.5 cursor-pointer border-t border-outline-variant pt-2 active:scale-95"
             >
-              <Ban className="w-4 h-4 text-amber-400 shrink-0" />
+              <Ban className="w-4 h-4 text-amber-600 shrink-0" />
               <span>No Fuel Required</span>
             </button>
           </div>

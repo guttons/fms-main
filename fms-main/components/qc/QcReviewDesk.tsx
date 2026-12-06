@@ -299,15 +299,15 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
             const cls =
               st === 'SUBMITTED'
                 ? active
-                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-400/50 shadow-sm'
+                  ? 'bg-amber-600 text-white border-amber-400/50 shadow-sm'
                   : 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
                 : st === 'APPROVED'
                 ? active
-                  ? 'bg-gradient-to-r from-emerald-500 to-green-600 text-white border-emerald-400/50 shadow-sm'
+                  ? 'bg-emerald-600 text-white border-emerald-400/50 shadow-sm'
                   : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
                 : st === 'REJECTED'
                 ? active
-                  ? 'bg-gradient-to-r from-rose-500 to-red-600 text-white border-rose-400/50 shadow-sm'
+                  ? 'bg-rose-600 text-white border-rose-400/50 shadow-sm'
                   : 'bg-error/10 text-error border-error/30 hover:bg-error/20'
                 : active
                 ? 'kinetic-gradient text-white border-transparent shadow-sm'
@@ -886,6 +886,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                       designationPresets={[]}
                       signatureDataUrl={reviewerSig}
                       onSignatureChange={setReviewerSig}
+                      staffSignerId={user.id}
                       lockSignerInfo
                       required
                     />
@@ -938,7 +939,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                         type="button"
                         disabled={isSubmittingReview}
                         onClick={() => submitDecision('APPROVED')}
-                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-green-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                        className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:brightness-110 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         <span>{isSubmittingReview ? 'Signing Off...' : 'Approve & Sign Off'}</span>

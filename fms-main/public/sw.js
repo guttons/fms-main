@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v16';
+const CACHE_NAME = 'fms-v17';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -6,6 +6,8 @@ const STATIC_ASSETS = [
   '/favicon.svg',
   '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-192.png',
+  '/icon-maskable-512.png',
   '/fonts/Faruma.otf',
   '/notification-badge.png',
   '/notif-icons/assigned.png',

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useFinanceData, FuelRequest } from '../context/FinanceDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { serverTimeService } from '../services/serverTimeService';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 import { UserRole } from '../types';
 import { 
   Coins, UploadCloud, FileText, CheckCircle, Calendar, Plane, 
@@ -47,6 +48,7 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'request' | 'statements' | 'payments'>('request');
+  const tabPill = useSlidingPill(activeTab, [customerId]);
 
   // Selected delivery ticket for Tax Invoice modal
   const [selectedTicket, setSelectedTicket] = useState<FuelRequest | null>(null);
@@ -151,17 +153,22 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
         <div className="lg:col-span-2 space-y-6 lg:space-y-8 min-w-0">
           
           {/* Tablet & Mobile Safe Navigation Tabs */}
-          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-3 gap-1.5 w-full shadow-inner">
-            {[
+          <div ref={tabPill.containerRef} className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-3 gap-1.5 w-full shadow-inner">
+            <div
+              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
+            />
+            {([
               { id: 'request',    label: 'Request Fuel' },
               { id: 'statements', label: 'Uplift Statements' },
               { id: 'payments',   label: 'Ledger Payments' },
-            ].map(t => (
+            ] as const).map(t => (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id as any)}
-                className={`min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-center text-[10px] font-black uppercase tracking-widest transition-all
-                  ${activeTab === t.id ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface hover:bg-surface-lowest/50'}`}
+                ref={tabPill.setItemRef(t.id)}
+                onClick={() => setActiveTab(t.id)}
+                className={`relative z-10 min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-center text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer
+                  ${activeTab === t.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               >
                 <span className="truncate">{t.label}</span>
               </button>

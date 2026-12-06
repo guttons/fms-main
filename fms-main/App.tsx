@@ -51,6 +51,9 @@ import { ParsedNotificationIntent, resolveAlertRoute, getModuleLabel } from './u
 import { PredictiveBackWrapper } from './components/PredictiveBackWrapper';
 import { UnauthorizedPage } from './components/UnauthorizedPage';
 import { useRolePermissions } from './hooks/useRolePermissions';
+import { useMySignature } from './hooks/useMySignature';
+import { SignatureEnrollmentModal } from './components/SignatureEnrollmentModal';
+import { staffSignatureService } from './services/staffSignatureService';
 
 const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -335,6 +338,7 @@ const App: React.FC = () => {
     supabase.auth.signOut().catch(() => {});
     localStorage.removeItem('fms_logged_in_user');
     localStorage.removeItem('fms_active_view');
+    staffSignatureService.clearAll();
     setCurrentUser(null);
     setActiveView('dashboard');
   };
@@ -430,6 +434,17 @@ const AppContextContent: React.FC<any> = ({
   const { alerts, acknowledgeAlert, acknowledgeAllAlerts, clearAllAlerts, equipment, flightJobs, refreshData, domesticFlights, domesticAssignments, updateEquipmentStatus, updateFlightJob, briefingInfo, selectedBriefingDate, selectedBriefingShift, flightLogs } = useOperationalData();
   const { notify, notifyWithAction, dismiss, clear } = useNotification();
   const { permissions: rolePerms, canView, canEdit } = useRolePermissions(currentUser?.role);
+
+  // Digital signature enrolment (all staff except external customers)
+  const needsSignature = currentUser.role !== UserRole.CUSTOMER;
+  const { status: sigStatus, hasSignature: hasMySignature, signature: mySignatureImg } = useMySignature(needsSignature ? currentUser.id : null);
+  const [sigModalMode, setSigModalMode] = useState<'enroll' | 'update' | null>(null);
+  const [sigPromptDismissed, setSigPromptDismissed] = useState(() => {
+    try { return sessionStorage.getItem('fms_sig_prompt_dismissed') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    if (needsSignature && sigStatus === 'ready' && !hasMySignature && !sigPromptDismissed) setSigModalMode('enroll');
+  }, [needsSignature, sigStatus, hasMySignature, sigPromptDismissed]);
 
   // Automatic staff activity tracking, heartbeat, and location sharing prompt for logged-in user
   const {
@@ -1123,9 +1138,15 @@ const AppContextContent: React.FC<any> = ({
       return;
     }
 
-    // Non-fullscreen notification: open the required module directly
+    // Non-fullscreen notification: mark as read if alertId is known, then open the required module directly
+    if (intent.alertId) {
+      const matchedAlert = (userAlerts || []).find((a: Alert) => a.id === intent.alertId);
+      if (!matchedAlert || !matchedAlert.acknowledged) {
+        acknowledgeAlert(intent.alertId);
+      }
+    }
     navigateToAlertTarget(intent.view, intent.flightNumber, intent.vehicleId, intent.qcForm);
-  }, [userAlerts, refreshData, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
+  }, [userAlerts, acknowledgeAlert, refreshData, navigateToAlertTarget, setShowAlertsPanel, setIsSettingsOpen, setIsMobileMenuOpen]);
 
   // Resolve pending deep-link fullscreen alert once real Supabase alerts hydrate (zero duplicate placeholder popups)
   useEffect(() => {
@@ -1290,7 +1311,7 @@ const AppContextContent: React.FC<any> = ({
       case 'marine-loading':
         return <MarineLoading user={currentUser} />;
       case 'marine':
-        return <TankerDischarge />;
+        return <TankerDischarge setActiveView={setActiveView} />;
       case 'stock':
         return <Stock user={currentUser} />;
       case 'lfs-afs':
@@ -1493,25 +1514,39 @@ const AppContextContent: React.FC<any> = ({
             </div>
 
             {/* Phase 2: FUEL SERVICES Header */}
-            <header className="h-[var(--header-height)] bg-surface border-b border-outline flex items-center justify-between px-4 lg:px-8 transition-colors duration-300">
+            <header className="h-[var(--header-height)] bg-surface border-b border-outline flex items-center justify-between px-4 lg:pl-5 lg:pr-8 transition-colors duration-300">
             <div className="flex items-center flex-1 transition-all">
-                <div className="flex items-center space-x-4">
-                  <button 
-                    onClick={() => {
-                      haptic('TAP');
-                      setIsMobileMenuOpen(true);
-                    }}
-                    className="lg:hidden active:scale-95 transition-transform group"
-                  >
-                    <Logo className={`h-12 w-auto object-contain text-primary ${isHeaderLogoSpinning ? 'logo-animate' : ''}`} />
-                  </button>
-                  <div className="hidden lg:block">
+                <div className="flex items-center">
+                  <div className="flex items-center gap-2.5 lg:hidden">
+                    <button 
+                      onClick={() => {
+                        haptic('TAP');
+                        setIsMobileMenuOpen(true);
+                      }}
+                      className="active:scale-95 transition-transform group flex items-center"
+                    >
+                      <Logo className={`h-11 w-auto object-contain text-primary ${isHeaderLogoSpinning ? 'logo-animate' : ''}`} />
+                    </button>
+                    <span className="h-6 w-px bg-outline" />
+                    <span
+                      role="img"
+                      aria-label="MACL"
+                      className="h-9 macl-icon-masked select-none shrink-0"
+                    />
+                  </div>
+                  <div className="hidden lg:flex items-center gap-3">
                     <h1 className="text-lg font-black tracking-tighter leading-none text-primary uppercase">FUEL SERVICES</h1>
+                    <span className="h-6 w-px bg-outline" />
+                    <span
+                      role="img"
+                      aria-label="Maldives Airports Company Ltd"
+                      className="h-9 macl-logo-masked select-none shrink-0"
+                    />
                   </div>
                 </div>
 
                 {/* Global Search */}
-                <div className="hidden lg:flex ml-10 items-center bg-surface-dim border border-outline rounded-[18px] px-5 py-2.5 w-96 max-w-xl group focus-within:border-primary transition-all relative z-[60]">
+                <div className="hidden lg:flex ml-8 items-center bg-surface-dim border border-outline rounded-[18px] px-5 py-2.5 w-96 max-w-xl group focus-within:border-primary transition-all relative z-[60]">
                   <Search className="w-4 h-4 text-on-surface-dim opacity-40 mr-3" />
                   <input 
                     type="text" 
@@ -1537,10 +1572,10 @@ const AppContextContent: React.FC<any> = ({
                             setAiInitialQuery(searchQuery);
                             setIsAIChatOpen(true);
                           }}
-                          className="w-full text-left p-3 bg-primary/10 hover:bg-primary hover:text-white border border-primary/30 rounded-xl flex items-center justify-between text-primary transition-all group"
+                          className="w-full text-left p-3 bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50 rounded-xl flex items-center justify-between text-primary transition-all group cursor-pointer"
                         >
                           <div className="flex items-center space-x-2.5">
-                            <Sparkles className="w-4 h-4 text-primary animate-pulse group-hover:text-white" />
+                            <Sparkles className="w-4 h-4 text-primary" />
                             <span className="text-xs font-black">Search Assistant: "{searchQuery}"</span>
                           </div>
                           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
@@ -1557,7 +1592,7 @@ const AppContextContent: React.FC<any> = ({
                                   setSearchQuery('');
                                   setIsSearchFocused(false);
                                 }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
                               >
                                 <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center mr-3 font-bold text-xs">{j.flightNumber.substring(0, 2)}</div>
                                 <div>
@@ -1580,7 +1615,7 @@ const AppContextContent: React.FC<any> = ({
                                   setSearchQuery('');
                                   setIsSearchFocused(false);
                                 }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
                               >
                                 <div className="w-8 h-8 rounded-full bg-warning/10 text-warning flex items-center justify-center mr-3 font-bold text-xs">{e.id.substring(0, 2)}</div>
                                 <div>
@@ -1602,7 +1637,7 @@ const AppContextContent: React.FC<any> = ({
                                   setSearchQuery('');
                                   setIsSearchFocused(false);
                                 }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-dim rounded-xl flex items-center group"
+                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
                               >
                                 <img src={p.avatar} alt={p.name} className="w-8 h-8 rounded-full mr-3 border border-outline" />
                                 <div>
@@ -1724,7 +1759,10 @@ const AppContextContent: React.FC<any> = ({
                                     if (route.requiresFullscreen && !alert.acknowledged) {
                                       setForcedFullScreenAlert(alert);
                                     } else {
-                                      navigateToAlertTarget(route.targetView, route.flightNumber, route.vehicleId);
+                                      if (!alert.acknowledged) {
+                                        acknowledgeAlert(alert.id);
+                                      }
+                                      navigateToAlertTarget(route.targetView, route.flightNumber, route.vehicleId, route.qcForm);
                                     }
                                   }}
                                   className={`p-5 hover:bg-surface-dim transition-colors group relative cursor-pointer ${alert.acknowledged ? 'opacity-40 grayscale' : ''}`}
@@ -1813,7 +1851,7 @@ const AppContextContent: React.FC<any> = ({
                         
                         {userAlerts.length > 0 && (
                           <div className="p-3 bg-surface-dim/40 border-t border-outline">
-                             <p className="text-[8px] font-bold text-center text-on-surface-dim uppercase tracking-[0.2em] opacity-40 italic">Tap checkmark to acknowledge individually</p>
+                             <p className="text-[8px] font-bold text-center text-on-surface-dim uppercase tracking-[0.2em] opacity-40 italic">Tap any update to open &amp; mark as read</p>
                           </div>
                         )}
                       </div>
@@ -2043,6 +2081,14 @@ const AppContextContent: React.FC<any> = ({
                           </div>
 
                           <div className="p-4 bg-surface-dim/40 border-t border-outline">
+                             {needsSignature && (
+                               <button
+                                 onClick={() => { setIsSettingsOpen(false); setSigModalMode(hasMySignature ? 'update' : 'enroll'); }}
+                                 className="w-full mb-2 py-2.5 bg-surface-container border border-outline text-on-surface hover:text-primary hover:border-primary text-[9px] font-black uppercase tracking-[0.2em] rounded-xl transition-all"
+                               >
+                                 {hasMySignature ? 'Update My Signature' : 'Set Up My Signature'}
+                               </button>
+                             )}
                              <button 
                               onClick={() => {
                                 setIsSettingsOpen(false);
@@ -2410,6 +2456,24 @@ const AppContextContent: React.FC<any> = ({
                 void acknowledgeAllAlerts(olderIds);
               }
             }}
+          />
+        )}
+
+        {sigModalMode && !showLocationPrompt && (
+          <SignatureEnrollmentModal
+            staffId={currentUser.id}
+            staffName={currentUser.name}
+            designation={currentUser.designation}
+            mode={sigModalMode}
+            initialSignature={sigModalMode === 'update' ? mySignatureImg : null}
+            onClose={() => {
+              if (sigModalMode === 'enroll') {
+                setSigPromptDismissed(true);
+                try { sessionStorage.setItem('fms_sig_prompt_dismissed', '1'); } catch {}
+              }
+              setSigModalMode(null);
+            }}
+            onSaved={() => setSigModalMode(null)}
           />
         )}
 

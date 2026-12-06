@@ -322,7 +322,7 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
             <button
               type="button"
               onClick={handleOpenOutlookWeb}
-              className="p-3.5 rounded-xl bg-gradient-to-r from-blue-600/20 to-cyan-600/20 hover:from-blue-600/30 hover:to-cyan-600/30 border border-blue-500/40 text-left transition-all group cursor-pointer flex items-center justify-between"
+              className="p-3.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-blue-500/40 text-left transition-all group cursor-pointer flex items-center justify-between"
             >
               <div>
                 <div className="flex items-center gap-1.5">

@@ -707,7 +707,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                   {shipments.length > 5 && (
                     <button 
                       onClick={handleRemoveShipment}
-                      className="bg-error/15 text-error border border-error/25 hover:bg-gradient-to-br hover:from-[#ef4444] hover:to-[#b91c1c] hover:text-white hover:border-transparent px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 h-[38px]"
+                      className="bg-error/15 text-error border border-error/25 hover:bg-red-600 hover:text-white hover:border-transparent px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 h-[38px]"
                     >
                       <Trash2 className="w-4 h-4" /> Remove Last
                     </button>
