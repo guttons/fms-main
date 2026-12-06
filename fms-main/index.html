@@ -5,7 +5,14 @@
       (function() {
         const savedTheme = localStorage.getItem('theme');
         const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-theme', savedTheme || systemTheme);
+        const activeTheme = savedTheme || systemTheme;
+        document.documentElement.setAttribute('data-theme', activeTheme);
+        document.addEventListener('DOMContentLoaded', function() {
+          const meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', activeTheme === 'light' ? '#f4f6f9' : (activeTheme === 'black' ? '#050505' : '#070d18'));
+          }
+        });
       })();
     </script>
     <meta charset="utf-8" />
@@ -111,50 +118,71 @@
       :root {
         --splash-bg: #070d18;
         --splash-bg-radial: rgba(1, 155, 201, 0.16);
-        --splash-text: #ffffff;
+        --splash-text: #f8fafc;
         --splash-sub: rgba(148, 163, 184, 0.72);
-        --splash-primary: #019BC9;
+        --splash-primary: #16AEDE;
+        --splash-glow-stop: #019BC9;
+        --splash-ring-fill: rgba(1, 155, 201, 0.06);
+        --splash-ring-stroke: rgba(22, 174, 222, 0.24);
+        --splash-bar-track: rgba(1, 155, 201, 0.16);
+        --splash-drop-glow-low: rgba(1, 155, 201, 0.45);
+        --splash-drop-glow-high: rgba(1, 155, 201, 0.9);
       }
       [data-theme='light'] {
-        --splash-bg: #f7f9fb;
-        --splash-bg-radial: rgba(0, 32, 70, 0.08);
-        --splash-text: #0f172a;
-        --splash-sub: rgba(51, 65, 85, 0.7);
+        --splash-bg: #f4f6f9;
+        --splash-bg-radial: rgba(0, 32, 70, 0.09);
+        --splash-text: #191c1e;
+        --splash-sub: rgba(25, 28, 30, 0.64);
         --splash-primary: #002046;
+        --splash-glow-stop: #002046;
+        --splash-ring-fill: rgba(0, 32, 70, 0.05);
+        --splash-ring-stroke: rgba(0, 32, 70, 0.20);
+        --splash-bar-track: rgba(0, 32, 70, 0.14);
+        --splash-drop-glow-low: rgba(0, 32, 70, 0.22);
+        --splash-drop-glow-high: rgba(0, 32, 70, 0.55);
       }
       [data-theme='dark'] {
         --splash-bg: #070d18;
         --splash-bg-radial: rgba(1, 155, 201, 0.16);
         --splash-text: #f8fafc;
         --splash-sub: rgba(148, 163, 184, 0.72);
-        --splash-primary: #019BC9;
+        --splash-primary: #16AEDE;
+        --splash-glow-stop: #019BC9;
+        --splash-ring-fill: rgba(1, 155, 201, 0.06);
+        --splash-ring-stroke: rgba(22, 174, 222, 0.24);
+        --splash-bar-track: rgba(1, 155, 201, 0.16);
+        --splash-drop-glow-low: rgba(1, 155, 201, 0.45);
+        --splash-drop-glow-high: rgba(1, 155, 201, 0.9);
       }
       [data-theme='black'] {
         --splash-bg: #050505;
-        --splash-bg-radial: rgba(1, 155, 201, 0.14);
-        --splash-text: #ffffff;
-        --splash-sub: rgba(161, 161, 170, 0.75);
-        --splash-primary: #019BC9;
+        --splash-bg-radial: rgba(224, 224, 224, 0.10);
+        --splash-text: #f5f5f5;
+        --splash-sub: rgba(245, 245, 245, 0.60);
+        --splash-primary: #e0e0e0;
+        --splash-glow-stop: #e0e0e0;
+        --splash-ring-fill: rgba(255, 255, 255, 0.05);
+        --splash-ring-stroke: rgba(255, 255, 255, 0.20);
+        --splash-bar-track: rgba(255, 255, 255, 0.14);
+        --splash-drop-glow-low: rgba(255, 255, 255, 0.28);
+        --splash-drop-glow-high: rgba(255, 255, 255, 0.72);
       }
 
       html, body {
         background-color: var(--splash-bg, #070d18);
-        color: var(--splash-text, #ffffff);
+        color: var(--splash-text, #f8fafc);
       }
 
       #pwa-splash {
-        --splash-text: #ffffff;
-        --splash-sub: rgba(148, 163, 184, 0.72);
-        --splash-primary: #16AEDE;
         --splash-delay: 0s;
-        background-color: #070d18;
+        background-color: var(--splash-bg, #070d18);
       }
 
       .splash-ambient-bg {
         position: absolute;
         inset: 0;
         pointer-events: none;
-        background: radial-gradient(circle at 50% 50%, rgba(1, 155, 201, 0.16) 0%, transparent 56%);
+        background: radial-gradient(circle at 50% 50%, var(--splash-bg-radial) 0%, transparent 56%);
         animation: splashBgBloom 0.55s ease-out both;
       }
 
@@ -240,8 +268,8 @@
       }
 
       @keyframes breathe {
-        0%, 100% { transform: scale(0.95); filter: drop-shadow(0 0 6px rgba(1, 155, 201, 0.45)); }
-        50% { transform: scale(1.06); filter: drop-shadow(0 0 18px rgba(1, 155, 201, 0.9)); }
+        0%, 100% { transform: scale(0.95); filter: drop-shadow(0 0 6px var(--splash-drop-glow-low)); }
+        50% { transform: scale(1.06); filter: drop-shadow(0 0 18px var(--splash-drop-glow-high)); }
       }
 
       .splash-glow-pulse {
@@ -334,24 +362,24 @@
         <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="width: 100%; height: 100%; overflow: visible;">
           <defs>
             <radialGradient id="splash-glow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#019BC9" stop-opacity="0.45" />
-              <stop offset="100%" stop-color="#019BC9" stop-opacity="0" />
+              <stop offset="0%" style="stop-color: var(--splash-glow-stop, #019BC9); stop-opacity: 0.42;" />
+              <stop offset="100%" style="stop-color: var(--splash-glow-stop, #019BC9); stop-opacity: 0;" />
             </radialGradient>
           </defs>
           <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #16AEDE)" class="splash-wave wave-1" />
           <circle cx="60" cy="60" r="40" stroke="var(--splash-primary, #16AEDE)" class="splash-wave wave-2" />
           <circle cx="60" cy="60" r="52" fill="url(#splash-glow)" class="splash-glow-pulse" />
-          <circle cx="60" cy="60" r="53" fill="rgba(1, 155, 201, 0.06)" stroke="rgba(22, 174, 222, 0.24)" stroke-width="1.4" class="splash-ring" />
+          <circle cx="60" cy="60" r="53" style="fill: var(--splash-ring-fill); stroke: var(--splash-ring-stroke);" stroke-width="1.4" class="splash-ring" />
           <!-- Seamless static handoff mark on mobile: matches OS splash 1:1 during shrink, then fades cleanly into the animated draw -->
           <g class="splash-handoff-mark">
-            <path d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z" stroke="#16AEDE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
-            <circle cx="60" cy="22" r="4.6" fill="#16AEDE" />
-            <circle cx="94" cy="41" r="4.6" fill="#16AEDE" />
-            <circle cx="94" cy="79" r="4.6" fill="#16AEDE" />
-            <circle cx="60" cy="98" r="4.6" fill="#16AEDE" />
-            <circle cx="26" cy="79" r="4.6" fill="#16AEDE" />
-            <circle cx="26" cy="41" r="4.6" fill="#16AEDE" />
-            <path d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z" fill="#16AEDE" />
+            <path d="M60 22 L94 41 V79 L60 98 L26 79 V41 Z" stroke="var(--splash-primary, #16AEDE)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="60" cy="22" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <circle cx="94" cy="41" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <circle cx="94" cy="79" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <circle cx="60" cy="98" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <circle cx="26" cy="79" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <circle cx="26" cy="41" r="4.6" fill="var(--splash-primary, #16AEDE)" />
+            <path d="M60 38 C60 38 48 54 48 62 C48 68.6 53.4 74 60 74 C66.6 74 72 68.6 72 62 C72 54 60 38 60 38 Z" fill="var(--splash-primary, #16AEDE)" />
           </g>
           <!-- Original animated emblem choreography -->
           <path
@@ -380,7 +408,7 @@
       <div style="position: absolute; left: 50%; top: calc(50% + 76px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; width: max-content; max-width: calc(100vw - 32px);">
         <h2 class="splash-title-in" style="font-size: 18px; font-weight: 900; letter-spacing: 0.22em; text-transform: uppercase; color: var(--splash-text, #ffffff); margin: 0; font-family: 'Inter', system-ui, sans-serif;">FUEL SERVICES</h2>
         <span class="splash-sub-in" style="font-size: 9px; font-weight: 800; letter-spacing: 0.34em; text-transform: uppercase; color: var(--splash-sub, rgba(148,163,184,0.75)); font-family: 'Inter', system-ui, sans-serif;">MACL FUEL MANAGEMENT SYSTEM</span>
-        <div class="splash-bar-wrap" style="width: 96px; height: 2.5px; background-color: rgba(1, 155, 201, 0.16); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 12px;">
+        <div class="splash-bar-wrap" style="width: 96px; height: 2.5px; background-color: var(--splash-bar-track, rgba(1, 155, 201, 0.16)); border-radius: 9999px; overflow: hidden; position: relative; margin-top: 12px;">
           <div style="position: absolute; top: 0; bottom: 0; left: 0; background-color: var(--splash-primary, #16AEDE); width: 38px; border-radius: 9999px;" class="splash-bar"></div>
         </div>
       </div>

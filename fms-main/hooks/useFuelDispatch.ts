@@ -50,6 +50,7 @@ export const useFuelDispatch = (user?: any) => {
     deleteAlerts,
     staff,
     selectedBriefingDate,
+    selectedBriefingShift,
     domesticAssignments,
     flightJobs,
     briefingInfo
@@ -193,12 +194,13 @@ export const useFuelDispatch = (user?: any) => {
       addMember(job.assignedOfficer, UserRole.ITP_OFFICER);
     }
 
-    // 2. Domestic Squadron Team Assignments
-    // Requirement: All domestic team assigned staff receive alerts for domestic flights and ad-hoc flights
+    // 2. Domestic Squadron Team Assignments (strictly scoped to the active shift)
+    // Requirement: All domestic team assigned staff for the active shift receive alerts for domestic & ad-hoc flights
     if (isDomestic || isAdhoc) {
-      // 2a. Gather all domestic assignments from context / state
+      // 2a. Gather domestic assignments from context / state for the active shift
       if (Array.isArray(domesticAssignments)) {
         domesticAssignments.forEach((da: any) => {
+          if (da.shift && selectedBriefingShift && da.shift !== selectedBriefingShift) return;
           const op1 = da.operator1_id || da.op1;
           const op2 = da.operator2_id || da.op2;
           addMember(op1, UserRole.ITP_OPERATOR);
@@ -206,7 +208,7 @@ export const useFuelDispatch = (user?: any) => {
         });
       }
 
-      // 2b. Also gather from briefingInfo.staffAssignments.domesticTeams
+      // 2b. Also gather from active shift's briefingInfo.staffAssignments.domesticTeams
       const briefingTeams = briefingInfo?.staffAssignments?.domesticTeams;
       if (Array.isArray(briefingTeams)) {
         briefingTeams.forEach((bt: any) => {
@@ -215,35 +217,22 @@ export const useFuelDispatch = (user?: any) => {
         });
       }
 
-      // 2c. Also gather from localStorage backups if present
-      try {
-        const raw = localStorage.getItem('fms_domestic_assignments');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) {
-            parsed.forEach((da: any) => {
-              const op1 = da.operator1_id || da.op1;
-              const op2 = da.operator2_id || da.op2;
-              addMember(op1, UserRole.ITP_OPERATOR);
-              addMember(op2, UserRole.ITP_OFFICER);
-            });
+      // 2c. Fallback to localStorage strictly for the active date + active shift (never cross-shift)
+      if (selectedBriefingDate && selectedBriefingShift) {
+        try {
+          const rawBriefing = localStorage.getItem(`fms_briefing_info_${selectedBriefingDate}_${selectedBriefingShift}`);
+          if (rawBriefing) {
+            const parsedB = JSON.parse(rawBriefing);
+            const bTeams = parsedB?.staffAssignments?.domesticTeams;
+            if (Array.isArray(bTeams)) {
+              bTeams.forEach((bt: any) => {
+                addMember(bt.op1, UserRole.ITP_OPERATOR);
+                addMember(bt.op2, UserRole.ITP_OFFICER);
+              });
+            }
           }
-        }
-      } catch (e) {}
-
-      try {
-        const rawBriefing = localStorage.getItem(`fms_briefing_info_${selectedBriefingDate}_Morning`) || localStorage.getItem(`fms_briefing_info_${selectedBriefingDate}_Evening`);
-        if (rawBriefing) {
-          const parsedB = JSON.parse(rawBriefing);
-          const bTeams = parsedB?.staffAssignments?.domesticTeams;
-          if (Array.isArray(bTeams)) {
-            bTeams.forEach((bt: any) => {
-              addMember(bt.op1, UserRole.ITP_OPERATOR);
-              addMember(bt.op2, UserRole.ITP_OFFICER);
-            });
-          }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
     } else {
       // Standard International flight fallback if assignedTeam is specified
       const assignedTeamName = job?.assignedTeam;
@@ -279,7 +268,7 @@ export const useFuelDispatch = (user?: any) => {
       hasRecipients,
       summary
     };
-  }, [staff, domesticAssignments, briefingInfo, selectedBriefingDate]);
+  }, [staff, domesticAssignments, briefingInfo, selectedBriefingDate, selectedBriefingShift]);
 
   // Derives current dispatch status (Request Fueling / No Fuel) for a flight
   const getDispatchState = useCallback((job: FlightJob | any): DispatchState => {

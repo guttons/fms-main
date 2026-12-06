@@ -129,7 +129,7 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
             setIsMenuOpen(false);
             setIsDetailsOpen(!isDetailsOpen);
           }}
-          className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer relative shrink-0 ${
+          className={`w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all shadow-sm active:scale-95 cursor-pointer relative shrink-0 ${
             isDispatchAcknowledged
               ? 'bg-emerald-600 text-white border border-emerald-400/60 hover:bg-emerald-500'
               : dispatchStatus === 'REQUEST_FUELING'
@@ -143,11 +143,11 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
           }
         >
           {isDispatchAcknowledged ? (
-            <CheckCheck className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+            <CheckCheck className="w-5 h-5 sm:w-4.5 sm:h-4.5 text-white" />
           ) : dispatchStatus === 'REQUEST_FUELING' ? (
-            <Fuel className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-white" />
+            <Fuel className="w-5 h-5 sm:w-4.5 sm:h-4.5 text-white" />
           ) : (
-            <Ban className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-950" />
+            <Ban className="w-5 h-5 sm:w-4.5 sm:h-4.5 text-slate-950" />
           )}
 
           {/* Pip indicator */}
@@ -354,7 +354,7 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
           setIsDetailsOpen(false);
           setIsMenuOpen(!isMenuOpen);
         }}
-        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all relative shrink-0 ${
+        className={`w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center transition-all relative shrink-0 ${
           effectiveDisabled
             ? 'bg-surface-container-low text-on-surface-dim border border-outline opacity-60 cursor-not-allowed select-none'
             : 'bg-amber-500/15 text-amber-600 border border-amber-500/40 hover:bg-amber-500/25 active:scale-95 shadow-sm cursor-pointer'
@@ -365,7 +365,7 @@ export const FuelDispatchControl: React.FC<FuelDispatchControlProps> = ({
             : `Manager: Dispatch Fuel Request / No-Fuel to assigned crew (${recipients.summary})`
         }
       >
-        <Megaphone className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+        <Megaphone className="w-5 h-5 sm:w-4.5 sm:h-4.5" />
       </button>
 
       {/* Dropdown Menu for Idle Dispatch rendered via Portal into document.body */}

@@ -971,6 +971,30 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
     }
   };
 
+  // Cycles international flight equipment mode: HD (1 staff) -> RF (2 staff) -> HD+ (2 staff) -> HD
+  const handleCycleEquipmentUsage = (item: any) => {
+    const activeUsage = item.equipmentUsage || 'HYDRANT';
+    const isHdPlus = activeUsage === 'HYDRANT' && (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id));
+    if (activeUsage === 'HYDRANT' && !isHdPlus) {
+      // HD -> RF
+      handleAssignFlight(item.id, 'equipmentUsage', 'REFUELLER', item);
+    } else if (activeUsage === 'REFUELLER') {
+      // RF -> HD+
+      setExpandedHdStaffIds(prev => new Set(prev).add(item.id));
+      handleAssignFlight(item.id, 'equipmentUsage', 'HYDRANT', item);
+    } else {
+      // HD+ -> HD
+      setExpandedHdStaffIds(prev => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+      if (item.assignedOfficer) {
+        handleAssignFlight(item.id, 'assignedOfficer', '', item);
+      }
+    }
+  };
+
   const handleSaveFlightDetails = async (newType: string, newReg: string, newStand?: string) => {
     if (!editingFlight) return;
     try {
@@ -1617,44 +1641,13 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                   {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
                                 </div>
                                 <div className="flex-1">
-                                  <div className="flex items-center justify-between mb-1">
-                                    <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">EXTRA STAFF</label>
-                                    {!isDeparted && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (item.assignedOfficer) handleAssignFlight(item.id, 'assignedOfficer', '', item);
-                                          setExpandedHdStaffIds(prev => {
-                                            const next = new Set(prev);
-                                            next.delete(item.id);
-                                            return next;
-                                          });
-                                        }}
-                                        className="text-[9px] font-black text-on-surface-dim hover:text-error opacity-60 hover:opacity-100 cursor-pointer leading-none px-1"
-                                        title="Remove extra staff slot"
-                                      >
-                                        ×
-                                      </button>
-                                    )}
-                                  </div>
+                                  <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">EXTRA STAFF</label>
                                   {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
                                 </div>
                               </div>
                             ) : (
                               <div>
-                                <div className="flex items-center justify-between mb-1">
-                                  <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">OPERATOR</label>
-                                  {!isDeparted && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setExpandedHdStaffIds(prev => new Set(prev).add(item.id))}
-                                      className="inline-flex items-center gap-0.5 text-[8.5px] font-black uppercase tracking-wider text-primary hover:text-primary/80 cursor-pointer"
-                                      title="Assign an extra staff on HD"
-                                    >
-                                      <Plus className="w-2.5 h-2.5" /> Add Staff
-                                    </button>
-                                  )}
-                                </div>
+                                <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
                                 {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
                               </div>
                             )}
@@ -1673,16 +1666,25 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                 onSend={sendFuelAlert}
                                 onCancel={cancelFuelAlert}
                               />
-                              <button 
-                                onClick={() => handleAssignFlight(item.id, 'equipmentUsage', activeEquipmentUsage === 'HYDRANT' ? 'REFUELLER' : 'HYDRANT', item)} 
-                                className={`px-2.5 sm:px-3 py-1.5 text-[9px] font-black uppercase rounded-lg border transition-all shrink-0 cursor-pointer active:scale-95 ${
-                                  activeEquipmentUsage === 'HYDRANT' 
-                                    ? 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border-cyan-500/30' 
-                                    : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
-                                }`}
-                              >
-                                {activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
-                              </button>
+                              {(() => {
+                                const isHdPlus = activeEquipmentUsage === 'HYDRANT' && (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id));
+                                return (
+                                  <button 
+                                    type="button"
+                                    onClick={() => handleCycleEquipmentUsage(item)} 
+                                    title="Cycle equipment mode: HD → RF → HD+"
+                                    className={`min-w-[42px] px-2.5 sm:px-3 py-1.5 text-[9px] font-black uppercase rounded-lg border transition-all shrink-0 cursor-pointer active:scale-95 ${
+                                      isHdPlus
+                                        ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border-indigo-500/35'
+                                        : activeEquipmentUsage === 'HYDRANT' 
+                                        ? 'bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border-cyan-500/30' 
+                                        : 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/30'
+                                    }`}
+                                  >
+                                    {isHdPlus ? 'HD+' : activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
+                                  </button>
+                                );
+                              })()}
                             </div>
                           </td>
                         </tr>
@@ -1784,26 +1786,25 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         <div className="flex justify-between items-center gap-2">
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">Assigned Crew</label>
                           <div className="flex items-center gap-2">
-                            {activeEquipmentUsage === 'HYDRANT' && !Boolean(item.assignedOfficer) && !expandedHdStaffIds.has(item.id) && !isDeparted && (
-                              <button
-                                type="button"
-                                onClick={() => setExpandedHdStaffIds(prev => new Set(prev).add(item.id))}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-xl border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-all cursor-pointer active:scale-95"
-                                title="Assign an extra staff on HD"
-                              >
-                                <Plus className="w-3 h-3" /> Add Staff
-                              </button>
-                            )}
-                            <button 
-                              onClick={() => handleAssignFlight(item.id, 'equipmentUsage', activeEquipmentUsage === 'HYDRANT' ? 'REFUELLER' : 'HYDRANT', item)} 
-                              className={`px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider rounded-xl border transition-all cursor-pointer active:scale-95 ${
-                                activeEquipmentUsage === 'HYDRANT' 
-                                  ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border-cyan-500/35' 
-                                  : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/35'
-                              }`}
-                            >
-                              {activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
-                            </button>
+                            {(() => {
+                              const isHdPlus = activeEquipmentUsage === 'HYDRANT' && (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id));
+                              return (
+                                <button 
+                                  type="button"
+                                  onClick={() => handleCycleEquipmentUsage(item)} 
+                                  title="Cycle equipment mode: HD → RF → HD+"
+                                  className={`min-w-[48px] px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider rounded-xl border transition-all cursor-pointer active:scale-95 ${
+                                    isHdPlus
+                                      ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border-indigo-500/35'
+                                      : activeEquipmentUsage === 'HYDRANT' 
+                                      ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border-cyan-500/35' 
+                                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/35'
+                                  }`}
+                                >
+                                  {isHdPlus ? 'HD+' : activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </div>
                         {activeEquipmentUsage === 'REFUELLER' ? (
@@ -1824,26 +1825,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
                             </div>
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">EXTRA STAFF</label>
-                                {!isDeparted && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (item.assignedOfficer) handleAssignFlight(item.id, 'assignedOfficer', '', item);
-                                      setExpandedHdStaffIds(prev => {
-                                        const next = new Set(prev);
-                                        next.delete(item.id);
-                                        return next;
-                                      });
-                                    }}
-                                    className="text-[10px] font-black text-on-surface-dim hover:text-error opacity-60 hover:opacity-100 cursor-pointer leading-none px-1"
-                                    title="Remove extra staff slot"
-                                  >
-                                    ×
-                                  </button>
-                                )}
-                              </div>
+                              <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">EXTRA STAFF</label>
                               {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
                             </div>
                           </div>
@@ -2012,8 +1994,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                   const logoUrl = getLogoUrl(flight.flightNumber);
                   const delayed = isDelayed(flight.sta, flight.eta);
                   return (
-                    <div key={flight.id} className="bg-surface-container-lowest p-5 sm:p-6 rounded-2xl border border-outline group transition-all w-full shadow-sm">
-                      <div className="flex justify-between items-start mb-6">
+                    <div key={flight.id} className="bg-surface-container-lowest p-4 sm:p-5 rounded-2xl border border-outline group transition-all w-full shadow-sm">
+                      <div className="flex justify-between items-start gap-3">
                         <div className="flex items-center min-w-0">
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
@@ -2057,16 +2039,14 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               </div>
                             </div>
                           </div>
-                        </div>
 
-                      <div className="flex justify-center items-center p-3 bg-surface-dim rounded-xl border border-outline">
-                        <div className="text-center">
-                          <p className="text-[8px] font-black text-warning opacity-60 uppercase tracking-widest mb-1">STD</p>
-                          <p className="text-[14px] font-[900] text-warning">{flight.std || '--:--'}</p>
+                        <div className="inline-flex items-baseline gap-1.5 px-3 py-1.5 bg-surface-dim rounded-xl border border-outline shrink-0">
+                          <span className="text-[9px] font-black text-warning/70 uppercase tracking-widest">STD</span>
+                          <span className="text-base font-black text-warning tabular-nums tracking-tight">{flight.std || '--:--'}</span>
                         </div>
                       </div>
 
-                      <div className="flex justify-between items-center mt-4 pt-4 border-t border-outline/30">
+                      <div className="flex justify-between items-center mt-3.5 pt-3.5 border-t border-outline/30">
                         <div className="flex items-center gap-2">
                           <FuelDispatchControl
                             job={flight}

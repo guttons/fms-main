@@ -730,8 +730,10 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
 
       <div className="space-y-4 lg:space-y-6">
         {Object.entries(equipmentByType).map(([type, statusGroups]) => (
-          <div key={`${type}-${filterType}`} className="rounded-2xl lg:rounded-3xl p-0 lg:p-2 relative overflow-hidden group/section animate-in fade-in slide-in-from-left-4 duration-500">
-            <div className="absolute top-0 right-0 w-[200px] lg:w-[300px] h-[200px] lg:h-[300px] bg-primary/5 rounded-full blur-[60px] lg:blur-[80px] -mr-20 lg:-mr-32 -mt-20 lg:-mt-32 pointer-events-none group-hover/section:bg-primary/10 transition-all duration-700"></div>
+          <div key={`${type}-${filterType}`} className="rounded-2xl lg:rounded-3xl p-1 lg:p-2 relative group/section animate-in fade-in slide-in-from-left-4 duration-500">
+            <div className="absolute inset-0 rounded-2xl lg:rounded-3xl overflow-hidden pointer-events-none">
+              <div className="absolute top-0 right-0 w-[200px] lg:w-[300px] h-[200px] lg:h-[300px] bg-primary/5 rounded-full blur-[60px] lg:blur-[80px] -mr-20 lg:-mr-32 -mt-20 lg:-mt-32 group-hover/section:bg-primary/10 transition-all duration-700"></div>
+            </div>
             
             <div 
               className="flex items-center justify-between mb-6 lg:mb-8 cursor-pointer group/header relative z-10"

@@ -1494,11 +1494,11 @@ const ScreenDashboard: React.FC<{
                                       <>
                                           <div 
                                               onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
-                                              className={`flex items-center gap-1.5 shrink-0 ${isManagerOrAdmin ? 'cursor-pointer hover:opacity-80 p-0.5 rounded' : ''}`}
+                                              className={`inline-flex items-baseline gap-1.5 px-3 py-1.5 bg-surface-dim rounded-xl border border-outline shrink-0 ${isManagerOrAdmin ? 'cursor-pointer hover:border-warning/40 active:scale-95 transition-all' : ''}`}
                                               title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
                                           >
                                               <span className="text-[9px] font-black text-warning/70 uppercase tracking-widest">STD</span>
-                                              <span className="text-[13px] sm:text-sm font-[900] text-warning tracking-tight">{job.std || '--:--'}</span>
+                                              <span className="text-base font-black text-warning tabular-nums tracking-tight">{job.std || '--:--'}</span>
                                               {job.tobt && (
                                                   <span className="font-mono text-amber-400 font-black text-[10px] bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
                                                       TOBT {job.tobt}

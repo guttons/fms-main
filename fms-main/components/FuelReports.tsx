@@ -4,7 +4,7 @@ import {
   FileText, Download, Calendar, Search, ShieldCheck, RefreshCw, 
   Layers, TrendingUp, TrendingDown, ClipboardList, Anchor, 
   Database, User as UserIcon, X, PlusCircle, CheckCircle, BarChart2,
-  Droplet, Fuel, Info
+  Droplet, Fuel, Info, Sailboat, Truck
 } from 'lucide-react';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { FuelType, FlightLog, User } from '../types';
@@ -14,6 +14,7 @@ import { supabaseService } from '../services/supabaseService';
 import { serverTimeService } from '../services/serverTimeService';
 import { escapeHtml } from '../utils/sanitize';
 import { PIT_MAPPING } from '../constants';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 interface FuelReportsProps {
   user?: User | null;
@@ -160,6 +161,8 @@ export const FuelReports: React.FC<FuelReportsProps> = ({ user }) => {
 
   // Selected Facility for Stock Summary breakdown
   const [selectedFacility, setSelectedFacility] = useState<'NFF' | 'OFF' | 'SP' | 'FS' | 'MOBILE'>('NFF');
+  const [facilityTooltip, setFacilityTooltip] = useState<string | null>(null);
+  const facilityPill = useSlidingPill(selectedFacility, [activeTab]);
 
   // Selected Report Date for Stock Summary
   const [stockReportDate, setStockReportDate] = useState<string>('2026-06-30');
@@ -3998,21 +4001,59 @@ const emptyGroundData = {
                 <p className="text-[10px] text-on-surface-dim uppercase mt-1 opacity-50 tracking-wider">Derived from Stock Management and Equipment Status</p>
               </div>
               
-              {/* Facility Navigation Switcher (Horizontally scrollable on narrow mobile/tablet screens) */}
-              <div className="flex items-center gap-1.5 bg-surface-dim p-1.5 rounded-2xl border border-outline overflow-x-auto custom-scrollbar w-full max-w-[650px] shadow-inner shrink-0">
-                {(['NFF', 'OFF', 'SP', 'FS', 'MOBILE'] as const).map(fac => (
-                  <button
-                    key={fac}
-                    onClick={() => setSelectedFacility(fac)}
-                    className={`min-h-[40px] shrink-0 flex-1 flex items-center justify-center px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all whitespace-nowrap ${
-                      selectedFacility === fac
-                        ? 'kinetic-gradient text-white shadow-premium'
-                        : 'text-on-surface-dim opacity-65 hover:opacity-100'
-                    }`}
-                  >
-                    {fac === 'SP' ? 'SEAPLANE FUEL' : fac === 'FS' ? 'FILLING STATIONS' : fac === 'MOBILE' ? 'MOBILE EQ' : fac}
-                  </button>
-                ))}
+              {/* Facility Navigation Switcher: Icon+Label on desktop, Icon-only with aligned tooltips on mobile, sliding pill animation */}
+              <div
+                ref={facilityPill.containerRef}
+                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline w-full md:w-auto md:max-w-[680px] shadow-inner shrink-0"
+              >
+                <div
+                  className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                  style={{ left: facilityPill.style.left, width: facilityPill.style.width, opacity: facilityPill.style.opacity }}
+                />
+                {([
+                  { id: 'NFF', label: 'NFF', fullLabel: 'New Fuel Farm (NFF)', icon: Database },
+                  { id: 'OFF', label: 'OFF', fullLabel: 'Old Fuel Farm (OFF)', icon: Layers },
+                  { id: 'SP', label: 'SEAPLANE FUEL', fullLabel: 'Seaplane Fuel', icon: Sailboat },
+                  { id: 'FS', label: 'FILLING STATIONS', fullLabel: 'Filling Stations', icon: Fuel },
+                  { id: 'MOBILE', label: 'MOBILE EQ', fullLabel: 'Mobile Equipment', icon: Truck },
+                ] as const).map((fac, idx, arr) => {
+                  const Icon = fac.icon;
+                  const active = selectedFacility === fac.id;
+                  const isFirst = idx === 0;
+                  const isLast = idx === arr.length - 1;
+                  const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2';
+                  const arrowPos = isFirst ? 'left-4' : isLast ? 'right-4' : 'left-1/2 -translate-x-1/2';
+                  return (
+                    <button
+                      key={fac.id}
+                      ref={facilityPill.setItemRef(fac.id)}
+                      type="button"
+                      title={fac.fullLabel}
+                      aria-label={fac.fullLabel}
+                      onClick={() => {
+                        setSelectedFacility(fac.id);
+                        setFacilityTooltip(fac.id);
+                        setTimeout(() => setFacilityTooltip(prev => (prev === fac.id ? null : prev)), 1800);
+                      }}
+                      className={`relative z-10 min-h-[40px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-colors whitespace-nowrap cursor-pointer group ${
+                        active
+                          ? 'text-white'
+                          : 'text-on-surface-dim opacity-70 hover:opacity-100 hover:text-on-surface'
+                      }`}
+                    >
+                      <div
+                        className={`absolute bottom-full mb-2.5 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-wider shadow-premium z-50 whitespace-nowrap pointer-events-none transition-opacity duration-200 md:hidden ${
+                          facilityTooltip === fac.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                        }`}
+                      >
+                        {fac.fullLabel}
+                        <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline`} />
+                      </div>
+                      <Icon className="w-4 h-4 md:w-3.5 md:h-3.5 shrink-0" />
+                      <span className="hidden md:inline">{fac.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

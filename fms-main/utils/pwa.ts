@@ -5,8 +5,8 @@
  */
 export const updatePWAManifestAndTheme = async (theme: 'light' | 'dark' | 'black') => {
   const isDark          = theme !== 'light';
-  const themeColor      = theme === 'black' ? '#050505' : '#070d18';
-  const backgroundColor = theme === 'black' ? '#050505' : '#070d18';
+  const themeColor      = theme === 'light' ? '#f4f6f9' : (theme === 'black' ? '#050505' : '#070d18');
+  const backgroundColor = theme === 'light' ? '#f4f6f9' : (theme === 'black' ? '#050505' : '#070d18');
   const iconSrc         = isDark ? '/icon-dark.svg' : '/icon-light.svg';
 
   // ── 1. meta[name="theme-color"] ─────────────────────────────────────────
