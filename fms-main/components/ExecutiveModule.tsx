@@ -372,7 +372,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
               activeTab === 'shipment' ? 'text-white' : 'text-on-surface-dim opacity-60'
             }`}
           >
-            Shipment Forecast Summer 2026
+            Shipment Forecast
           </button>
         </div>
       </div>
@@ -652,14 +652,14 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
       ) : (
         <div className="space-y-6 lg:space-y-10 animate-in fade-in duration-300">
           {/* ── SHIPMENT FORECAST STRATEGY BOARD ── */}
-          <div className="card-premium p-6 lg:p-8 overflow-hidden">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 border-b border-outline/30 pb-6">
+          <div className="card-premium p-2.5 sm:p-5 lg:p-8 overflow-hidden">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6 mb-5 sm:mb-8 border-b border-outline/30 pb-5 sm:pb-6 px-1.5 sm:px-0">
               <div>
                 <h3 className="text-sm font-black uppercase text-on-surface flex items-center">
                   <Ship className="w-4 h-4 mr-2.5 text-primary opacity-60" /> Shipment Forecast Strategy Board
                 </h3>
                 <p className="text-[10px] font-bold text-on-surface-dim opacity-60 mt-1.5 uppercase tracking-wider">
-                  Operational Window: Summer 2026 • Max Capacity: {maxCapacity.toLocaleString()} L ({nffTanks.length || 3} Tanks at NFF)
+                  Max Capacity: {maxCapacity.toLocaleString()} L ({nffTanks.length || 3} Tanks at NFF)
                 </p>
               </div>
               
@@ -716,27 +716,44 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
               </div>
             </div>
 
-            {/* Horizontal Scroll Table wrapper */}
-            <div className="overflow-x-auto custom-scrollbar border border-outline rounded-2xl bg-surface-dim/20 shadow-inner">
-              <table className="w-full border-collapse text-left text-xs table-fixed min-w-[1000px]">
+            {/* Horizontal Scroll Table wrapper (fits exactly 2 deliveries side-by-side on mobile) */}
+            <div className="mobile-table-cqi-host">
+            <div className="table-responsive-container shipment-forecast-scroll custom-scrollbar border border-outline rounded-2xl bg-surface-dim/20 shadow-inner">
+              <table
+                className="w-full border-collapse text-left text-xs table-fixed shipment-forecast-table sm:min-w-[1000px]"
+                style={{ '--delivery-count': visibleShipments.length } as React.CSSProperties}
+              >
+                <colgroup>
+                  <col className="shipment-forecast-col-param w-12 sm:w-64" />
+                  {visibleShipments.map((s) => (
+                    <col key={s.id} className="shipment-forecast-col-delivery sm:w-48" />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
-                    <th className="sticky left-0 bg-surface border-r border-b border-outline px-3 sm:px-5 py-4 font-black uppercase text-on-surface tracking-wider w-36 sm:w-64 z-20 text-left">
-                      <span>Parameter</span>
+                    <th className="sticky left-0 bg-surface border-r border-b border-outline px-2 sm:px-5 py-3.5 sm:py-4 font-black uppercase text-on-surface tracking-wider w-12 sm:w-64 z-20 text-center sm:text-left group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start relative">
+                        <Sliders className="w-4 h-4 text-primary opacity-75 sm:hidden" />
+                        <span className="hidden sm:inline">Parameter</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
+                          Parameter
+                        </div>
+                      </div>
                     </th>
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
                         <th 
                           key={s.id} 
-                          className={`px-4 py-4 text-center font-bold border-b border-outline w-48 transition-colors duration-300 z-10 ${
+                          className={`shipment-forecast-snap px-1.5 sm:px-4 py-3 sm:py-4 text-center font-bold border-b border-r border-outline/30 last:border-r-0 sm:w-48 transition-colors duration-300 z-10 ${
                             s.isCancelled
                               ? 'bg-error/5 text-on-surface-dim opacity-70'
                               : s.isConfirmed ? 'bg-primary/10 text-primary' : 'bg-surface-lowest'
                           }`}
                         >
                           <div className="flex flex-col items-center space-y-1.5">
-                            <span className="text-[10px] font-black uppercase tracking-wider">{s.shipmentNumber}</span>
+                            <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider truncate max-w-full">{s.shipmentNumber}</span>
                             <button
                               onClick={() => {
                                 if (s.isCancelled) {
@@ -747,7 +764,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                                   handleUpdateShipment(originalIdx, { isConfirmed: true, isCancelled: false });
                                 }
                               }}
-                              className={`px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest transition-all ${
+                              className={`px-2 sm:px-3 py-1 rounded-full text-[7.5px] sm:text-[8px] font-black uppercase tracking-wider sm:tracking-widest transition-all whitespace-nowrap ${
                                 s.isCancelled
                                   ? 'bg-error/20 text-error border border-error/30 hover:bg-error hover:text-white'
                                   : s.isConfirmed 
@@ -766,11 +783,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                 <tbody>
                   {/* Vessel Name */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Ship className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Vessel Name</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Ship className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Vessel Name</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Vessel Name
                         </div>
                       </div>
@@ -778,14 +796,14 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
-                        <td key={s.id} className={`px-3 py-1 text-center ${
+                        <td key={s.id} className={`px-1 sm:px-3 py-1 text-center border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled ? 'bg-error/5 opacity-70' : s.isConfirmed ? 'bg-primary/5' : ''
                         }`}>
                           <input 
                             type="text" 
                             value={s.vessel}
                             onChange={(e) => handleUpdateShipment(originalIdx, { vessel: e.target.value })}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-2.5 py-1.5 text-xs font-black text-center w-full transition-all ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-black text-center w-full transition-all ${
                               s.isCancelled ? 'text-on-surface-dim/40 line-through' : 'text-on-surface'
                             }`}
                           />
@@ -796,11 +814,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Date of Arrival */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Calendar className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Date of Arrival</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Calendar className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Date of Arrival</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Date of Arrival
                         </div>
                       </div>
@@ -808,7 +827,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
-                        <td key={s.id} className={`px-3 py-1 text-center ${
+                        <td key={s.id} className={`px-1 sm:px-3 py-1 text-center border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled ? 'bg-error/5 opacity-70' : s.isConfirmed ? 'bg-primary/5' : ''
                         }`}>
                           <input 
@@ -819,7 +838,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               e.stopPropagation();
                               try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {}
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono text-center w-full transition-all cursor-pointer font-black ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-0.5 sm:px-2.5 py-1.5 text-[10px] sm:text-xs font-mono text-center w-full transition-all cursor-pointer font-black ${
                               s.isCancelled ? 'text-on-surface-dim/40' : 'text-on-surface'
                             }`}
                           />
@@ -830,17 +849,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Days Until/Between Arrival */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Clock className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Days until / between arrival</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Clock className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Days until / between arrival</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Days until / between arrival
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-black ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-black border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface'
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.daysBetween} Days
@@ -850,17 +870,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Opening Stock */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Opening Stock [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Database className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Opening Stock [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Opening Stock [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-bold ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-bold border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface-dim'
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.openingStock.toLocaleString()}
@@ -870,11 +891,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Order Quantity [MT] */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Layers className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Order Quantity [MT]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Layers className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Order Quantity [MT]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Order Quantity [MT]
                         </div>
                       </div>
@@ -882,7 +904,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
-                        <td key={s.id} className={`px-3 py-1 text-center ${
+                        <td key={s.id} className={`px-1 sm:px-3 py-1 text-center border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled ? 'bg-error/5 opacity-70' : s.isConfirmed ? 'bg-primary/5' : ''
                         }`}>
                           <input 
@@ -894,7 +916,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               const num = clean === '' ? 0 : parseInt(clean, 10);
                               handleUpdateShipment(originalIdx, { orderQtyMt: num });
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono text-center w-full transition-all font-black ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-mono text-center w-full transition-all font-black ${
                               s.isCancelled ? 'text-on-surface-dim/40 line-through' : s.isConfirmed ? 'text-success' : 'text-warning'
                             }`}
                           />
@@ -905,17 +927,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Order Quantity [L] */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Layers className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Order Quantity [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Layers className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Order Quantity [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Order Quantity [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-black ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-black border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled 
                           ? 'text-on-surface-dim/40 line-through bg-error/5 opacity-70' 
                           : s.isConfirmed 
@@ -929,11 +952,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* 5-Yr Trend Recommended Qty [L] */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">5-Yr Recommended Qty [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <TrendingUp className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">5-Yr Recommended Qty [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           5-Yr Recommended Qty [L]
                         </div>
                       </div>
@@ -941,7 +965,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const recLiters = Math.round((s.daysBetween || 19) * (s.averageSales || 665000));
                       return (
-                        <td key={s.id} className={`px-4 py-3 text-center font-mono font-black text-primary ${
+                        <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-black text-primary border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled 
                             ? 'text-on-surface-dim/40 line-through bg-error/5 opacity-70' 
                             : 'bg-primary/5'
@@ -954,17 +978,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Total Estimated Sales */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Total Estimated Sales [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <TrendingUp className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Total Estimated Sales [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Total Estimated Sales [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-bold ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-bold border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface-dim'
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.estimatedSales.toLocaleString()}
@@ -974,17 +999,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Available Ullage */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Info className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Available Ullage at arrival [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Info className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Available Ullage at arrival [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Available Ullage at arrival [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-bold ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-bold border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface-dim'
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.availableUllageAtArrival.toLocaleString()}
@@ -994,17 +1020,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Closing Stock */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Closing Stock [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Database className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Closing Stock [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Closing Stock [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-black text-on-surface ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-black text-on-surface border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : ''
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.closingStock.toLocaleString()}
@@ -1014,11 +1041,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Remaining Ullage after receipt */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Info className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Remaining Ullage after receipt [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Info className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Remaining Ullage after receipt [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Remaining Ullage after receipt [L]
                         </div>
                       </div>
@@ -1028,7 +1056,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       return (
                         <td 
                           key={s.id} 
-                          className={`px-4 py-3 text-center font-mono ${
+                          className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono border-r border-outline/20 last:border-r-0 ${
                             isOverfill 
                               ? 'text-error font-black bg-error/10 animate-pulse' 
                               : s.isCancelled 
@@ -1051,11 +1079,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Dead Stock */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <ShieldCheck className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Dead Stock [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <ShieldCheck className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Dead Stock [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Dead Stock [L]
                         </div>
                       </div>
@@ -1063,7 +1092,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
-                        <td key={s.id} className={`px-3 py-1 text-center ${
+                        <td key={s.id} className={`px-1 sm:px-3 py-1 text-center border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled ? 'bg-error/5 opacity-70' : s.isConfirmed ? 'bg-primary/5' : ''
                         }`}>
                           <input 
@@ -1075,7 +1104,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               const num = clean === '' ? 0 : parseInt(clean, 10);
                               handleUpdateShipment(originalIdx, { deadStock: num });
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono text-center w-full transition-all font-black ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-mono text-center w-full transition-all font-black ${
                               s.isCancelled ? 'text-error/40 line-through' : 'text-error'
                             }`}
                           />
@@ -1086,17 +1115,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Stock Available at arrival */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Database className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Stock available at arrival [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Database className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Stock available at arrival [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Stock available at arrival [L]
                         </div>
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-4 py-3 text-center font-mono font-bold ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-bold border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface-dim'
                       } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
                         {s.stockAvailableAtVesselArrival.toLocaleString()}
@@ -1106,11 +1136,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Average Daily Sales */}
                   <tr className="hover:bg-surface-dim/20 transition-colors border-b border-outline/30">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <TrendingUp className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Average Daily Sales [L]</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <TrendingUp className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Average Daily Sales [L]</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Average Daily Sales [L]
                         </div>
                       </div>
@@ -1118,7 +1149,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                     {visibleShipments.map((s) => {
                       const originalIdx = shipments.findIndex(item => item.id === s.id);
                       return (
-                        <td key={s.id} className={`px-3 py-1 text-center ${
+                        <td key={s.id} className={`px-1 sm:px-3 py-1 text-center border-r border-outline/20 last:border-r-0 ${
                           s.isCancelled ? 'bg-error/5 opacity-70' : s.isConfirmed ? 'bg-primary/5' : ''
                         }`}>
                           <input 
@@ -1130,7 +1161,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               const num = clean === '' ? 0 : parseInt(clean, 10);
                               handleUpdateShipment(originalIdx, { averageSales: num });
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono text-center text-on-surface w-full transition-all font-black ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-mono text-center text-on-surface w-full transition-all font-black ${
                               s.isCancelled ? 'text-on-surface-dim/40' : 'text-on-surface'
                             }`}
                           />
@@ -1141,11 +1172,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
 
                   {/* Stock days at arrival */}
                   <tr className="hover:bg-surface-dim/20 transition-colors">
-                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-14 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
-                      <div className="flex items-center justify-center sm:justify-start h-12">
-                        <Clock className="w-3.5 h-3.5 sm:mr-2.5 text-primary opacity-50 shrink-0" />
-                        <span className="inline text-[10px] sm:text-xs leading-tight">Stock days at arrival</span>
-                        <div className="absolute left-full ml-2 px-2.5 py-1 bg-[var(--color-surface-dim)] text-[9px] font-black text-[var(--color-on-surface)] uppercase rounded-lg border border-[var(--color-outline)] shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap z-50 sm:hidden">
+                    <td className="sticky left-0 bg-surface border-r border-outline px-2 sm:px-5 py-1 font-bold text-on-surface-dim z-10 w-12 sm:w-64 group cursor-pointer focus:outline-none" tabIndex={0}>
+                      <div className="flex items-center justify-center sm:justify-start h-12 relative">
+                        <Clock className="w-4 h-4 sm:w-3.5 sm:h-3.5 sm:mr-2.5 text-primary opacity-75 sm:opacity-55 shrink-0" />
+                        <span className="hidden sm:inline text-xs leading-tight">Stock days at arrival</span>
+                        <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2.5 px-2.5 py-1.5 bg-surface-container text-[9px] font-black text-on-surface uppercase tracking-wider rounded-xl border border-outline shadow-premium opacity-0 pointer-events-none group-hover:opacity-100 group-focus:opacity-100 transition-opacity duration-200 whitespace-nowrap z-50 sm:hidden font-sans">
+                          <span className="absolute right-full top-1/2 -translate-y-1/2 w-0 h-0 border-y-4 border-y-transparent border-r-4 border-r-outline" />
                           Stock days at arrival
                         </div>
                       </div>
@@ -1155,7 +1187,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       return (
                         <td 
                           key={s.id} 
-                          className={`px-4 py-3 text-center font-mono font-black ${
+                          className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs font-mono font-black border-r border-outline/20 last:border-r-0 ${
                             isRedAlert 
                               ? 'text-error bg-error/15 text-sm animate-pulse' 
                               : s.isCancelled 
@@ -1180,6 +1212,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                   </tr>
                 </tbody>
               </table>
+            </div>
             </div>
           </div>
 

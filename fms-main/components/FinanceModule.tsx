@@ -215,7 +215,7 @@ export const FinanceModule: React.FC = () => {
   const handleAddAirlineHoldingToEditor = () => {
     if (!editingCustomer) return;
     if (!newAirlineCode.trim() || !newAirlineName.trim()) {
-      notify('Please enter both Airline Code (e.g. EK, BA) and Airline Name.', 'warning');
+      notify('Please enter both Airline Code and Airline Name.', 'warning');
       return;
     }
     const code = newAirlineCode.toUpperCase().trim();

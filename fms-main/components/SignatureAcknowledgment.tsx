@@ -277,9 +277,28 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
 
             {/* Designation Field */}
             <div>
-              <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-                Designation / Title {required && <span className="text-error">*</span>}
-              </label>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-60">
+                  Designation / Title {required && <span className="text-error">*</span>}
+                </label>
+                {designationPresets && designationPresets.length > 0 && !disabled && !lockSignerInfo && (
+                  <select
+                    aria-label="Designation presets"
+                    value={designationPresets.includes(signerDesignation) ? signerDesignation : ''}
+                    onChange={(e) => {
+                      if (e.target.value) onSignerDesignationChange(e.target.value);
+                    }}
+                    className="bg-surface-container-low border border-outline rounded-lg px-2 py-0.5 text-[10px] font-bold text-primary outline-none focus:border-primary cursor-pointer"
+                  >
+                    <option value="" className="bg-surface-dim text-on-surface-dim">Presets...</option>
+                    {designationPresets.map((preset) => (
+                      <option key={preset} value={preset} className="bg-surface-dim text-on-surface">
+                        {preset}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
               <div className="relative">
                 <input
                   type="text"
@@ -297,34 +316,11 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
             </div>
           </div>
 
-          {/* Quick Designation Presets */}
-          {designationPresets && designationPresets.length > 0 && !disabled && !lockSignerInfo && (
-            <div className="flex items-center gap-1.5 flex-wrap pt-0.5 shrink-0">
-              <span className="text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mr-1">
-                Presets:
-              </span>
-              {designationPresets.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => onSignerDesignationChange(preset)}
-                  className={`text-[9px] sm:text-[10px] font-bold px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
-                    signerDesignation === preset
-                      ? 'bg-cyan-500/15 border-cyan-400 text-cyan-300 shadow-sm'
-                      : 'bg-surface-dim border-outline/40 text-on-surface-dim hover:text-on-surface hover:border-outline'
-                  }`}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-          )}
-
           {/* Representative Email for Instant Invoice Dispatch */}
           {onSignerEmailChange && (
             <div className="shrink-0">
               <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-                Representative Email Address <span className="opacity-50 text-[8px] font-medium lowercase">(for instant invoice delivery)</span>
+                Representative Email Address
               </label>
               <div className="relative">
                 <input
@@ -398,7 +394,7 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
             </div>
 
             {/* Canvas Pad */}
-            <div className={`relative flex-1 rounded-2xl border-2 border-dashed border-outline bg-surface-dim overflow-hidden transition-all hover:border-cyan-400/50 w-full ${isExpanded ? 'flex flex-col min-h-[240px] sm:min-h-[320px]' : 'min-h-[124px]'}`}>
+            <div className={`relative rounded-2xl border-2 border-dashed border-outline bg-surface-dim overflow-hidden transition-all hover:border-cyan-400/50 w-full ${isExpanded ? 'flex-1 flex flex-col min-h-[240px] sm:min-h-[320px]' : 'h-36 sm:h-44'}`}>
               <canvas
                 ref={canvasRef}
                 width={640}
@@ -409,7 +405,7 @@ export const SignatureAcknowledgment: React.FC<SignatureAcknowledgmentProps> = (
                 onPointerLeave={finishDrawing}
                 onPointerCancel={finishDrawing}
                 className={`w-full block select-none ${
-                  isExpanded ? 'flex-1 min-h-[240px] sm:min-h-[320px]' : 'h-full min-h-[124px] max-h-44'
+                  isExpanded ? 'flex-1 min-h-[240px] sm:min-h-[320px]' : 'h-full'
                 } ${
                   disabled ? 'cursor-not-allowed opacity-60' : 'cursor-crosshair'
                 }`}

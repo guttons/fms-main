@@ -486,37 +486,40 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
                                 Invoice / Ticket Number
                             </label>
                             {isAutoMgo && (
-                                <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
+                                <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 ${
                                     isPaperMode ? 'bg-success/10 text-success border border-success/20' : 'bg-warning/10 text-warning border border-warning/20'
                                 }`}>
-                                    {isPaperMode ? 'AUTO: PAPER TICKET' : 'AUTO-GENERATED: MGO/DIESEL/PETROL'}
+                                    {isPaperMode ? 'AUTO: PAPER' : 'AUTO: MGO / PETROL'}
                                 </span>
                             )}
                         </div>
 
-                        <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-on-surface-dim hover:text-on-surface transition-colors select-none">
-                            <input 
-                                type="checkbox"
-                                checked={isPaperMode}
-                                onChange={e => setIsPaperMode(e.target.checked)}
-                                className="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5 cursor-pointer"
-                            />
-                            <span>Paper / Offline Ticket</span>
-                        </label>
+                        {[UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.DEPOT_MANAGER, UserRole.ITP_SUPERVISOR].includes(user?.role as UserRole) && (
+                            <button
+                                type="button"
+                                onClick={() => setIsPaperMode(!isPaperMode)}
+                                title={isPaperMode ? 'Paper / Offline Ticket active — click to switch back' : 'Switch to Paper / Offline Ticket'}
+                                aria-label="Toggle Paper / Offline Ticket"
+                                className={`p-2 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95 ${
+                                    isPaperMode
+                                        ? 'bg-success/15 text-success border-success/40 hover:bg-success/25'
+                                        : 'bg-surface-dim text-on-surface-dim border-outline hover:text-primary hover:border-primary/40'
+                                }`}
+                            >
+                                <FileText className="w-4 h-4" />
+                            </button>
+                        )}
                     </div>
 
                     {isAutoMgo && !isPaperMode ? (
-                        <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
-                            <div className="text-4xl sm:text-5xl font-mono font-black text-warning">
+                        <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
+                            <div className="text-2xl sm:text-4xl font-mono font-black text-warning tracking-tight whitespace-nowrap">
                                 {formData.invoiceNumber ? formatDeliveryTicket(formData.invoiceNumber) : getPreviewTicket()}
                             </div>
-                            <span className="text-[9px] font-black text-on-surface-dim opacity-50 uppercase tracking-widest bg-surface-container-low px-3 py-1.5 rounded-xl border border-outline shrink-0">
-                                System Assigned
-                            </span>
                         </div>
                     ) : isPaperMode && isAutoPaper ? (
-                        <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
-                            <div className="text-4xl sm:text-5xl font-mono font-black text-success">
+                        <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
+                            <div className="text-2xl sm:text-4xl font-mono font-black text-success tracking-tight whitespace-nowrap">
                                 {formData.invoiceNumber ? formatDeliveryTicket(formData.invoiceNumber) : getPreviewTicket()}
                             </div>
                             <span className="text-[9px] font-black text-success/80 uppercase tracking-widest bg-success/10 px-3 py-1.5 rounded-xl border border-success/20 shrink-0">

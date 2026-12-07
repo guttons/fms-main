@@ -629,7 +629,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          <div className="grid grid-cols-4 sm:flex sm:flex-nowrap items-center gap-1.5 sm:gap-2 w-full md:w-auto shrink-0">
             <input 
               type="file" 
               ref={fileInputRef}
@@ -639,36 +639,44 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
             />
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl kinetic-gradient text-white text-xs font-black uppercase tracking-wider transition-all shadow-premium hover:scale-[1.02] active:scale-95 border-none shrink-0 whitespace-nowrap"
+              title="Import Schedule"
+              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2.5 rounded-xl sm:rounded-2xl kinetic-gradient text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider transition-all shadow-premium active:scale-95 border-none shrink-0 whitespace-nowrap cursor-pointer"
             >
-              <Upload className="w-4 h-4" /> Import Schedule
+              <Upload className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xl:inline">Import Schedule</span>
+              <span className="xl:hidden">Import</span>
             </button>
-
-
 
             <button
               onClick={handleOpenAddModal}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-surface-container-low hover:bg-surface-container text-on-surface text-xs font-black uppercase tracking-wider border border-outline transition-all active:scale-95 shrink-0 whitespace-nowrap"
+              title="Add Schedule"
+              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2.5 rounded-xl sm:rounded-2xl bg-surface-container-low hover:bg-surface-container text-on-surface text-[10px] sm:text-[11px] font-black uppercase tracking-wider border border-outline transition-all active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-success" /> Add Schedule
+              <Plus className="w-3.5 h-3.5 text-success shrink-0" />
+              <span className="hidden xl:inline">Add Schedule</span>
+              <span className="xl:hidden">Add</span>
             </button>
 
             {internationalSchedules.length > 0 && (
               <button
                 onClick={handleReclassifyAllByDestination}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-primary/10 hover:bg-primary/20 text-primary text-xs font-black uppercase tracking-wider border border-primary/25 transition-all active:scale-95 shrink-0 whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2.5 rounded-xl sm:rounded-2xl bg-primary/10 hover:bg-primary/20 text-primary text-[10px] sm:text-[11px] font-black uppercase tracking-wider border border-primary/25 transition-all active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
                 title="Calibrate uplifts from historical backlog, verify INT/DOM by destination, and auto-deactivate expired schedules"
               >
-                <RefreshCw className="w-3.5 h-3.5" /> Calibrate &amp; Sync
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline">Calibrate &amp; Sync</span>
+                <span className="xl:hidden">Sync</span>
               </button>
             )}
 
             <button
               onClick={handleClearAllSchedules}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-error/10 hover:bg-error/20 text-error text-xs font-black uppercase tracking-wider border border-error/30 transition-all active:scale-95 shrink-0 whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2.5 rounded-xl sm:rounded-2xl bg-error/10 hover:bg-error/20 text-error text-[10px] sm:text-[11px] font-black uppercase tracking-wider border border-error/30 transition-all active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
               title="Delete all schedules to upload a clean new schedule"
             >
-              <Trash2 className="w-4 h-4 text-error" /> Clear All Schedules
+              <Trash2 className="w-3.5 h-3.5 text-error shrink-0" />
+              <span className="hidden xl:inline">Clear All</span>
+              <span className="xl:hidden">Clear</span>
             </button>
           </div>
         </div>

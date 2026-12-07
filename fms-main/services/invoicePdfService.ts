@@ -340,26 +340,33 @@ export function generateG002InvoiceHtml(log: Partial<FlightLog>, operatorUser?: 
   <style>
     @page {
       size: A4 portrait;
-      margin: 10mm;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    html, body {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0;
+      padding: 0;
+      background-color: #fff;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       font-size: 10px;
       line-height: 1.35;
       color: #0f172a;
-      background-color: #fff;
-      margin: 0;
-      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12mm 10mm;
     }
     .invoice-wrapper {
-      width: 100%;
-      max-width: 190mm;
-      min-height: 265mm;
+      width: 190mm;
+      min-height: 271mm;
       margin: 0 auto;
       border: 2px solid #0369a1;
       border-radius: 6px;
@@ -368,6 +375,7 @@ export function generateG002InvoiceHtml(log: Partial<FlightLog>, operatorUser?: 
       flex-direction: column;
       justify-content: space-between;
       position: relative;
+      background: #ffffff;
     }
 
     /* Top Header */
@@ -1013,26 +1021,33 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm 10mm 12mm 10mm;
+      margin: 0;
     }
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+    html, body {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0;
+      padding: 0;
+      background-color: #fff;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
       font-size: 10px;
       line-height: 1.35;
       color: #0f172a;
-      background-color: #fff;
-      margin: 0;
-      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12mm 10mm;
     }
     .invoice-wrapper {
-      width: 100%;
-      max-width: 190mm;
-      min-height: 265mm;
+      width: 190mm;
+      min-height: 271mm;
       margin: 0 auto;
       border: 2px solid #0369a1;
       border-radius: 6px;

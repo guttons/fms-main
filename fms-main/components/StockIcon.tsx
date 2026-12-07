@@ -51,5 +51,45 @@ export const StockIcon: React.FC<StockIconProps> = ({
   );
 };
 
+export const OldFuelFarmIcon: React.FC<StockIconProps> = ({
+  className = "w-5 h-5",
+  size,
+  strokeWidth = 1.75,
+  ...props
+}) => {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      width={size}
+      height={size}
+      className={className}
+      {...props}
+    >
+      {/* Base platform */}
+      <rect x="1.5" y="19" width="21" height="2.5" rx="0.5" />
+
+      {/* Left classic cylindrical tank */}
+      <path d="M2.5 19V10.5C4.8 9.2 8.2 9.2 10.5 10.5V19" />
+      {/* Horizontal tank rib lines on left tank */}
+      <path d="M4.5 13.5h4" />
+      <path d="M4.5 16h4" />
+
+      {/* Connecting overhead manifold pipe */}
+      <path d="M6.5 9.5V6.5h11v3" />
+
+      {/* Right classic cylindrical tank */}
+      <path d="M13.5 19V10.5C15.8 9.2 19.2 9.2 21.5 10.5V19" />
+      {/* Fuel droplet in right tank */}
+      <path d="M17.5 12.2c-1.1 1.45-1.6 2.35-1.6 3.15a1.6 1.6 0 0 0 3.2 0c0-.8-.5-1.7-1.6-3.15z" />
+    </svg>
+  );
+};
+
 export const TankFarmIcon = StockIcon;
 export default StockIcon;

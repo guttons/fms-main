@@ -7,7 +7,7 @@ import {
 } from 'recharts';
 import { MOCK_USERS } from '../constants';
 import { FuelType, Tank, User, UserRole, FlightJob, Equipment, EquipmentStatus as EqStatus, EquipmentType, isDomesticFlight } from '../types';
-import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar, Ban, CheckCheck, Fuel, ClipboardCheck } from 'lucide-react';
+import { AlertTriangle, AlertOctagon, TrendingDown, TrendingUp, Activity, Droplet, Users, Clock, Plane, PlaneLanding, PlaneTakeoff, ShieldCheck, BarChart3, LayoutDashboard, MapPin, CheckCircle, Truck, Play, Thermometer, CloudSun, Wind, RefreshCw, Send, Globe, Anchor, ShoppingBag, Database, Eye, ChevronRight, ChevronDown, X, Calendar, Ban, CheckCheck, Fuel, ClipboardCheck } from 'lucide-react';
 import { supabaseService } from '../services/supabaseService';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
@@ -135,6 +135,44 @@ const ServerClockPill: React.FC = React.memo(() => {
   );
 });
 
+const LiveDateTimeDisplay: React.FC = React.memo(() => {
+  const { mvtTimeWithSeconds, epochMs, syncStatus } = useServerClock(1000);
+  const minuteKey = Math.floor(epochMs / 60000);
+
+  const fullDateLabel = useMemo(() => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Indian/Maldives',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).formatToParts(new Date(epochMs));
+      const weekday = parts.find(p => p.type === 'weekday')?.value || '';
+      const day = parts.find(p => p.type === 'day')?.value || '';
+      const month = parts.find(p => p.type === 'month')?.value || '';
+      const year = parts.find(p => p.type === 'year')?.value || '';
+      return `${weekday}, ${day} ${month} ${year}`.toUpperCase();
+    } catch {
+      return '';
+    }
+  }, [minuteKey]);
+
+  return (
+    <div
+      className="flex flex-col items-start md:items-end leading-none select-none shrink-0"
+      title={`MACL FMS Master Server Time (${syncStatus.source.toUpperCase()} • RTT ${syncStatus.rttMs}ms)`}
+    >
+      <span className="text-2xl sm:text-3xl font-black font-mono tracking-wider text-on-surface tabular-nums">
+        {mvtTimeWithSeconds}
+      </span>
+      <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-on-surface-dim opacity-70 mt-1.5">
+        {fullDateLabel}
+      </span>
+    </div>
+  );
+});
+
 const RotatingAirfieldCards: React.FC<{ serviceTankName: string }> = React.memo(({ serviceTankName }) => {
   const [rotationIndex, setRotationIndex] = useState(0);
 
@@ -200,6 +238,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   const isItpOperator = user ? [UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(user.role) : false;
   const isDualRole = user ? [UserRole.ADMIN, UserRole.EXECUTIVE, UserRole.FUEL_MANAGEMENT].includes(user.role) : false;
   const isDepotRole = user ? [UserRole.DEPOT_MANAGER, UserRole.DEPOT_OPERATOR].includes(user.role) : false;
+  const isOperationalRole = isItpManager || isItpOperator || isDepotRole;
+  const isWholeDayDashboard = !isOperationalRole;
   
   const [viewMode, setViewMode] = useState<'ITP' | 'DEPOT'>(isDepotRole ? 'DEPOT' : 'ITP');
   const [pendingRequests, setPendingRequests] = useState<Set<string>>(new Set());
@@ -578,6 +618,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   };
 
   const isFlightInShift = (dep?: string) => {
+    if (isWholeDayDashboard) return true;
     if (!dep) return true;
     const range = shiftRanges[selectedBriefingShift || 'Morning'];
     if (!range) return true;
@@ -1821,28 +1862,102 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
 
     const intlLogs = logsForSelectedDate.filter(l => !isLogDomestic(l));
     const domLogs = logsForSelectedDate.filter(l => isLogDomestic(l));
+    const adhocLogs = intlLogs.filter(l => isAdhocFlight(l));
+    const intlScheduledLogs = intlLogs.filter(l => !isAdhocFlight(l));
 
-    const hoursList = [...getShiftHours(selectedBriefingShift)];
-    logsForSelectedDate.forEach(l => {
-      const h = getLogHourStr(l);
-      if (h && !hoursList.includes(h)) {
-        hoursList.push(h);
-      }
+    const intlVolumeLiters = intlScheduledLogs.reduce((sum, l) => sum + (l.volume || 0), 0);
+    const domVolumeLiters = domLogs.reduce((sum, l) => sum + (l.volume || 0), 0);
+    const adhocVolumeLiters = adhocLogs.reduce((sum, l) => sum + (l.volume || 0), 0);
+
+    const fmtCompactL = (val: number) => {
+      if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(2)}M L`;
+      if (val >= 1_000) return `${(val / 1_000).toFixed(1)}K L`;
+      return `${val.toLocaleString()} L`;
+    };
+
+    // Next Hour Arrivals / Departures (live Maldives server clock window: now -> now + 60m)
+    const todayMvtStr = serverTimeService.getServerDate();
+    const mvtNowParts = serverTimeService.getMaldivesParts();
+    const currentHourMvt = mvtNowParts.hour;
+    const nowMinsMvt = mvtNowParts.hour * 60 + mvtNowParts.minute;
+    const endMinsMvt = (nowMinsMvt + 60) % 1440;
+    const fmtMinsHHMM = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const nextHrWindowLabel = `${fmtMinsHHMM(nowMinsMvt)} – ${fmtMinsHHMM(endMinsMvt)}`;
+
+    const isInNextHourWindow = (timeVal?: string): boolean => {
+      const mins = parseToLocalMinutes(timeVal);
+      if (mins === null) return false;
+      let diff = mins - nowMinsMvt;
+      if (diff < -720) diff += 1440;
+      else if (diff > 720) diff -= 1440;
+      return diff >= 0 && diff <= 60;
+    };
+
+    const nextHrArrSet = new Set<string>();
+    const nextHrDepSet = new Set<string>();
+    const candidateNextHrFlights: any[] = [
+      ...(externalFlights || []),
+      ...(flightJobs || []),
+      ...(domesticFlights || []),
+      ...allShiftJobs,
+    ];
+    candidateNextHrFlights.forEach(f => {
+      if (!f || !f.flightNumber) return;
+      if ((f.status || '').toUpperCase() === 'CANCELLED' || (f.fidsStatus || '').toUpperCase() === 'CANCELLED') return;
+      const fDate = f.date ? String(f.date).split('T')[0] : '';
+      if (fDate && fDate !== selectedBriefingDate) return;
+      const key = `${(f.flightNumber || '').replace(/\s+/g, '').toUpperCase()}`;
+      const arrTime = f.eta || f.sta || (f.type === 'arrival' ? f.scheduledTime : undefined);
+      const depTime = f.tobt || f.std || (f.type === 'departure' ? f.scheduledTime : undefined);
+      if (arrTime && isInNextHourWindow(arrTime)) nextHrArrSet.add(key);
+      if (depTime && isInNextHourWindow(depTime)) nextHrDepSet.add(key);
     });
+    const nextHrArrivalsCount = nextHrArrSet.size;
+    const nextHrDeparturesCount = nextHrDepSet.size;
 
-    if (selectedBriefingShift === 'Night') {
-      hoursList.sort((a, b) => {
-        const hA = parseInt(a.split(':')[0], 10);
-        const hB = parseInt(b.split(':')[0], 10);
-        const adjA = hA >= 20 ? hA - 24 : hA;
-        const adjB = hB >= 20 ? hB - 24 : hB;
-        return adjA - adjB;
+    // Hourly axis: Full 24h for whole-day roles (Fuel Management / Executive / Admin), shift hours for operational staff
+    const hoursList = isWholeDayDashboard
+      ? Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`)
+      : [...getShiftHours(selectedBriefingShift)];
+
+    if (!isWholeDayDashboard) {
+      logsForSelectedDate.forEach(l => {
+        const h = getLogHourStr(l);
+        if (h && !hoursList.includes(h)) {
+          hoursList.push(h);
+        }
       });
-    } else {
-      hoursList.sort((a, b) => a.localeCompare(b));
+      if (selectedBriefingShift === 'Night') {
+        hoursList.sort((a, b) => {
+          const hA = parseInt(a.split(':')[0], 10);
+          const hB = parseInt(b.split(':')[0], 10);
+          const adjA = hA >= 20 ? hA - 24 : hA;
+          const adjB = hB >= 20 ? hB - 24 : hB;
+          return adjA - adjB;
+        });
+      } else {
+        hoursList.sort((a, b) => a.localeCompare(b));
+      }
     }
 
+    // Stop hourly line/dots at current Maldives hour when viewing today (leave future hours cleanly blank)
+    const isHourInFuture = (hourLabel: string): boolean => {
+      if (selectedBriefingDate > todayMvtStr) return true;
+      if (selectedBriefingDate < todayMvtStr) return false;
+      const hNum = parseInt(hourLabel.split(':')[0], 10);
+      if (isNaN(hNum)) return false;
+      if (!isWholeDayDashboard && selectedBriefingShift === 'Night') {
+        const adjH = hNum >= 20 ? hNum - 24 : hNum;
+        const adjNow = currentHourMvt >= 20 ? currentHourMvt - 24 : currentHourMvt;
+        return adjH > adjNow;
+      }
+      return hNum > currentHourMvt;
+    };
+
     const intlHourlyData = hoursList.map(hour => {
+      if (isHourInFuture(hour)) {
+        return { hour, flights: null as number | null, volume: null as number | null };
+      }
       const matching = intlLogs.filter(l => getLogHourStr(l) === hour);
       const volume = matching.reduce((sum, l) => sum + (l.volume || 0), 0);
       return {
@@ -1853,6 +1968,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     });
 
     const domHourlyData = hoursList.map(hour => {
+      if (isHourInFuture(hour)) {
+        return { hour, flights: null as number | null, volume: null as number | null };
+      }
       const matching = domLogs.filter(l => getLogHourStr(l) === hour);
       const volume = matching.reduce((sum, l) => sum + (l.volume || 0), 0);
       return {
@@ -1861,6 +1979,73 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
         volume
       };
     });
+
+    const intlPeakEntry = intlHourlyData.reduce<{ hour: string; volume: number } | null>((best, d) => {
+      if (d.volume === null || d.volume <= 0) return best;
+      if (!best || d.volume > best.volume) return { hour: d.hour, volume: d.volume };
+      return best;
+    }, null);
+
+    const domPeakEntry = domHourlyData.reduce<{ hour: string; volume: number } | null>((best, d) => {
+      if (d.volume === null || d.volume <= 0) return best;
+      if (!best || d.volume > best.volume) return { hour: d.hour, volume: d.volume };
+      return best;
+    }, null);
+
+    // Turnaround Milestones (Stacked bar breakdown per completed flight — latest 8 flights)
+    const calcDurationMins = (startIso?: string, endIso?: string): number => {
+      if (!startIso || !endIso) return 0;
+      const s = new Date(startIso).getTime();
+      const e = new Date(endIso).getTime();
+      if (isNaN(s) || isNaN(e) || e <= s) return 0;
+      const mins = Math.round((e - s) / 60000);
+      return mins > 0 && mins < 360 ? mins : 0;
+    };
+
+    const turnaroundMilestoneData = [...logsForSelectedDate]
+      .sort((a, b) => {
+        const ta = new Date(a.timestampClearance || a.timestampFinalEnd || a.timestampStart || 0).getTime();
+        const tb = new Date(b.timestampClearance || b.timestampFinalEnd || b.timestampStart || 0).getTime();
+        return tb - ta;
+      })
+      .slice(0, 8)
+      .map(log => {
+        const fuelEnd = log.timestampFinalEnd || log.timestampInitialEnd;
+        const positioning = calcDurationMins(log.timestampArrived, log.timestampPosition);
+        const preFuelWait = log.timestampPosition
+          ? calcDurationMins(log.timestampPosition, log.timestampStart)
+          : calcDurationMins(log.timestampArrived, log.timestampStart);
+        let fueling = calcDurationMins(log.timestampStart, fuelEnd);
+        const clearance = calcDurationMins(fuelEnd || log.timestampStart, log.timestampClearance);
+        const rawTotal = positioning + preFuelWait + fueling + clearance;
+        if (rawTotal === 0) {
+          const fallbackTotal = calcDurationMins(log.timestampArrived || log.timestampStart, log.timestampClearance || fuelEnd);
+          fueling = fallbackTotal > 0 ? fallbackTotal : 0;
+        }
+        return {
+          flight: (log.flightNumber || 'FLT').toUpperCase(),
+          positioning,
+          preFuelWait,
+          fueling,
+          clearance,
+          total: positioning + preFuelWait + fueling + clearance,
+        };
+      })
+      .filter(d => d.total > 0);
+
+    // Equipment Performance (Dual-bar: Total Volume (L) + Flights Served per active RF/HD unit)
+    const equipPerfMap = new Map<string, { unit: string; volume: number; flights: number }>();
+    logsForSelectedDate.forEach(log => {
+      const rawUnit = (log.vehicleId || '').trim().toUpperCase();
+      if (!rawUnit) return;
+      const prev = equipPerfMap.get(rawUnit) || { unit: rawUnit, volume: 0, flights: 0 };
+      prev.volume += log.volume || 0;
+      prev.flights += 1;
+      equipPerfMap.set(rawUnit, prev);
+    });
+    const equipmentPerformanceData = Array.from(equipPerfMap.values())
+      .sort((a, b) => b.volume - a.volume)
+      .slice(0, 8);
 
     // Real-time On-Time Performance calculation
     let onTimeCount = 0;
@@ -1906,14 +2091,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     const totalEvaluated = onTimeCount + delayedCount + criticalCount;
     const onTimeRate = totalEvaluated > 0 ? Math.round((onTimeCount / totalEvaluated) * 100) : null;
 
-    const flightPerformanceData = totalEvaluated > 0 ? [
-      { name: 'On Time', value: onTimeCount, color: '#22c55e' },
-      { name: 'Delayed', value: delayedCount, color: '#f59e0b' },
-      { name: 'Critical', value: criticalCount, color: '#ef4444' },
-    ] : [
-      { name: 'No Completed Flights', value: 1, color: 'var(--color-outline)' }
-    ];
-
     // 3. Active Staff calculation (from Briefing module staffAssignments)
     const assignments = briefingInfo?.staffAssignments;
     const usersList = staff && staff.length > 0 ? staff : MOCK_USERS;
@@ -1946,117 +2123,397 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     const dutyManagerCount = shiftInChargesList.length;
     const supervisorCount = dutySupervisorsList.length;
 
-    // 4. Avg Turnaround calculation
-    const durations = logsForSelectedDate.map(log => {
-      if (!log.timestampArrived || (!log.timestampFinalEnd && !log.timestampClearance)) return null;
-      const start = new Date(log.timestampArrived).getTime();
-      const end = new Date(log.timestampClearance || log.timestampFinalEnd!).getTime();
+    // 4. Avg Turnaround calculation (overall + INT / DOM split)
+    const getLogTurnaroundMins = (log: any): number | null => {
+      const startIso = log.timestampArrived || log.timestampStart;
+      const endIso = log.timestampClearance || log.timestampFinalEnd || log.timestampInitialEnd;
+      if (!startIso || !endIso) return null;
+      const start = new Date(startIso).getTime();
+      const end = new Date(endIso).getTime();
       const mins = (end - start) / 60000;
       return (mins > 0 && mins < 480) ? mins : null;
-    }).filter((m): m is number => m !== null);
+    };
+
+    const durations = logsForSelectedDate.map(getLogTurnaroundMins).filter((m): m is number => m !== null);
+    const intlDurations = intlLogs.map(getLogTurnaroundMins).filter((m): m is number => m !== null);
+    const domDurations = domLogs.map(getLogTurnaroundMins).filter((m): m is number => m !== null);
 
     const avgTurnaroundMins = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : null;
+    const avgIntlTurnaroundMins = intlDurations.length > 0 ? Math.round(intlDurations.reduce((a, b) => a + b, 0) / intlDurations.length) : null;
+    const avgDomTurnaroundMins = domDurations.length > 0 ? Math.round(domDurations.reduce((a, b) => a + b, 0) / domDurations.length) : null;
     const diffVsTarget = avgTurnaroundMins !== null ? avgTurnaroundMins - 35 : null;
     const diffString = avgTurnaroundMins !== null 
       ? (diffVsTarget! <= 0 ? `${diffVsTarget}m vs Target` : `+${diffVsTarget}m vs Target`)
       : 'Target: 35m';
 
+    const onTimePct = totalEvaluated > 0 ? (onTimeCount / totalEvaluated) * 100 : 0;
+    const delayedPct = totalEvaluated > 0 ? (delayedCount / totalEvaluated) * 100 : 0;
+    const criticalPct = totalEvaluated > 0 ? (criticalCount / totalEvaluated) * 100 : 0;
+
     return (
-      <div className="space-y-10 animate-in fade-in slide-in-from-left-4 duration-500 ease-out">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="space-y-6 sm:space-y-8 animate-in fade-in slide-in-from-left-4 duration-500 ease-out">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 px-0.5">
            <div>
               <h2 className="headline-lg text-on-surface">Into-Plane Operations Center</h2>
-              <p className="text-on-surface-dim font-medium">Real-time tactical flight refueling oversight</p>
+              <p className="text-on-surface-dim font-medium text-xs sm:text-sm">Real-time tactical flight refueling oversight</p>
            </div>
-            <div className="px-5 py-2.5 badge-custom-primary rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] w-fit flex items-center gap-2">
-               <span>Shift: {selectedBriefingShift || 'Morning'} ({selectedBriefingShift === 'Evening' ? '15:00 - 23:30' : selectedBriefingShift === 'Night' ? '22:30 - 08:30' : '07:30 - 16:00'})</span>
-               <span className="opacity-40">•</span>
-               <span className="text-primary font-black">{formatDateDisplay(selectedBriefingDate)}</span>
-            </div>
+            {isWholeDayDashboard ? (
+              <LiveDateTimeDisplay />
+            ) : (
+              <div className="px-4 sm:px-5 py-2 sm:py-2.5 badge-custom-primary rounded-2xl text-[10px] font-black uppercase tracking-[0.18em] w-fit flex items-center gap-2">
+                <span>Shift: {selectedBriefingShift || 'Morning'} ({selectedBriefingShift === 'Evening' ? '15:00 - 23:30' : selectedBriefingShift === 'Night' ? '22:30 - 08:30' : '07:30 - 16:00'})</span>
+                <span className="opacity-40">•</span>
+                <span className="text-primary font-black">{formatDateDisplay(selectedBriefingDate)}</span>
+              </div>
+            )}
         </div>
 
         {/* Assigned Daily QC Tasks for logged-in staff (if assigned in Shift Briefing) */}
         {renderMyAssignedQcTasksSection()}
 
-        {/* ITP Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 lg:gap-8">
+        {/* ITP KPI Stats — 5 compact, full-width mobile cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 lg:gap-5">
           {/* Card 1: Scheduled Flights with INT / DOM / AD-HOC breakdown */}
-          <div className="card-premium p-8 group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-1">
-             <div className="flex justify-between items-start">
-                <div>
+          <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-1">
+             <div className="flex justify-between items-start gap-2">
+                <div className="min-w-0">
                    <p className="label-sm text-on-surface-dim font-bold opacity-60">Scheduled Flights</p>
-                   <h3 className="text-4xl font-[900] text-on-surface mt-2 tracking-tighter">{totalScheduledCount}</h3>
+                   <h3 className="text-3xl sm:text-4xl font-[900] text-on-surface mt-1.5 tracking-tighter">{totalScheduledCount}</h3>
                 </div>
-                <div className="p-3 bg-primary/10 rounded-xl group-hover:scale-110 transition-transform"><Plane className="w-6 h-6 text-primary" /></div>
+                <div className="p-2.5 bg-primary/10 rounded-xl group-hover:scale-110 transition-transform shrink-0"><Plane className="w-5 h-5 text-primary" /></div>
              </div>
-             <div className="mt-3 flex items-center flex-wrap gap-1.5 text-[11px] font-black uppercase tracking-wider">
-               <span className="text-primary font-bold">{intlJobs.length} INT</span>
-               <span className="opacity-30 text-on-surface-dim">•</span>
-               <span className="text-success font-bold">{domesticJobs.length} DOM</span>
-               {adhocJobs.length > 0 && (
-                 <>
-                   <span className="opacity-30 text-on-surface-dim">•</span>
-                   <span className="text-warning font-bold">{adhocJobs.length} AD-HOC</span>
-                 </>
-               )}
-             </div>
-             <div className="mt-1.5 text-[9px] font-bold opacity-60 uppercase tracking-widest text-on-surface">
-               {pendingCount} Pending / {inProgressCount} In-Progress / {completedCount} Done
+             <div className="mt-3">
+               <div className="flex items-center flex-wrap gap-1.5 text-[10.5px] font-black uppercase tracking-wider">
+                 <span className="text-primary font-bold">{intlJobs.length} INT</span>
+                 <span className="opacity-30 text-on-surface-dim">•</span>
+                 <span className="text-success font-bold">{domesticJobs.length} DOM</span>
+                 {adhocJobs.length > 0 && (
+                   <>
+                     <span className="opacity-30 text-on-surface-dim">•</span>
+                     <span className="text-warning font-bold">{adhocJobs.length} AD-HOC</span>
+                   </>
+                 )}
+               </div>
+               <div className="mt-1 text-[9px] font-bold opacity-60 uppercase tracking-widest text-on-surface">
+                 {pendingCount} Pending / {inProgressCount} Active / {completedCount} Done
+               </div>
              </div>
           </div>
 
-          {/* Card 2: Total Volume (Live data) */}
-          <div className="card-premium p-8 group hover:border-success/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-2">
-             <div className="flex justify-between items-start">
-                <div>
+          {/* Card 2: Total Volume with Category Breakdown */}
+          <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-success/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-2">
+             <div className="flex justify-between items-start gap-2">
+                <div className="min-w-0">
                    <p className="label-sm text-on-surface-dim font-bold opacity-60 flex items-center">
                      Total Volume
                      <span className="ml-2 w-1.5 h-1.5 bg-success rounded-full animate-pulse"></span>
                    </p>
-                   <h3 className="text-4xl font-[900] text-on-surface mt-2 tracking-tighter">
-                     {totalVolumeLiters >= 1000 ? `${(totalVolumeLiters / 1000).toFixed(1)}K L` : `${totalVolumeLiters.toLocaleString()} L`}
+                   <h3 className="text-3xl sm:text-4xl font-[900] text-on-surface mt-1.5 tracking-tighter">
+                     {fmtCompactL(totalVolumeLiters)}
                    </h3>
                 </div>
-                <div className="p-3 bg-success/10 rounded-xl group-hover:scale-110 transition-transform"><Droplet className="w-6 h-6 text-success" /></div>
+                <div className="p-2.5 bg-success/10 rounded-xl group-hover:scale-110 transition-transform shrink-0"><Droplet className="w-5 h-5 text-success" /></div>
              </div>
-             <div className="mt-4 text-[10px] font-bold text-success uppercase tracking-widest">
-               From {logsForSelectedDate.length} Completed Flights
+             <div className="mt-3">
+               <div className="flex items-center flex-wrap gap-1.5 text-[10px] font-black uppercase tracking-wider">
+                 <span className="text-primary font-mono">{fmtCompactL(intlVolumeLiters)} INT</span>
+                 <span className="opacity-30 text-on-surface-dim">•</span>
+                 <span className="text-success font-mono">{fmtCompactL(domVolumeLiters)} DOM</span>
+                 {adhocVolumeLiters > 0 && (
+                   <>
+                     <span className="opacity-30 text-on-surface-dim">•</span>
+                     <span className="text-warning font-mono">{fmtCompactL(adhocVolumeLiters)} ADHOC</span>
+                   </>
+                 )}
+               </div>
+               <div className="mt-1 text-[9px] font-bold text-on-surface-dim opacity-60 uppercase tracking-widest">
+                 From {logsForSelectedDate.length} Completed Flights
+               </div>
              </div>
           </div>
 
-          {/* Card 3: Active Staff (Briefing assignments) */}
-          <div className="card-premium p-8 group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-3">
-             <div className="flex justify-between items-start">
-                <div>
-                   <p className="label-sm text-on-surface-dim font-bold opacity-60">Active Staff</p>
-                   <h3 className="text-4xl font-[900] text-on-surface mt-2 tracking-tighter">{totalActiveStaffCount}</h3>
+          {/* Card 3: Next Hour Arrivals / Departures (Non-Ops) OR Active Staff (Operational Managers) */}
+          {isWholeDayDashboard ? (
+            <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-3">
+               <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
+                     <p className="label-sm text-on-surface-dim font-bold opacity-60">Next Hr Arr / Dep</p>
+                     <h3 className="text-3xl sm:text-4xl font-[900] text-on-surface mt-1.5 tracking-tighter flex items-baseline gap-1.5">
+                       <span className="text-primary">{nextHrArrivalsCount}</span>
+                       <span className="text-xl text-on-surface-dim opacity-30">/</span>
+                       <span className="text-warning">{nextHrDeparturesCount}</span>
+                     </h3>
+                  </div>
+                  <div className="p-2.5 bg-primary/10 rounded-xl group-hover:scale-110 transition-transform shrink-0">
+                    <PlaneTakeoff className="w-5 h-5 text-primary" />
+                  </div>
+               </div>
+               <div className="mt-3">
+                 <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-wider">
+                   <span className="text-primary flex items-center gap-1"><PlaneLanding className="w-3 h-3" /> {nextHrArrivalsCount} ARR</span>
+                   <span className="opacity-30 text-on-surface-dim">•</span>
+                   <span className="text-warning flex items-center gap-1"><PlaneTakeoff className="w-3 h-3" /> {nextHrDeparturesCount} DEP</span>
+                 </div>
+                 <div className="mt-1 text-[9px] font-bold opacity-60 uppercase tracking-widest text-on-surface font-mono">
+                   Window: {nextHrWindowLabel} MVT
+                 </div>
+               </div>
+            </div>
+          ) : (
+            <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-primary/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-3">
+               <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
+                     <p className="label-sm text-on-surface-dim font-bold opacity-60">Active Staff</p>
+                     <h3 className="text-3xl sm:text-4xl font-[900] text-on-surface mt-1.5 tracking-tighter">{totalActiveStaffCount}</h3>
+                  </div>
+                  <div className="p-2.5 bg-primary/10 rounded-xl group-hover:scale-110 transition-transform shrink-0"><Users className="w-5 h-5 text-primary" /></div>
+               </div>
+               <div className="mt-3 text-[9px] font-black opacity-70 uppercase tracking-wider text-primary truncate" title={`${officerCount} Officer • ${rfOpsCount} RF Ops • ${hdOpsCount} HD Ops • ${dutyManagerCount} DM • ${supervisorCount} Sup`}>
+                 {officerCount} OFF • {rfOpsCount} RF • {hdOpsCount} HD • {dutyManagerCount} DM • {supervisorCount} SUP
+               </div>
+            </div>
+          )}
+
+          {/* Card 4: On-Time Performance KPI Card */}
+          <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-success/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-4">
+             <div className="flex justify-between items-start gap-2">
+                <div className="min-w-0">
+                   <p className="label-sm text-on-surface-dim font-bold opacity-60">On-Time Perf.</p>
+                   <h3 className={`text-3xl sm:text-4xl font-[900] mt-1.5 tracking-tighter ${
+                     onTimeRate === null ? 'text-on-surface' : onTimeRate >= 90 ? 'text-success' : onTimeRate >= 75 ? 'text-warning' : 'text-error'
+                   }`}>
+                     {onTimeRate !== null ? `${onTimeRate}%` : '--'}
+                   </h3>
                 </div>
-                <div className="p-3 bg-primary/10 rounded-xl group-hover:scale-110 transition-transform"><Users className="w-6 h-6 text-primary" /></div>
+                <div className="p-2.5 bg-success/10 rounded-xl group-hover:scale-110 transition-transform shrink-0"><ShieldCheck className="w-5 h-5 text-success" /></div>
              </div>
-             <div className="mt-4 text-[9px] font-black opacity-70 uppercase tracking-wider text-primary truncate" title={`${officerCount} Officer • ${rfOpsCount} RF Ops • ${hdOpsCount} HD Ops • ${dutyManagerCount} DM • ${supervisorCount} Sup`}>
-               {officerCount} OFF • {rfOpsCount} RF • {hdOpsCount} HD • {dutyManagerCount} DM • {supervisorCount} SUP
+             <div className="mt-3 space-y-1.5">
+               <div className="h-1.5 w-full bg-surface-dim rounded-full overflow-hidden flex border border-outline/30">
+                 {totalEvaluated > 0 ? (
+                   <>
+                     <div className="bg-success h-full transition-all duration-700" style={{ width: `${onTimePct}%` }} />
+                     <div className="bg-warning h-full transition-all duration-700" style={{ width: `${delayedPct}%` }} />
+                     <div className="bg-error h-full transition-all duration-700" style={{ width: `${criticalPct}%` }} />
+                   </>
+                 ) : (
+                   <div className="bg-outline/40 h-full w-full" />
+                 )}
+               </div>
+               <div className="flex items-center flex-wrap gap-1.5 text-[9px] font-black uppercase tracking-wider">
+                 <span className="text-success">{onTimeCount} ON-TIME</span>
+                 <span className="opacity-30">•</span>
+                 <span className="text-warning">{delayedCount} DLY</span>
+                 <span className="opacity-30">•</span>
+                 <span className="text-error">{criticalCount} CRIT</span>
+               </div>
              </div>
           </div>
 
-          {/* Card 4: Avg. Turnaround */}
-          <div className="card-premium p-8 group hover:border-warning/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-4">
-             <div className="flex justify-between items-start">
-                <div>
+          {/* Card 5: Avg. Turnaround */}
+          <div className="card-premium p-4 sm:p-5 lg:p-6 flex flex-col justify-between group hover:border-warning/30 animate-in fade-in slide-in-from-bottom-2 duration-500 stagger-4 sm:col-span-2 lg:col-span-1">
+             <div className="flex justify-between items-start gap-2">
+                <div className="min-w-0">
                    <p className="label-sm text-on-surface-dim font-bold opacity-60">Avg. Turnaround</p>
-                   <h3 className="text-4xl font-[900] text-on-surface mt-2 tracking-tighter">
+                   <h3 className="text-3xl sm:text-4xl font-[900] text-on-surface mt-1.5 tracking-tighter">
                      {avgTurnaroundMins !== null ? `${avgTurnaroundMins}m` : '--'}
                    </h3>
                 </div>
-                <div className="p-3 bg-warning/10 rounded-xl group-hover:scale-110 transition-transform"><Clock className="w-6 h-6 text-warning" /></div>
+                <div className="p-2.5 bg-warning/10 rounded-xl group-hover:scale-110 transition-transform shrink-0"><Clock className="w-5 h-5 text-warning" /></div>
              </div>
-             <div className={`mt-4 text-[10px] font-black uppercase tracking-widest ${diffVsTarget !== null ? (diffVsTarget <= 0 ? 'text-success' : 'text-error') : 'text-on-surface-dim opacity-50'}`}>
-               {diffString}
+             <div className="mt-3">
+               <div className={`text-[10px] font-black uppercase tracking-widest ${diffVsTarget !== null ? (diffVsTarget <= 0 ? 'text-success' : 'text-error') : 'text-on-surface-dim opacity-50'}`}>
+                 {diffString}
+               </div>
+               <div className="mt-1 text-[9px] font-bold text-on-surface-dim opacity-60 uppercase tracking-wider">
+                 INT {avgIntlTurnaroundMins !== null ? `${avgIntlTurnaroundMins}m` : '--'} • DOM {avgDomTurnaroundMins !== null ? `${avgDomTurnaroundMins}m` : '--'}
+               </div>
              </div>
           </div>
         </div>
 
+        {/* ── CHARTS SECTION 1: HOURLY ACTIVITY (Lines stop at current Maldives hour) ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+           {/* International Flight Volume Chart */}
+           <div className="card-premium p-3.5 sm:p-6 lg:p-7">
+              <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">International Hourly Activity</h3>
+                  <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">Real-time flight uplift &amp; volume pattern</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                  {intlPeakEntry && (
+                    <span className="text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-surface-dim text-warning border border-outline font-mono">
+                      Peak {intlPeakEntry.hour}
+                    </span>
+                  )}
+                  <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 whitespace-nowrap">
+                    {intlLogs.length} Done
+                  </span>
+                </div>
+              </div>
+              <div className="h-64 sm:h-72 w-full">
+                 <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={intlHourlyData} margin={{ top: 6, right: 2, left: -8, bottom: 0 }}>
+                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
+                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={18} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} />
+                       <YAxis yAxisId="left" width={30} axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} />
+                       <YAxis yAxisId="right" width={36} orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 10000)]} tick={{fill: 'var(--color-primary)', fontSize: 9, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
+                       <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
+                       <Legend verticalAlign="top" height={32} wrapperStyle={{ fontSize: '11px' }} />
+                       <Bar yAxisId="left" dataKey="flights" fill="var(--color-primary)" fillOpacity={0.35} stroke="var(--color-primary)" strokeOpacity={0.6} radius={[4, 4, 0, 0]} maxBarSize={24} name="Flights Served" />
+                       <Line yAxisId="right" type="monotone" dataKey="volume" connectNulls={false} stroke="#f59e0b" strokeWidth={2.5} dot={{fill: 'var(--color-surface)', stroke: '#f59e0b', strokeWidth: 2, r: 3.5}} activeDot={{r: 5.5, fill: '#f59e0b'}} name="Uplift (L)" />
+                    </ComposedChart>
+                 </ResponsiveContainer>
+              </div>
+           </div>
 
-        {/* Available Equipment Section - categorised RF / HD for Managers */}
+           {/* Domestic Flight Volume Chart */}
+           <div className="card-premium p-3.5 sm:p-6 lg:p-7">
+              <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">Domestic Hourly Activity</h3>
+                  <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">Real-time flight uplift &amp; volume pattern</p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                  {domPeakEntry && (
+                    <span className="text-[9px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-surface-dim text-warning border border-outline font-mono">
+                      Peak {domPeakEntry.hour}
+                    </span>
+                  )}
+                  <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-success/10 text-success border border-success/20 whitespace-nowrap">
+                    {domLogs.length} Done
+                  </span>
+                </div>
+              </div>
+              <div className="h-64 sm:h-72 w-full">
+                 <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={domHourlyData} margin={{ top: 6, right: 2, left: -8, bottom: 0 }}>
+                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
+                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={18} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} />
+                       <YAxis yAxisId="left" width={30} axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} />
+                       <YAxis yAxisId="right" width={36} orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5000)]} tick={{fill: 'var(--color-success)', fontSize: 9, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
+                       <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
+                       <Legend verticalAlign="top" height={32} wrapperStyle={{ fontSize: '11px' }} />
+                       <Bar yAxisId="left" dataKey="flights" fill="var(--color-success)" fillOpacity={0.35} stroke="var(--color-success)" strokeOpacity={0.6} radius={[4, 4, 0, 0]} maxBarSize={24} name="Flights Served" />
+                       <Line yAxisId="right" type="monotone" dataKey="volume" connectNulls={false} stroke="#f59e0b" strokeWidth={2.5} dot={{fill: 'var(--color-surface)', stroke: '#f59e0b', strokeWidth: 2, r: 3.5}} activeDot={{r: 5.5, fill: '#f59e0b'}} name="Uplift (L)" />
+                    </ComposedChart>
+                 </ResponsiveContainer>
+              </div>
+           </div>
+        </div>
+
+        {/* ── CHARTS SECTION 2: TURNAROUND MILESTONES & EQUIPMENT PERFORMANCE ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
+           {/* Turnaround Milestones Stacked Bar Chart */}
+           <div className="card-premium p-3.5 sm:p-6 lg:p-7">
+              <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">Turnaround Milestones</h3>
+                  <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">Phase duration breakdown (minutes) per flight</p>
+                </div>
+                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 shrink-0 whitespace-nowrap">
+                  {turnaroundMilestoneData.length} Flights
+                </span>
+              </div>
+              {turnaroundMilestoneData.length > 0 ? (
+                <div className="h-64 sm:h-72 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={turnaroundMilestoneData} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
+                      <XAxis dataKey="flight" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 800}} />
+                      <YAxis width={34} axisLine={false} tickLine={false} allowDecimals={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} tickFormatter={(v) => `${v}m`} />
+                      <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
+                      <Legend verticalAlign="top" height={34} wrapperStyle={{ fontSize: '10px' }} />
+                      <Bar dataKey="positioning" stackId="a" fill="#3b82f6" fillOpacity={0.85} maxBarSize={42} name="Positioning (m)" />
+                      <Bar dataKey="preFuelWait" stackId="a" fill="#d97706" fillOpacity={0.85} maxBarSize={42} name="Pre-Fuel Wait (m)" />
+                      <Bar dataKey="fueling" stackId="a" fill="#10b981" fillOpacity={0.85} maxBarSize={42} name="Fueling (m)" />
+                      <Bar dataKey="clearance" stackId="a" fill="#64748b" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={42} name="Clearance (m)" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-64 sm:h-72 flex flex-col items-center justify-center rounded-2xl bg-surface-dim/25 border border-dashed border-outline/50 text-center px-4">
+                  <Clock className="w-7 h-7 text-on-surface-dim opacity-25 mb-2" />
+                  <p className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-50">No completed turnaround milestones yet today</p>
+                </div>
+              )}
+           </div>
+
+           {/* Equipment Performance Dual-Axis Bar Chart */}
+           <div className="card-premium p-3.5 sm:p-6 lg:p-7">
+              <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">Equipment Performance</h3>
+                  <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">Total uplift volume (L) vs flights served per unit</p>
+                </div>
+                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-warning/10 text-warning border border-warning/20 shrink-0 whitespace-nowrap">
+                  {equipmentPerformanceData.length} Units
+                </span>
+              </div>
+              {equipmentPerformanceData.length > 0 ? (
+                <div className="h-64 sm:h-72 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={equipmentPerformanceData} margin={{ top: 6, right: 2, left: -4, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
+                      <XAxis dataKey="unit" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 800}} />
+                      <YAxis yAxisId="vol" width={36} axisLine={false} tickLine={false} tick={{fill: '#3b82f6', fontSize: 9, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
+                      <YAxis yAxisId="cnt" width={28} orientation="right" axisLine={false} tickLine={false} allowDecimals={false} tick={{fill: '#d97706', fontSize: 9, fontWeight: 700}} />
+                      <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
+                      <Legend verticalAlign="top" height={34} wrapperStyle={{ fontSize: '10px' }} />
+                      <Bar yAxisId="vol" dataKey="volume" fill="#3b82f6" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={28} name="Volume (L)" />
+                      <Bar yAxisId="cnt" dataKey="flights" fill="#d97706" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={28} name="Flights Served" />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-64 sm:h-72 flex flex-col items-center justify-center rounded-2xl bg-surface-dim/25 border border-dashed border-outline/50 text-center px-4">
+                  <BarChart3 className="w-7 h-7 text-on-surface-dim opacity-25 mb-2" />
+                  <p className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-50">No equipment uplift activity logged yet today</p>
+                </div>
+              )}
+           </div>
+        </div>
+
+        {/* ── LIVE REFUELING TRACKING (Ongoing & Recently Completed) ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 lg:gap-8 animate-in fade-in slide-in-from-bottom-2 duration-500">
+           {/* Ongoing Refueling Column */}
+           <div className="card-premium p-4 sm:p-6 lg:p-8 flex flex-col group">
+              <div className="flex items-center justify-between mb-5 sm:mb-6">
+                 <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-[0.25em] flex items-center">
+                    <Droplet className="w-4 h-4 mr-2.5 text-warning animate-pulse shrink-0" />
+                    Ongoing Refueling
+                 </h3>
+                 <span className="px-2.5 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-widest bg-warning/10 text-warning border border-warning/25 animate-pulse">
+                    {(ongoingIntl.length + ongoingDom.length + ongoingAdhoc.length)} Active
+                 </span>
+              </div>
+              <div className="space-y-5">
+                 {renderCategoryList(ongoingIntl, "International Operations", false, "text-primary")}
+                 {renderCategoryList(ongoingDom, "Domestic Operations", false, "text-success")}
+                 {hasAdhoc && renderCategoryList(ongoingAdhoc, "Ad-Hoc Operations", false, "text-warning")}
+              </div>
+           </div>
+
+           {/* Recently Completed Column */}
+           <div className="card-premium p-4 sm:p-6 lg:p-8 flex flex-col group">
+              <div className="flex items-center justify-between mb-5 sm:mb-6">
+                 <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-[0.25em] flex items-center">
+                    <CheckCircle className="w-4 h-4 mr-2.5 text-success shrink-0" />
+                    Recently Completed
+                 </h3>
+                 <span className="px-2.5 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-widest bg-success/10 text-success border border-success/25">
+                    {(completedIntl.length + completedDom.length + completedAdhoc.length)} Done
+                 </span>
+              </div>
+              <div className="space-y-5">
+                 {renderCategoryList(completedIntl, "International Operations", true, "text-primary")}
+                 {renderCategoryList(completedDom, "Domestic Operations", true, "text-success")}
+                 {hasAdhoc && renderCategoryList(completedAdhoc, "Ad-Hoc Operations", true, "text-warning")}
+              </div>
+           </div>
+        </div>
+
+        {/* ── OPERATIONAL ASSETS (Moved to bottom below charts & live tracking) ── */}
         {user.role !== UserRole.EXECUTIVE && equipment && equipment.length > 0 && (() => {
           const getStatusLabel = (status: EqStatus) => {
             if (status === EqStatus.AVAILABLE) return 'Standby';
@@ -2081,16 +2538,16 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
           const hdUnits = active.filter(eq => eq.id.startsWith('HD')).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' }));
 
           return (
-            <div className="space-y-5 px-1 animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <div className="space-y-5 px-0.5 animate-in fade-in slide-in-from-bottom-2 duration-500">
               <div className="flex items-center">
-                <h3 className="text-[12px] font-black text-on-surface-dim uppercase tracking-[0.3em]">Operational Assets</h3>
-                <span className="w-8 h-[1px] bg-outline flex-1 mx-4"></span>
-                <span className="text-[10px] font-black text-success uppercase tracking-widest">
+                <h3 className="text-[11px] sm:text-[12px] font-black text-on-surface-dim uppercase tracking-[0.25em] sm:tracking-[0.3em]">Operational Assets</h3>
+                <span className="w-8 h-[1px] bg-outline flex-1 mx-3 sm:mx-4"></span>
+                <span className="text-[9px] sm:text-[10px] font-black text-success uppercase tracking-widest whitespace-nowrap">
                   {active.filter(eq => eq.status === EqStatus.AVAILABLE).length} Standby / {active.length} Operational
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
                 {/* Refuellers */}
                 {rfUnits.length > 0 && (
                   <div className="space-y-3">
@@ -2098,7 +2555,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                       <span className="w-4 h-[1px] bg-primary/40 mr-2"></span>
                       Refuellers (RF)
                     </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
                       {rfUnits.map((eq) => {
                         const isRequested = alerts.some(a => !a.acknowledged && a.message.includes(`Replenishment requested for unit ${eq.id}`));
                         
@@ -2170,7 +2627,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                     {getStatusLabel(eq.status)}
                                   </span>
                                   {eq.currentVolume !== undefined && (
-                                    <span className={`text-[13px] font-black font-mono mt-0.5 ${getFuelColorClass(eq.currentVolume, eq.maxCapacity)}`}>
+                                    <span className={`text-[12px] sm:text-[13px] font-black font-mono mt-0.5 ${getFuelColorClass(eq.currentVolume, eq.maxCapacity)}`}>
                                       {eq.currentVolume.toLocaleString()} L
                                     </span>
                                   )}
@@ -2197,14 +2654,14 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                       <span className="w-4 h-[1px] bg-warning/40 mr-2"></span>
                       Hydrant Dispensers (HD)
                     </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
                       {hdUnits.map((eq) => (
-                        <div key={eq.id} className="bg-surface-dim/40 border border-outline p-4 rounded-2xl flex items-center space-x-3 group hover:border-warning/30 transition-all cursor-pointer">
-                          <div className="p-2 bg-warning/10 rounded-lg group-hover:scale-110 transition-transform">
+                        <div key={eq.id} className="bg-surface-dim/40 border border-outline p-3 sm:p-4 rounded-2xl flex items-center space-x-2.5 sm:space-x-3 group hover:border-warning/30 transition-all cursor-pointer">
+                          <div className="p-2 bg-warning/10 rounded-lg group-hover:scale-110 transition-transform shrink-0">
                             <Droplet className="w-4 h-4 text-warning" />
                           </div>
-                          <div>
-                            <p className="text-[11px] font-[900] text-on-surface tracking-tighter">{eq.name}</p>
+                          <div className="min-w-0">
+                            <p className="text-[11px] font-[900] text-on-surface tracking-tighter truncate">{eq.name}</p>
                             <span className={`text-[8px] font-black uppercase tracking-widest ${getStatusColor(eq.status)} opacity-80 mt-0.5 block`}>
                               {getStatusLabel(eq.status)}
                             </span>
@@ -2218,143 +2675,6 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
             </div>
           );
         })()}
-
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-           {/* International Flight Volume Chart */}
-           <div className="card-premium p-8">
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="headline-lg text-on-surface tracking-tighter">International Hourly Activity</h3>
-                  <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-1 opacity-60">Real-time flight uplift & volume pattern</p>
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-primary/10 text-primary border border-primary/20">
-                  {intlLogs.length} Completed
-                </span>
-              </div>
-              <div className="h-72">
-                 <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={intlHourlyData}>
-                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
-                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={20} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
-                       <YAxis yAxisId="left" axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
-                       <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 10000)]} tick={{fill: 'var(--color-primary)', fontSize: 10, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
-                       <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)'}} />
-                       <Legend verticalAlign="top" height={36}/>
-                       <Bar yAxisId="left" dataKey="flights" fill="var(--color-on-surface-dim)" opacity={0.4} radius={[4, 4, 0, 0]} name="Flights Served" />
-                       <Line yAxisId="right" type="monotone" dataKey="volume" stroke="var(--color-primary)" strokeWidth={3} dot={{fill: 'var(--color-primary)', r: 4}} activeDot={{r: 6}} name="Uplift (L)" />
-                    </ComposedChart>
-                 </ResponsiveContainer>
-              </div>
-           </div>
-
-           {/* Domestic Flight Volume Chart */}
-           <div className="card-premium p-8">
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="headline-lg text-on-surface tracking-tighter">Domestic Hourly Activity</h3>
-                  <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-1 opacity-60">Real-time flight uplift & volume pattern</p>
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-success/10 text-success border border-success/20">
-                  {domLogs.length} Completed
-                </span>
-              </div>
-              <div className="h-72">
-                 <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={domHourlyData}>
-                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
-                       <XAxis dataKey="hour" interval="preserveStartEnd" minTickGap={20} axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
-                       <YAxis yAxisId="left" axisLine={false} tickLine={false} allowDecimals={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5)]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} />
-                       <YAxis yAxisId="right" orientation="right" axisLine={false} tickLine={false} domain={[0, (dataMax: number) => Math.max(dataMax, 5000)]} tick={{fill: 'var(--color-success)', fontSize: 10, fontWeight: 700}} tickFormatter={(v) => v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`} />
-                       <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)'}} />
-                       <Legend verticalAlign="top" height={36}/>
-                       <Bar yAxisId="left" dataKey="flights" fill="var(--color-on-surface-dim)" opacity={0.4} radius={[4, 4, 0, 0]} name="Flights Served" />
-                       <Line yAxisId="right" type="monotone" dataKey="volume" stroke="var(--color-success)" strokeWidth={3} dot={{fill: 'var(--color-success)', r: 4}} activeDot={{r: 6}} name="Uplift (L)" />
-                    </ComposedChart>
-                 </ResponsiveContainer>
-              </div>
-           </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-           {/* Performance Donut */}
-           <div className="card-premium p-8 lg:col-span-1">
-              <div className="flex items-center justify-between mb-8">
-                <h3 className="headline-lg text-on-surface tracking-tighter">On-Time Performance</h3>
-                {totalEvaluated > 0 && (
-                  <span className="text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-success/10 text-success border border-success/20">
-                    {onTimeCount}/{totalEvaluated} On-Time
-                  </span>
-                )}
-              </div>
-              <div className="h-64 relative">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={flightPerformanceData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={80}
-                      paddingAngle={totalEvaluated > 0 ? 5 : 0}
-                      dataKey="value"
-                    >
-                      {flightPerformanceData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Legend verticalAlign="bottom" height={36}/>
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                  <span className="text-3xl font-black text-on-surface tracking-tighter">
-                    {onTimeRate !== null ? `${onTimeRate}%` : '--'}
-                  </span>
-                  <span className="text-[10px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">
-                    {totalEvaluated > 0 ? 'On Time' : 'No Data Yet'}
-                  </span>
-                </div>
-              </div>
-           </div>
-           
-           {/* Live Refueling Tracking */}
-           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-in fade-in slide-in-from-bottom-2 duration-500 lg:col-span-2">
-              {/* Ongoing Refueling Column */}
-              <div className="card-premium p-6 sm:p-8 flex flex-col group">
-                 <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.3em] flex items-center">
-                       <Droplet className="w-4 h-4 mr-3 text-warning animate-pulse" />
-                       Ongoing Refueling
-                    </h3>
-                    <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-warning/10 text-warning border border-warning/25 animate-pulse">
-                       {(ongoingIntl.length + ongoingDom.length + ongoingAdhoc.length)} Active
-                    </span>
-                 </div>
-                 <div className="space-y-6">
-                    {renderCategoryList(ongoingIntl, "International Operations", false, "text-primary")}
-                    {renderCategoryList(ongoingDom, "Domestic Operations", false, "text-success")}
-                    {hasAdhoc && renderCategoryList(ongoingAdhoc, "Ad-Hoc Operations", false, "text-warning")}
-                 </div>
-              </div>
-
-              {/* Recently Completed Column */}
-              <div className="card-premium p-6 sm:p-8 flex flex-col group">
-                 <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-sm font-black text-on-surface uppercase tracking-[0.3em] flex items-center">
-                       <CheckCircle className="w-4 h-4 mr-3 text-success" />
-                       Recently Completed
-                    </h3>
-                    <span className="px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-success/10 text-success border border-success/25">
-                       {(completedIntl.length + completedDom.length + completedAdhoc.length)} Done
-                    </span>
-                 </div>
-                 <div className="space-y-6">
-                    {renderCategoryList(completedIntl, "International Operations", true, "text-primary")}
-                    {renderCategoryList(completedDom, "Domestic Operations", true, "text-success")}
-                    {hasAdhoc && renderCategoryList(completedAdhoc, "Ad-Hoc Operations", true, "text-warning")}
-                 </div>
-              </div>
-           </div>
-        </div>
       </div>
     );
   };
@@ -2564,7 +2884,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-12 max-w-[1600px] mx-auto pb-24">
+    <div className="px-2.5 py-4 sm:p-6 lg:p-10 max-w-[1600px] mx-auto pb-24">
       {/* ITP Manager: full ops center + all operator task boards */}
       {isItpManager ? (
         <div className="space-y-10">

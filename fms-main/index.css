@@ -1068,6 +1068,57 @@ input[type="checkbox"] {
   overscroll-behavior-x: contain;
 }
 
+/* Container-query viewport-fitted mobile tables (Shipment Forecast & Tank Dippings) */
+.mobile-table-cqi-host {
+  width: 100%;
+  container-type: inline-size;
+}
+
+@media (max-width: 639px) {
+  .shipment-forecast-scroll {
+    scroll-snap-type: x proximity;
+    scroll-padding-left: 48px;
+  }
+  .shipment-forecast-table {
+    width: calc(48px + ((100cqi - 48px) / 2) * var(--delivery-count, 2)) !important;
+    min-width: 100% !important;
+  }
+  .shipment-forecast-col-param {
+    width: 48px !important;
+  }
+  .shipment-forecast-col-delivery {
+    width: calc((100cqi - 48px) / 2) !important;
+    min-width: calc((100cqi - 48px) / 2) !important;
+  }
+  .shipment-forecast-snap {
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 767px) {
+  .tank-dipping-scroll {
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: 48px;
+  }
+  .tank-dipping-table-dual {
+    width: calc(200cqi - 48px) !important;
+    min-width: calc(200cqi - 48px) !important;
+  }
+  .tank-dipping-table-single {
+    width: 100% !important;
+    min-width: 100% !important;
+  }
+  .tank-dipping-col-param {
+    width: 48px !important;
+  }
+  .tank-dipping-col-data {
+    width: calc((100cqi - 48px) / 2) !important;
+  }
+  .tank-dipping-snap {
+    scroll-snap-align: start;
+  }
+}
+
 /* Safe Area Insets for Mobile Notches and Home Indicator */
 .safe-area-bottom {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
@@ -1105,4 +1156,68 @@ input[type="checkbox"] {
   -webkit-mask: url('/macl-icon.svg') center / contain no-repeat;
   mask: url('/macl-icon.svg') center / contain no-repeat;
   aspect-ratio: 123.54 / 112.98;
+}
+
+/* ─── ITP TV Portrait Display Mode Utilities ─────────────────────────────── */
+@keyframes tv-ticker-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.tv-ticker-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: tv-ticker-scroll var(--tv-ticker-duration, 38s) linear infinite;
+}
+
+.tv-ticker-track:hover {
+  animation-play-state: paused;
+}
+
+@keyframes tv-page-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.tv-page-progress {
+  transform-origin: left center;
+  animation: tv-page-fill var(--tv-page-duration, 14s) linear infinite;
+}
+
+@keyframes tv-live-breathe {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0);
+  }
+}
+
+.tv-live-dot {
+  animation: tv-live-breathe 2.2s ease-in-out infinite;
+}
+
+.tv-macl-logo-white {
+  display: inline-block;
+  background-color: #ffffff;
+  -webkit-mask: url('/macl-logo.svg') center / contain no-repeat;
+  mask: url('/macl-logo.svg') center / contain no-repeat;
+  aspect-ratio: 392.77 / 127.81;
+}
+
+.tv-macl-logo-navy {
+  display: inline-block;
+  background-color: #002046;
+  -webkit-mask: url('/macl-logo.svg') center / contain no-repeat;
+  mask: url('/macl-logo.svg') center / contain no-repeat;
+  aspect-ratio: 392.77 / 127.81;
 }

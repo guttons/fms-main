@@ -168,6 +168,7 @@ const SEED_CUSTOM_ROLES: CustomRole[] = [
 const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.ADMIN]: {
     dashboard: { canView: true, canEdit: true },
+    'tv-display': { canView: true, canEdit: true },
     schedule: { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
@@ -192,6 +193,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   },
   [UserRole.ITP_MANAGER]: {
     dashboard: { canView: true, canEdit: true },
+    'tv-display': { canView: true, canEdit: true },
     'staff-tracker': { canView: true, canEdit: true },
     briefing: { canView: true, canEdit: true },
     'qc-checks': { canView: true, canEdit: true },
@@ -341,7 +343,7 @@ class RoleService {
 
   private getLocalPermissions(): Record<string, PermissionMatrix> {
     try {
-      const versionKey = 'fms_permissions_seed_v3_qc';
+      const versionKey = 'fms_permissions_seed_v4_tv';
       const stored = localStorage.getItem('fms_role_permissions_v1');
       if (stored) {
         const parsed = JSON.parse(stored);
@@ -358,6 +360,16 @@ class RoleService {
             qcRoles.forEach(r => {
               if (parsed[r] && !parsed[r]['qc-checks']) {
                 parsed[r]['qc-checks'] = { canView: true, canEdit: true };
+              }
+            });
+            // Strictly grant ITP TV Portrait Display ONLY to Admin and ITP Manager
+            Object.keys(parsed).forEach(r => {
+              if (parsed[r]) {
+                if (r === UserRole.ADMIN || r === UserRole.ITP_MANAGER) {
+                  parsed[r]['tv-display'] = { canView: true, canEdit: true };
+                } else {
+                  delete parsed[r]['tv-display'];
+                }
               }
             });
             localStorage.setItem(versionKey, 'true');

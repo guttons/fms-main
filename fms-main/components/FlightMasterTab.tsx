@@ -50,7 +50,7 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
 
   const handleAutoLookup = async () => {
     if (!aircraftReg.trim()) {
-      push('Please enter an aircraft registration first (e.g., 8Q-IAI, A6-EEO)', 'warning');
+      push('Please enter an aircraft registration first.', 'warning');
       return;
     }
     setResolvingAircraft(true);

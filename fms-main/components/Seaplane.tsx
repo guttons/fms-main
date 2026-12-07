@@ -424,37 +424,40 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
                                     Delivery Ticket Number
                                 </label>
                                 {isAutoJetA1 && (
-                                    <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
+                                    <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 ${
                                         isPaperMode ? 'bg-success/10 text-success border border-success/20' : 'bg-primary/10 text-primary border border-primary/20'
                                     }`}>
-                                        {isPaperMode ? 'AUTO: PAPER TICKET' : 'AUTO-GENERATED: JET A-1'}
+                                        {isPaperMode ? 'AUTO: PAPER' : 'AUTO: JET A-1'}
                                     </span>
                                 )}
                             </div>
 
-                            <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-on-surface-dim hover:text-on-surface transition-colors select-none">
-                                <input 
-                                    type="checkbox"
-                                    checked={isPaperMode}
-                                    onChange={e => setIsPaperMode(e.target.checked)}
-                                    className="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5 cursor-pointer"
-                                />
-                                <span>Paper / Offline Ticket</span>
-                            </label>
+                            {[UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.DEPOT_MANAGER, UserRole.ITP_SUPERVISOR].includes(user?.role as UserRole) && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsPaperMode(!isPaperMode)}
+                                    title={isPaperMode ? 'Paper / Offline Ticket active — click to switch back' : 'Switch to Paper / Offline Ticket'}
+                                    aria-label="Toggle Paper / Offline Ticket"
+                                    className={`p-2 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95 ${
+                                        isPaperMode
+                                            ? 'bg-success/15 text-success border-success/40 hover:bg-success/25'
+                                            : 'bg-surface-dim text-on-surface-dim border-outline hover:text-primary hover:border-primary/40'
+                                    }`}
+                                >
+                                    <FileText className="w-4 h-4" />
+                                </button>
+                            )}
                         </div>
 
                         {isAutoJetA1 && !isPaperMode ? (
-                            <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
-                                <div className="text-4xl sm:text-5xl font-mono font-black text-error">
+                            <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
+                                <div className="text-2xl sm:text-4xl font-mono font-black text-error tracking-tight whitespace-nowrap">
                                     {formData.deliveryNumber || previewNextTicketNumber('JET_A1')}
                                 </div>
-                                <span className="text-[9px] font-black text-on-surface-dim opacity-50 uppercase tracking-widest bg-surface-container-low px-3 py-1.5 rounded-xl border border-outline shrink-0">
-                                    System Assigned
-                                </span>
                             </div>
                         ) : isPaperMode && isAutoPaper ? (
-                            <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden py-2">
-                                <div className="text-4xl sm:text-5xl font-mono font-black text-success">
+                            <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
+                                <div className="text-2xl sm:text-4xl font-mono font-black text-success tracking-tight whitespace-nowrap">
                                     {formData.deliveryNumber || previewNextTicketNumber('PAPER_OFFLINE')}
                                 </div>
                                 <span className="text-[9px] font-black text-success/80 uppercase tracking-widest bg-success/10 px-3 py-1.5 rounded-xl border border-success/20 shrink-0">

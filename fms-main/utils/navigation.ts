@@ -40,6 +40,14 @@ export interface BadgeCounts {
   unreadAlerts?: number;
 }
 
+/**
+ * Strict access check for the ITP TV Portrait Display.
+ * Only System Administrators and ITP Duty In-Charges (Managers) may activate it.
+ */
+export const canAccessItpTvDisplay = (role?: UserRole | string): boolean => {
+  return role === UserRole.ADMIN || role === UserRole.ITP_MANAGER;
+};
+
 export const MODULE_NAV_MAP: Record<string, { label: string; icon: React.ElementType }> = {
   dashboard: { label: 'Dashboard', icon: LayoutDashboard },
   briefing: { label: 'Shift Briefing', icon: BookOpen },
@@ -273,8 +281,12 @@ export const getRoleMenuItems = (
   });
 
   // 2. Add modules where canView is explicitly true and not in baseItems
+  //    TV Display is launched exclusively via the top header icon (never shown in sidebar)
   Object.entries(perms).forEach(([moduleKey, perm]) => {
     if (perm && perm.canView) {
+      if (moduleKey === 'tv-display') {
+        return;
+      }
       const navId = moduleKey === 'system-admin' ? 'admin' : moduleKey;
       const alreadyPresent = filtered.some(item => item.id === navId);
       if (!alreadyPresent && MODULE_NAV_MAP[navId]) {
@@ -287,7 +299,7 @@ export const getRoleMenuItems = (
     }
   });
 
-  return filtered;
+  return filtered.filter(item => item.id !== 'tv-display');
 };
 
 /**

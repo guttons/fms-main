@@ -1906,12 +1906,12 @@ const ScreenTimestamps: React.FC<{
     setShowValidationErrors(true);
 
     if (!isTypeValid) {
-      notify('Please enter a valid Aircraft Type (e.g. A320, B737) before proceeding.', 'warning');
+      notify('Please enter a valid Aircraft Type before proceeding.', 'warning');
       return;
     }
 
     if (!isRegValid) {
-      notify('Please enter a valid Aircraft Registration (e.g. 8Q-IAI, A6-EEO) before proceeding.', 'warning');
+      notify('Please enter a valid Aircraft Registration before proceeding.', 'warning');
       return;
     }
 
@@ -1921,7 +1921,7 @@ const ScreenTimestamps: React.FC<{
     }
 
     if (isHdVehicle && !isPitValid) {
-      notify('Please enter or select a Hydrant PIT Number (e.g. J120-1) for this Hydrant Dispenser.', 'warning');
+      notify('Please enter or select a Hydrant PIT Number for this Hydrant Dispenser.', 'warning');
       return;
     }
 
@@ -1958,8 +1958,12 @@ const ScreenTimestamps: React.FC<{
   };
   return (
   <div className="p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
-      <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors">
-          <ChevronLeft className="w-4 h-4 mr-2" /> Back to Schedule
+      <button
+        type="button"
+        onClick={onBack}
+        className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-highest border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary mb-5 font-black text-[11px] uppercase tracking-widest transition-all active:scale-95 cursor-pointer"
+      >
+        <ChevronLeft className="w-4 h-4" /> Back to Schedule
       </button>
       <h2 className="text-on-surface text-xl sm:text-2xl font-black mb-8 tracking-tighter uppercase italic">Ramp Arrival <span className="text-primary">& Setup</span></h2>
       
@@ -2053,45 +2057,48 @@ const ScreenTimestamps: React.FC<{
           </div>
 
           <div className="card-premium p-6 border-outline overflow-hidden">
-              <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-2">
-                    <label className="text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">
-                      Delivery Ticket Number
+              <div className="flex items-center justify-between gap-2 mb-4">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <label className="text-[10px] font-black text-on-surface-dim uppercase tracking-[0.18em] opacity-40 whitespace-nowrap">
+                      Delivery Ticket
                     </label>
                     {isAutoJetA1 && (
-                      <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider ${
+                      <span className={`px-2 py-0.5 rounded text-[8px] font-black uppercase tracking-wider whitespace-nowrap shrink-0 ${
                         isPaperMode ? 'bg-success/10 text-success border border-success/20' : 'bg-primary/10 text-primary border border-primary/20'
                       }`}>
-                        {isPaperMode ? 'AUTO: PAPER TICKET' : 'AUTO-GENERATED: JET A-1'}
+                        {isPaperMode ? 'AUTO: PAPER' : 'AUTO: JET A-1'}
                       </span>
                     )}
                   </div>
 
-                  {/* Option to toggle Paper / Offline Ticket */}
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-bold text-on-surface-dim hover:text-on-surface transition-colors select-none">
-                    <input 
-                      type="checkbox"
-                      checked={isPaperMode}
+                  {/* Option to toggle Paper / Offline Ticket — Duty Incharges only */}
+                  {[UserRole.ADMIN, UserRole.ITP_MANAGER, UserRole.DEPOT_MANAGER, UserRole.ITP_SUPERVISOR].includes(user?.role as UserRole) && (
+                    <button
+                      type="button"
                       disabled={isReadOnly(user.role)}
-                      onChange={e => handleTogglePaperMode(e.target.checked)}
-                      className="rounded border-outline text-primary focus:ring-primary w-3.5 h-3.5 cursor-pointer"
-                    />
-                    <span>Paper / Offline Ticket</span>
-                  </label>
+                      onClick={() => handleTogglePaperMode(!isPaperMode)}
+                      title={isPaperMode ? 'Paper / Offline Ticket active — click to switch back' : 'Switch to Paper / Offline Ticket'}
+                      aria-label="Toggle Paper / Offline Ticket"
+                      className={`p-2 rounded-xl border transition-all shrink-0 cursor-pointer active:scale-95 disabled:opacity-50 ${
+                        isPaperMode
+                          ? 'bg-success/15 text-success border-success/40 hover:bg-success/25'
+                          : 'bg-surface-dim text-on-surface-dim border-outline hover:text-primary hover:border-primary/40'
+                      }`}
+                    >
+                      <FileText className="w-4 h-4" />
+                    </button>
+                  )}
               </div>
 
               {isAutoJetA1 && !isPaperMode ? (
                 <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
-                  <div className="text-4xl sm:text-5xl font-mono font-black text-error">
+                  <div className="text-2xl sm:text-4xl font-mono font-black text-error tracking-tight whitespace-nowrap">
                     {activeFlight?.deliveryNumber || previewNextTicketNumber('JET_A1')}
                   </div>
-                  <span className="text-[9px] font-black text-on-surface-dim opacity-60 uppercase tracking-widest bg-surface-container-low px-3 py-1.5 rounded-xl border border-outline shrink-0">
-                    System Assigned
-                  </span>
                 </div>
               ) : isPaperMode && isAutoPaper ? (
                 <div className="flex items-center justify-between gap-2 max-w-full overflow-hidden px-4 py-3 bg-surface-dim border border-outline rounded-2xl">
-                  <div className="text-4xl sm:text-5xl font-mono font-black text-success">
+                  <div className="text-2xl sm:text-4xl font-mono font-black text-success tracking-tight whitespace-nowrap">
                     {activeFlight?.deliveryNumber || previewNextTicketNumber('PAPER_OFFLINE')}
                   </div>
                   <span className="text-[9px] font-black text-success/80 uppercase tracking-widest bg-success/10 px-3 py-1.5 rounded-xl border border-success/20 shrink-0">
@@ -2100,7 +2107,7 @@ const ScreenTimestamps: React.FC<{
                 </div>
               ) : (
                 <div className="flex items-center gap-2 max-w-full overflow-hidden px-4 py-2 bg-surface-dim border border-outline rounded-2xl focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/10 transition-all">
-                    <span className="text-2xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-40 shrink-0">
+                    <span className="text-xl sm:text-3xl font-mono font-black text-on-surface-dim opacity-40 shrink-0">
                       {isPaperMode ? 'MLE-P-' : 'MLE-'}
                     </span>
                     <input 
@@ -2109,7 +2116,7 @@ const ScreenTimestamps: React.FC<{
                         disabled={isReadOnly(user.role)}
                         inputMode="numeric"
                         pattern="[0-9]*"
-                        className="flex-1 min-w-0 text-5xl font-mono font-black py-1 bg-transparent outline-none transition-all text-error placeholder:text-error/30"
+                        className="flex-1 min-w-0 text-2xl sm:text-4xl font-mono font-black py-1 bg-transparent outline-none transition-all text-error placeholder:text-error/30"
                         placeholder="000000"
                         value={
                           isPaperMode
@@ -2182,13 +2189,13 @@ const ScreenTimestamps: React.FC<{
                             ? 'border-error focus-within:ring-error/15'
                             : 'border-outline focus-within:border-primary focus-within:ring-primary/10'
                     }`}>
-                        <span className={`text-2xl sm:text-3xl font-mono font-black shrink-0 ${
+                        <span className={`text-xl sm:text-3xl font-mono font-black shrink-0 ${
                             showValidationErrors && !isPitValid ? 'text-error opacity-60' : 'text-primary opacity-40'
                         }`}>J</span>
                         <input 
                             type="text" 
                             disabled={isReadOnly(user.role)}
-                            className={`flex-1 min-w-0 text-5xl font-mono font-black py-1 bg-transparent outline-none transition-all uppercase ${
+                            className={`flex-1 min-w-0 text-2xl sm:text-4xl font-mono font-black py-1 bg-transparent outline-none transition-all uppercase ${
                                 showValidationErrors && !isPitValid 
                                     ? 'text-error placeholder:text-error/30' 
                                     : 'text-primary placeholder:text-primary/35'
@@ -2208,16 +2215,16 @@ const ScreenTimestamps: React.FC<{
                         </datalist>
                     </div>
                     {activeFlight?.stand && !isReadOnly(user.role) && (
-                        <div className="flex flex-wrap gap-2 pt-2">
+                        <div className="flex flex-wrap gap-1.5 pt-1">
                             {PIT_MAPPING.filter(m => m.stand === activeFlight.stand).map((m, idx) => {
                                 const isSelected = activeFlight?.pitNumber === m.pit;
                                 return (
                                     <button 
                                         key={idx}
                                         onClick={() => onInputChange('pitNumber', m.pit)}
-                                        className={`px-3.5 py-2 rounded-xl text-[11px] font-black tracking-wider border transition-all cursor-pointer ${
+                                        className={`px-2.5 py-1 rounded-lg text-[10px] font-black tracking-wider border transition-all cursor-pointer ${
                                             isSelected 
-                                                ? 'kinetic-gradient text-white border-transparent shadow-md scale-[1.03]' 
+                                                ? 'kinetic-gradient text-white border-transparent shadow-sm' 
                                                 : 'bg-surface-container-low text-primary border-primary/20 hover:bg-primary/10'
                                         }`}
                                     >
@@ -2306,11 +2313,11 @@ const ScreenTimestamps: React.FC<{
           )}
 
           {/* Operation Alpha (Log Arrived) */}
-          <div className="flex gap-4 items-stretch w-full">
+          <div className="flex gap-3 sm:gap-4 items-stretch w-full">
               <button 
                   onClick={() => onTimestamp('timestampArrived')}
                   disabled={isReadOnly(user.role)}
-                  className={`flex-1 p-6 sm:p-8 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                  className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                       ${activeFlight?.timestampArrived 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : isReadOnly(user.role)
@@ -2320,45 +2327,45 @@ const ScreenTimestamps: React.FC<{
               >
                   <div className="relative z-10">
                       <div className="flex items-center justify-between">
-                          <span className="block text-[10px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-2">Operation Alpha</span>
+                          <span className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Operation Alpha</span>
                           {activeFlight?.timestampArrived && !isReadOnly(user.role) && (
                               <span className="text-[9px] font-black uppercase tracking-wider text-error opacity-60 group-hover:opacity-100 transition-opacity">
                                   Tap to undo
                               </span>
                           )}
                       </div>
-                      <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampArrived ? 'text-success' : 'text-on-surface'}`}>
+                      <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampArrived ? 'text-success' : 'text-on-surface'}`}>
                           LOG ARRIVED
                       </span>
                       {activeFlight?.timestampArrived && (
-                          <span className="block mt-4 font-black text-[11px] uppercase tracking-widest text-success flex items-center">
-                               <Clock className="w-4 h-4 mr-2 opacity-60"/>
+                          <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                               <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                 {new Date(activeFlight.timestampArrived).toLocaleTimeString([], { hour12: false })}
                           </span>
                       )}
                   </div>
-                  {!activeFlight?.timestampArrived && <MapPin className="absolute right-6 bottom-6 w-16 h-16 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
-                  {activeFlight?.timestampArrived && <CheckCircle className="absolute right-6 bottom-6 w-16 h-16 text-success opacity-10" />}
+                  {!activeFlight?.timestampArrived && <MapPin className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
+                  {activeFlight?.timestampArrived && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
               </button>
-              <div className="card-premium p-6 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-3 text-center">Manual Time</span>
+              <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
+                  <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                   <div className="relative w-full">
                       <NumpadTimeInput 
                           disabled={isReadOnly(user.role)}
                           value={activeFlight?.timestampArrived ? getLocalTimeValue(activeFlight.timestampArrived) : ''}
                           onChange={(val) => setManualTime('timestampArrived', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
+                          className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50"
                       />
                   </div>
               </div>
           </div>
 
           {/* Operation Beta (Position / Connected) */}
-          <div className="flex gap-4 items-stretch w-full">
+          <div className="flex gap-3 sm:gap-4 items-stretch w-full">
               <button 
                   onClick={() => onTimestamp('timestampPosition')}
                   disabled={!activeFlight?.timestampArrived || isReadOnly(user.role)}
-                  className={`flex-1 p-6 sm:p-8 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                  className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                       ${activeFlight?.timestampPosition 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : (!activeFlight?.timestampArrived || isReadOnly(user.role))
@@ -2368,45 +2375,45 @@ const ScreenTimestamps: React.FC<{
               >
                   <div className="relative z-10">
                       <div className="flex items-center justify-between">
-                          <span className="block text-[10px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-2">Operation Beta</span>
+                          <span className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Operation Beta</span>
                           {activeFlight?.timestampPosition && !isReadOnly(user.role) && (
                               <span className="text-[9px] font-black uppercase tracking-wider text-error opacity-60 group-hover:opacity-100 transition-opacity">
                                   Tap to undo
                               </span>
                           )}
                       </div>
-                      <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampPosition ? 'text-success' : 'text-on-surface'}`}>
+                      <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampPosition ? 'text-success' : 'text-on-surface'}`}>
                           POSITION / CONNECTED
                       </span>
                       {activeFlight?.timestampPosition && (
-                          <span className="block mt-4 font-black text-[11px] uppercase tracking-widest text-success flex items-center">
-                               <Clock className="w-4 h-4 mr-2 opacity-60"/>
+                          <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                               <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                 {new Date(activeFlight.timestampPosition).toLocaleTimeString([], { hour12: false })}
                           </span>
                       )}
                   </div>
-                  {!activeFlight?.timestampPosition && <Truck className="absolute right-6 bottom-6 w-16 h-16 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
-                  {activeFlight?.timestampPosition && <CheckCircle className="absolute right-6 bottom-6 w-16 h-16 text-success opacity-10" />}
+                  {!activeFlight?.timestampPosition && <Truck className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
+                  {activeFlight?.timestampPosition && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
               </button>
-              <div className="card-premium p-6 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-3 text-center">Manual Time</span>
+              <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
+                  <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                   <div className="relative w-full">
                       <NumpadTimeInput 
                           disabled={!activeFlight?.timestampArrived || isReadOnly(user.role)}
                           value={activeFlight?.timestampPosition ? getLocalTimeValue(activeFlight.timestampPosition) : ''}
                           onChange={(val) => setManualTime('timestampPosition', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
+                          className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
           </div>
 
           {/* Operation Gamma (Commenced Pumping) */}
-          <div className="flex gap-4 items-stretch w-full">
+          <div className="flex gap-3 sm:gap-4 items-stretch w-full">
               <button 
                   onClick={() => onTimestamp('timestampStart')}
                   disabled={!activeFlight?.timestampPosition || isReadOnly(user.role)}
-                  className={`flex-1 p-6 sm:p-8 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                  className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                       ${activeFlight?.timestampStart 
                           ? 'bg-success/5 border-success text-on-surface hover:border-error/40' 
                           : (!activeFlight?.timestampPosition || isReadOnly(user.role))
@@ -2416,34 +2423,34 @@ const ScreenTimestamps: React.FC<{
               >
                   <div className="relative z-10">
                       <div className="flex items-center justify-between">
-                          <span className="block text-[10px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-2">Operation Gamma</span>
+                          <span className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Operation Gamma</span>
                           {activeFlight?.timestampStart && !isReadOnly(user.role) && (
                               <span className="text-[9px] font-black uppercase tracking-wider text-error opacity-60 group-hover:opacity-100 transition-opacity">
                                   Tap to undo
                               </span>
                           )}
                       </div>
-                      <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampStart ? 'text-success' : 'text-on-surface'}`}>
+                      <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampStart ? 'text-success' : 'text-on-surface'}`}>
                           COMMENCED PUMPING
                       </span>
                        {activeFlight?.timestampStart && (
-                          <span className="block mt-4 font-black text-[11px] uppercase tracking-widest text-success flex items-center">
-                               <Clock className="w-4 h-4 mr-2 opacity-60"/>
+                          <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                               <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                {new Date(activeFlight.timestampStart).toLocaleTimeString([], { hour12: false })}
                           </span>
                       )}
                   </div>
-                  {!activeFlight?.timestampStart && <Play className="absolute right-6 bottom-6 w-16 h-16 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
-                  {activeFlight?.timestampStart && <CheckCircle className="absolute right-6 bottom-6 w-16 h-16 text-success opacity-10" />}
+                  {!activeFlight?.timestampStart && <Play className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
+                  {activeFlight?.timestampStart && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
               </button>
-              <div className="card-premium p-6 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-3 text-center">Manual Time</span>
+              <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
+                  <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                   <div className="relative w-full">
                       <NumpadTimeInput 
                           disabled={!activeFlight?.timestampPosition || isReadOnly(user.role)}
                           value={activeFlight?.timestampStart ? getLocalTimeValue(activeFlight.timestampStart) : ''}
                           onChange={(val) => setManualTime('timestampStart', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
+                          className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
@@ -2491,10 +2498,21 @@ const ScreenMetering: React.FC<{
   user: User,
   getLocalTimeValue: (isoString?: string) => string,
   setManualTime: (field: keyof FlightLog, timeVal: string) => void
-}> = ({ activeFlight, onTimestamp, onInputChange, onNext, onBack, showTopUp, setShowTopUp, user, getLocalTimeValue, setManualTime }) => (
+}> = ({ activeFlight, onTimestamp, onInputChange, onNext, onBack, showTopUp, setShowTopUp, user, getLocalTimeValue, setManualTime }) => {
+  const hasInitialEnd = Boolean(activeFlight?.timestampInitialEnd);
+  const isTopUpActive = showTopUp || Boolean(activeFlight?.timestampFinalStart) || Boolean(activeFlight?.timestampFinalEnd);
+  const isTopUpComplete = !isTopUpActive || (Boolean(activeFlight?.timestampFinalStart) && Boolean(activeFlight?.timestampFinalEnd));
+  const canEnterVolume = !isReadOnly(user.role) && hasInitialEnd && isTopUpComplete;
+  const canProceedToCompliance = isReadOnly(user.role) || (hasInitialEnd && isTopUpComplete && Boolean(activeFlight?.volume && activeFlight.volume > 0));
+
+  return (
   <div className="p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
-       <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors">
-          <ChevronLeft className="w-4 h-4 mr-2" /> Back to Timestamps
+       <button
+          type="button"
+          onClick={onBack}
+          className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-highest border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary mb-5 font-black text-[11px] uppercase tracking-widest transition-all active:scale-95 cursor-pointer"
+       >
+          <ChevronLeft className="w-4 h-4" /> Back to Timestamps
        </button>
        <h2 className="text-on-surface text-xl sm:text-2xl font-black mb-8 tracking-tighter uppercase">Metering <span className="text-primary italic">& Volume</span></h2>
 
@@ -2506,7 +2524,7 @@ const ScreenMetering: React.FC<{
                   inputMode="numeric"
                   pattern="[0-9,]*"
                   disabled={isReadOnly(user.role)}
-                  className="w-full text-4xl sm:text-6xl font-mono font-black py-4 bg-transparent outline-none border-b-4 border-outline focus:border-primary transition-all text-on-surface placeholder:opacity-10 disabled:opacity-50"
+                  className="w-full text-3xl sm:text-4xl font-mono font-black py-3 bg-transparent outline-none border-b-2 border-outline focus:border-primary transition-all text-on-surface placeholder:opacity-20 disabled:opacity-50"
                   placeholder="000,000"
                   value={activeFlight?.meterOpen !== undefined ? activeFlight.meterOpen.toLocaleString() : ''}
                   onChange={(e) => {
@@ -2557,11 +2575,11 @@ const ScreenMetering: React.FC<{
           </div>
 
           {/* Operation Delta (Initial End) */}
-          <div className="flex gap-4 items-stretch w-full">
+          <div className="flex gap-3 sm:gap-4 items-stretch w-full">
               <button 
                   onClick={() => onTimestamp('timestampInitialEnd')}
                   disabled={activeFlight?.meterOpen === undefined || isReadOnly(user.role)}
-                  className={`flex-1 p-6 sm:p-8 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                  className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                       ${activeFlight?.timestampInitialEnd 
                           ? 'bg-success/5 border-success text-on-surface' 
                           : (activeFlight?.meterOpen === undefined || isReadOnly(user.role))
@@ -2570,28 +2588,28 @@ const ScreenMetering: React.FC<{
                   `}
               >
                   <div className="relative z-10">
-                      <span className="block text-[10px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-2">Operation Delta</span>
-                      <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampInitialEnd ? 'text-success' : 'text-on-surface'}`}>
+                      <span className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Operation Delta</span>
+                      <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampInitialEnd ? 'text-success' : 'text-on-surface'}`}>
                           INITIAL END
                       </span>
                       {activeFlight?.timestampInitialEnd && (
-                          <span className="block mt-4 font-black text-[11px] uppercase tracking-widest text-success flex items-center">
-                               <Clock className="w-4 h-4 mr-2 opacity-60"/>
+                          <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                               <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                {new Date(activeFlight.timestampInitialEnd).toLocaleTimeString([], { hour12: false })}
                            </span>
                       )}
                   </div>
-                  {!activeFlight?.timestampInitialEnd && <Pause className="absolute right-6 bottom-6 w-16 h-16 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
-                  {activeFlight?.timestampInitialEnd && <CheckCircle className="absolute right-6 bottom-6 w-16 h-16 text-success opacity-10" />}
+                  {!activeFlight?.timestampInitialEnd && <Pause className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
+                  {activeFlight?.timestampInitialEnd && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
               </button>
-              <div className="card-premium p-6 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
-                  <span className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-3 text-center">Manual Time</span>
+              <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
+                  <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                   <div className="relative w-full">
                       <NumpadTimeInput 
                           disabled={activeFlight?.meterOpen === undefined || isReadOnly(user.role)}
                           value={activeFlight?.timestampInitialEnd ? getLocalTimeValue(activeFlight.timestampInitialEnd) : ''}
                           onChange={(val) => setManualTime('timestampInitialEnd', val)}
-                          className="w-full text-center px-3 py-2 bg-surface-dim border border-outline rounded-xl text-sm font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
+                          className="w-full text-center px-2 py-1.5 bg-surface-dim border border-outline rounded-lg text-xs font-mono font-black focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-on-surface placeholder:text-on-surface-dim/50 disabled:opacity-40"
                       />
                   </div>
               </div>
@@ -2639,11 +2657,11 @@ const ScreenMetering: React.FC<{
                {showTopUp && (
                     <div className="space-y-4 mt-4 p-4 sm:p-5 rounded-3xl bg-surface-dim/25 border border-outline/50 animate-in fade-in slide-in-from-top-4 duration-300">
                         {/* Final Start */}
-                        <div className="flex gap-4 items-stretch w-full">
+                        <div className="flex gap-3 sm:gap-4 items-stretch w-full">
                             <button 
                                 onClick={() => { if (!isReadOnly(user.role)) onTimestamp('timestampFinalStart'); }} 
                                 disabled={isReadOnly(user.role)}
-                                className={`flex-1 p-6 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                                className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                                     ${activeFlight?.timestampFinalStart 
                                         ? 'bg-success/5 border-success text-on-surface' 
                                         : isReadOnly(user.role)
@@ -2653,11 +2671,11 @@ const ScreenMetering: React.FC<{
                             >
                                 <div className="relative z-10">
                                     <span className="block text-[8px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Top-Up</span>
-                                    <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampFinalStart ? 'text-success' : 'text-on-surface'}`}>
+                                    <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampFinalStart ? 'text-success' : 'text-on-surface'}`}>
                                         FINAL START
                                     </span>
                                     {activeFlight?.timestampFinalStart && (
-                                        <span className="block mt-3 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                                        <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
                                              <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                              {new Date(activeFlight.timestampFinalStart).toLocaleTimeString([], { hour12: false })}
                                          </span>
@@ -2666,7 +2684,7 @@ const ScreenMetering: React.FC<{
                                 {!activeFlight?.timestampFinalStart && <Play className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
                                 {activeFlight?.timestampFinalStart && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
                             </button>
-                            <div className="card-premium p-4 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
+                            <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
                                 <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                                 <div className="relative w-full">
                                     <NumpadTimeInput 
@@ -2680,11 +2698,11 @@ const ScreenMetering: React.FC<{
                         </div>
 
                         {/* Final End */}
-                        <div className="flex gap-4 items-stretch w-full">
+                        <div className="flex gap-3 sm:gap-4 items-stretch w-full">
                             <button 
                                 onClick={() => { if (!isReadOnly(user.role)) onTimestamp('timestampFinalEnd'); }} 
                                 disabled={isReadOnly(user.role)}
-                                className={`flex-1 p-6 rounded-3xl border-2 text-left transition-all relative overflow-hidden group
+                                className={`flex-1 p-4 sm:p-6 rounded-2xl border-2 text-left transition-all relative overflow-hidden group
                                     ${activeFlight?.timestampFinalEnd 
                                         ? 'bg-success/5 border-success text-on-surface' 
                                         : isReadOnly(user.role)
@@ -2694,11 +2712,11 @@ const ScreenMetering: React.FC<{
                             >
                                 <div className="relative z-10">
                                     <span className="block text-[8px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-40 mb-1">Top-Up</span>
-                                    <span className={`block text-xl sm:text-2xl font-[900] tracking-tighter ${activeFlight?.timestampFinalEnd ? 'text-success' : 'text-on-surface'}`}>
+                                    <span className={`block text-base sm:text-xl font-[900] tracking-tighter ${activeFlight?.timestampFinalEnd ? 'text-success' : 'text-on-surface'}`}>
                                         FINAL END
                                     </span>
                                     {activeFlight?.timestampFinalEnd && (
-                                        <span className="block mt-3 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
+                                        <span className="block mt-2 font-black text-[10px] uppercase tracking-widest text-success flex items-center">
                                              <Clock className="w-3.5 h-3.5 mr-1.5 opacity-60"/>
                                              {new Date(activeFlight.timestampFinalEnd).toLocaleTimeString([], { hour12: false })}
                                          </span>
@@ -2707,7 +2725,7 @@ const ScreenMetering: React.FC<{
                                 {!activeFlight?.timestampFinalEnd && <Pause className="absolute right-4 bottom-4 w-12 h-12 text-on-surface opacity-[0.03] group-hover:opacity-[0.06] transition-opacity" />}
                                 {activeFlight?.timestampFinalEnd && <CheckCircle className="absolute right-4 bottom-4 w-12 h-12 text-success opacity-10" />}
                             </button>
-                            <div className="card-premium p-4 border-outline flex flex-col justify-center items-center w-36 sm:w-44 shrink-0">
+                            <div className="card-premium p-3 sm:p-4 border-outline flex flex-col justify-center items-center w-32 sm:w-44 shrink-0">
                                 <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-40 mb-2 text-center">Manual Time</span>
                                 <div className="relative w-full">
                                     <NumpadTimeInput 
@@ -2724,14 +2742,14 @@ const ScreenMetering: React.FC<{
           </div>
 
           <div className="mt-4 py-2">
-               <label className="block text-[10px] font-black text-on-surface uppercase mb-6 tracking-widest text-center opacity-60">Manual Volume Entry (L)</label>
+               <label className="block text-[10px] font-black text-on-surface uppercase mb-4 tracking-widest text-center opacity-60">Manual Volume Entry (L)</label>
                <div className="relative w-full max-w-md mx-auto">
                    <input 
                        type="text" 
                        inputMode="numeric"
                        pattern="[0-9,]*"
-                       disabled={isReadOnly(user.role)}
-                       className="w-full px-6 lg:px-10 py-4 lg:py-6 bg-surface-dim border border-outline rounded-[24px] lg:rounded-[32px] text-4xl sm:text-6xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all font-mono placeholder:text-on-surface-dim/40 disabled:opacity-50"
+                       disabled={!canEnterVolume}
+                       className="w-full px-6 lg:px-10 py-4 lg:py-5 bg-surface-dim border border-outline rounded-[24px] lg:rounded-[32px] text-3xl sm:text-4xl font-[900] text-primary tracking-tighter text-center outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all font-mono placeholder:text-on-surface-dim/40 disabled:opacity-40 disabled:cursor-not-allowed"
                        placeholder="0,000"
                        value={activeFlight?.volume ? activeFlight.volume.toLocaleString() : ''}
                        onChange={(e) => {
@@ -2743,11 +2761,18 @@ const ScreenMetering: React.FC<{
                    />
                    <span className="absolute right-6 lg:right-10 top-1/2 transform -translate-y-1/2 text-[10px] font-black text-on-surface-dim uppercase opacity-30">LTRS</span>
                </div>
+               {!isReadOnly(user.role) && !canEnterVolume && (
+                 <p className="mt-2.5 text-center text-[10px] font-black uppercase tracking-wider text-amber-400/90">
+                   {!hasInitialEnd
+                     ? 'Log Initial End time first to enable volume entry'
+                     : 'Log Top-Up Final Start & Final End times to enable volume entry'}
+                 </p>
+               )}
           </div>
 
           <div className="card-premium p-6 border-outline bg-surface-dim/40">
-              <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-4 opacity-40">Calculated Closing Totalizer</label>
-              <div className="text-4xl sm:text-6xl font-mono font-black py-4 text-on-surface-dim tracking-tight">
+              <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-3 opacity-40">Calculated Closing Totalizer</label>
+              <div className="text-3xl sm:text-4xl font-mono font-black py-2 text-on-surface-dim tracking-tight">
                   {((typeof activeFlight?.meterOpen === 'number' ? activeFlight.meterOpen : 0) + (typeof activeFlight?.volume === 'number' ? activeFlight.volume : 0)).toLocaleString()}
               </div>
           </div>
@@ -2756,14 +2781,15 @@ const ScreenMetering: React.FC<{
        <div className="mt-auto pt-10">
            <button 
               onClick={onNext}
-              disabled={!isReadOnly(user.role) && (!activeFlight?.volume || activeFlight.volume <= 0)}
-              className="w-full kinetic-gradient p-4 lg:p-6 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white"
+              disabled={!canProceedToCompliance}
+              className="w-full kinetic-gradient p-4 lg:p-6 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
            >
               Final Compliance <ChevronRight className="ml-3 w-5 h-5" />
           </button>
        </div>
   </div>
-);
+  );
+};
 
 const ScreenQC: React.FC<{ 
   activeFlight: Partial<FlightLog> | null, 
@@ -2800,9 +2826,13 @@ const ScreenQC: React.FC<{
   const isQcValid = !!activeFlight?.panelCheck && !!activeFlight?.walkAroundCheck && !!activeFlight?.appearanceCheck && !!activeFlight?.waterCheck;
 
   return (
-    <div className="p-1 sm:p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
-        <button onClick={onBack} className="flex items-center text-on-surface-dim hover:text-primary mb-6 font-black text-[11px] uppercase tracking-widest transition-colors px-2 sm:px-0">
-           <ChevronLeft className="w-4 h-4 mr-2" /> Back to Metering
+    <div className="px-3 py-5 sm:p-5 flex flex-col h-full min-h-[calc(100dvh-140px)] pb-32">
+        <button
+          type="button"
+          onClick={onBack}
+          className="self-start inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-highest border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary mb-5 font-black text-[11px] uppercase tracking-widest transition-all active:scale-95 cursor-pointer"
+        >
+           <ChevronLeft className="w-4 h-4" /> Back to Metering
         </button>
         <h2 className="text-on-surface text-xl sm:text-2xl font-black mb-8 tracking-tighter uppercase px-2 sm:px-0">JIG <span className="text-primary italic">Compliance Protocol</span></h2>
 
@@ -2860,37 +2890,8 @@ const ScreenQC: React.FC<{
                />
             </div>
 
-            {/* Customer / Flight Crew Full-Screen Signature & Declaration */}
+            {/* Operation Clearance (Log Clearance Time) */}
             <div className="pt-6 border-t border-outline/40">
-              <SignatureAcknowledgment
-                fullScreenSection={true}
-                signerName={activeFlight?.signerName || ''}
-                onSignerNameChange={(val) => onInputChange('signerName', val.toUpperCase())}
-                signerDesignation={activeFlight?.signerDesignation || ''}
-                onSignerDesignationChange={(val) => onInputChange('signerDesignation', val)}
-                signerEmail={activeFlight?.signerEmail || ''}
-                onSignerEmailChange={(val) => onInputChange('signerEmail', val)}
-                signatureDataUrl={activeFlight?.signatureDataUrl || null}
-                onSignatureChange={(val) => {
-                  onInputChange('signatureDataUrl', val);
-                  onInputChange('signedAt', val ? serverTimeService.getServerIso() : undefined);
-                  onInputChange('declarationConfirmed', !!val);
-                }}
-                disabled={isReadOnly(user.role)}
-                designationPresets={[
-                  'Captain (PIC)',
-                  'First Officer',
-                  'Aircraft Maintenance Engineer',
-                  'Ground Handler Rep'
-                ]}
-                declarationText="I hereby acknowledge and certify receipt of the specified fuel volume into the aircraft. All quality control procedures, meter readings, and safety clearances have been verified and accepted."
-                title="Customer / Flight Crew Acknowledgment"
-                subtitle="Official Into-Plane Fueling Certification"
-              />
-            </div>
-
-           {/* Operation Clearance (Log Clearance Time) — Placed after Signature Section */}
-           <div className="pt-6 border-t border-outline/40">
               <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-3 opacity-50">
                  Safety & Ramp Clearance Milestone
               </label>
@@ -2938,9 +2939,9 @@ const ScreenQC: React.FC<{
         </div>
 
         <div className="mt-auto pt-6 sm:pt-10 space-y-4 sm:space-y-6 px-2 sm:px-0">
-            <div className="bg-warning/5 border border-warning/20 p-4 sm:p-6 rounded-2xl sm:rounded-3xl flex items-start">
-                <AlertTriangle className="w-5 h-5 sm:w-6 sm:h-6 text-warning mr-3 sm:mr-4 flex-shrink-0 mt-0.5" />
-                <p className="text-[10px] sm:text-[11px] font-bold text-on-surface opacity-60 leading-relaxed uppercase tracking-widest">Digital certification required. By committing, you verify JIG compliance, fuel appearance checks, and representative signature are complete.</p>
+            <div className="bg-warning/5 border border-warning/20 p-4 sm:p-5 rounded-2xl flex items-start">
+                <AlertTriangle className="w-5 h-5 text-warning mr-3 flex-shrink-0 mt-0.5" />
+                <p className="text-[10px] sm:text-[11px] font-bold text-on-surface opacity-70 leading-relaxed uppercase tracking-wider">Verify JIG compliance and fuel appearance checks. On the next screen, the customer / flight crew can review all details and sign off to submit.</p>
             </div>
             
             {isReadOnly(user.role) ? (
@@ -2954,8 +2955,8 @@ const ScreenQC: React.FC<{
                <div className="space-y-2">
                  <button 
                     onClick={onSubmit}
-                    disabled={loading || !isQcValid || !isSignatureValid}
-                    className="w-full kinetic-gradient p-5 lg:p-7 rounded-2xl sm:rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer"
+                    disabled={loading || !isQcValid || !activeFlight?.timestampClearance}
+                    className="w-full kinetic-gradient p-5 lg:p-7 rounded-2xl sm:rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
                  >
                     {loading ? 'ENCRYPTING & SYNCING...' : (
                         <>
@@ -2964,11 +2965,12 @@ const ScreenQC: React.FC<{
                         </>
                     )}
                  </button>
-                 {!isSignatureValid && (
-                    <div className="flex items-center justify-center gap-2 text-amber-400 text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-center py-1 animate-pulse">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>Customer / Flight Crew signature and full name are required to authorize</span>
-                    </div>
+                 {(!isQcValid || !activeFlight?.timestampClearance) && (
+                   <p className="text-center text-[10px] font-black uppercase tracking-wider text-amber-400/90 pt-0.5">
+                     {!isQcValid
+                       ? 'Complete all JIG compliance checks to continue'
+                       : 'Log Clearance Time before authorizing task complete'}
+                   </p>
                  )}
                </div>
             )}
@@ -3733,8 +3735,105 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
       }
     }
 
-    const dateStr = activeFlight?.operationalDate || serverTimeService.getServerDate();
-    const isoVal = serverTimeService.toMaldivesIso(dateStr, timeVal);
+    const FULL_TIMELINE: (keyof FlightLog)[] = [
+      'timestampArrived',
+      'timestampPosition',
+      'timestampStart',
+      'timestampInitialEnd',
+      'timestampFinalStart',
+      'timestampFinalEnd',
+      'timestampClearance'
+    ];
+    const FULL_LABELS: Record<string, string> = {
+      timestampArrived: 'Log Arrived',
+      timestampPosition: 'Position / Connected',
+      timestampStart: 'Commenced Pumping',
+      timestampInitialEnd: 'Initial End',
+      timestampFinalStart: 'Top-Up Start',
+      timestampFinalEnd: 'Top-Up End',
+      timestampClearance: 'Clearance Time'
+    };
+
+    const addDaysToDateStr = (dStr: string, deltaDays: number): string => {
+      const [y, m, d] = dStr.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+      return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+    };
+
+    const getDateStrFromIso = (iso: string): string => {
+      const dt = new Date(iso);
+      const mvt = new Date(dt.getTime() + 5 * 3600000);
+      return `${mvt.getUTCFullYear()}-${String(mvt.getUTCMonth() + 1).padStart(2, '0')}-${String(mvt.getUTCDate()).padStart(2, '0')}`;
+    };
+
+    const getHourFromIso = (iso: string): number => {
+      const dt = new Date(iso);
+      const mvt = new Date(dt.getTime() + 5 * 3600000);
+      return mvt.getUTCHours();
+    };
+
+    const baseDateStr = activeFlight?.operationalDate || serverTimeService.getServerDate();
+    const timelineIdx = FULL_TIMELINE.indexOf(field);
+    let prevField: keyof FlightLog | null = null;
+    let prevIso: string | null = null;
+    let nextField: keyof FlightLog | null = null;
+    let nextIso: string | null = null;
+
+    if (timelineIdx !== -1) {
+      for (let i = timelineIdx - 1; i >= 0; i--) {
+        const val = activeFlight[FULL_TIMELINE[i]] as string | undefined;
+        if (val) { prevField = FULL_TIMELINE[i]; prevIso = val; break; }
+      }
+      for (let i = timelineIdx + 1; i < FULL_TIMELINE.length; i++) {
+        const val = activeFlight[FULL_TIMELINE[i]] as string | undefined;
+        if (val) { nextField = FULL_TIMELINE[i]; nextIso = val; break; }
+      }
+    }
+
+    const enteredHour = Number((timeVal.split(':')[0] || '0'));
+    let candidateDate = prevIso ? getDateStrFromIso(prevIso) : baseDateStr;
+    let isoVal = serverTimeService.toMaldivesIso(candidateDate, timeVal);
+    let candidateMs = new Date(isoVal).getTime();
+
+    if (prevIso && prevField) {
+      const prevMs = new Date(prevIso).getTime();
+      if (candidateMs < prevMs) {
+        const prevHour = getHourFromIso(prevIso);
+        const nextDayDate = addDaysToDateStr(candidateDate, 1);
+        const nextDayIso = serverTimeService.toMaldivesIso(nextDayDate, timeVal);
+        const nextDayMs = new Date(nextDayIso).getTime();
+        // Allow after-midnight rollover (e.g. 23:50 -> 00:10 within 8 hours across midnight)
+        if (prevHour >= 18 && enteredHour <= 6 && (nextDayMs - prevMs) <= 8 * 3600000) {
+          candidateDate = nextDayDate;
+          isoVal = nextDayIso;
+          candidateMs = nextDayMs;
+        } else {
+          notify(`${FULL_LABELS[field]} (${timeVal}) cannot be earlier than ${FULL_LABELS[prevField]} (${getLocalTimeValue(prevIso)}).`, 'warning');
+          return;
+        }
+      }
+    }
+
+    if (nextIso && nextField) {
+      const nextMs = new Date(nextIso).getTime();
+      if (candidateMs > nextMs) {
+        // Handle editing an earlier milestone to pre-midnight (e.g. 23:50) when next milestone is already after midnight (e.g. 00:10)
+        const nextHour = getHourFromIso(nextIso);
+        const prevDayDate = addDaysToDateStr(candidateDate, -1);
+        const prevDayIso = serverTimeService.toMaldivesIso(prevDayDate, timeVal);
+        const prevDayMs = new Date(prevDayIso).getTime();
+        const prevMsOk = !prevIso || prevDayMs >= new Date(prevIso).getTime();
+        if (enteredHour >= 18 && nextHour <= 6 && (nextMs - prevDayMs) <= 8 * 3600000 && prevMsOk) {
+          candidateDate = prevDayDate;
+          isoVal = prevDayIso;
+          candidateMs = prevDayMs;
+        } else {
+          notify(`${FULL_LABELS[field]} (${timeVal}) cannot be later than ${FULL_LABELS[nextField]} (${getLocalTimeValue(nextIso)}).`, 'warning');
+          return;
+        }
+      }
+    }
+
     handleInputChange(field, isoVal);
 
     if (field === 'timestampClearance') {
@@ -4464,20 +4563,28 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                   <div className="p-3.5 sm:p-5 bg-surface-dim/40 border border-outline/20 rounded-2xl space-y-2.5 sm:space-y-3">
                     <h4 className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-55">Log Billing & Personnel</h4>
                     <div className="space-y-1.5 text-[10px] font-black uppercase">
-                      <div>
-                        <span className="opacity-40 tracking-wider">Ticket:</span>{' '}
-                        {(() => {
-                          const ticket = activeFlight.deliveryNumber || '';
-                          if (ticket.startsWith('MLE-')) {
-                            const num = ticket.substring(4);
-                            return (
-                              <span className="font-mono text-on-surface-dim font-black">
-                                MLE-<span className="text-sm sm:text-base font-black text-error">{num}</span>
-                              </span>
-                            );
-                          }
-                          return <span className="text-on-surface font-black">{ticket || 'PENDING'}</span>;
-                        })()}
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <div>
+                          <span className="opacity-40 tracking-wider">Ticket:</span>{' '}
+                          {(() => {
+                            const ticket = activeFlight.deliveryNumber || '';
+                            if (ticket.startsWith('MLE-')) {
+                              const num = ticket.substring(4);
+                              return (
+                                <span className="font-mono text-on-surface-dim font-black">
+                                  MLE-<span className="text-sm sm:text-base font-black text-error">{num}</span>
+                                </span>
+                              );
+                            }
+                            return <span className="text-on-surface font-black">{ticket || 'PENDING'}</span>;
+                          })()}
+                        </div>
+                        {activeFlight.pitNumber && (
+                          <div>
+                            <span className="opacity-40 tracking-wider">PIT:</span>{' '}
+                            <span className="text-on-surface font-mono">{activeFlight.pitNumber}</span>
+                          </div>
+                        )}
                       </div>
                       {activeFlight.paymentType && (
                         <div>
@@ -4489,12 +4596,6 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                         <div>
                           <span className="opacity-40 tracking-wider">C/O (Account):</span>{' '}
                           <span className="text-primary">{activeFlight.co}</span>
-                        </div>
-                      )}
-                      {activeFlight.pitNumber && (
-                        <div>
-                          <span className="opacity-40 tracking-wider">PIT Number:</span>{' '}
-                          <span className="text-on-surface">{activeFlight.pitNumber}</span>
                         </div>
                       )}
                       {activeFlight.officer && (
@@ -4523,6 +4624,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
 
                 {/* Declaration of Acknowledgment & Signature */}
                 <SignatureAcknowledgment
+                  required={true}
                   signerName={activeFlight.signerName || ''}
                   onSignerNameChange={(val) => handleInputChange('signerName', val.toUpperCase())}
                   signerDesignation={activeFlight.signerDesignation || ''}
@@ -4548,33 +4650,41 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
               </div>
 
               {/* Action Buttons */}
-              <div className="flex gap-2.5 sm:gap-4 pt-3 sm:pt-4 border-t border-outline/30 shrink-0">
-                <button
-                  onClick={() => setShowConfirmModal(false)}
-                  className="flex-1 py-3.5 sm:py-4 px-3 bg-surface-dim border border-outline text-on-surface rounded-2xl font-[900] text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.2em] hover:bg-surface-container-low transition-colors flex items-center justify-center gap-1.5 sm:gap-2"
-                >
-                  <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                  <span className="sm:hidden">Edit</span>
-                  <span className="hidden sm:inline">Go Back & Edit</span>
-                </button>
-                <button
-                  onClick={async () => {
-                    setShowConfirmModal(false);
-                    await handleSubmit();
-                  }}
-                  disabled={loading || !activeFlight.signatureDataUrl || !activeFlight.signerName?.trim()}
-                  className="flex-[1.5] sm:flex-1 py-3.5 sm:py-4 px-3 kinetic-gradient text-white rounded-2xl font-[900] text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.2em] shadow-premium hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-40 disabled:grayscale"
-                >
-                  {loading ? (
-                    <span className="font-[900]">SYNCING...</span>
-                  ) : (
-                    <>
-                      <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                      <span className="sm:hidden">Authorize & Save</span>
-                      <span className="hidden sm:inline">Authorize & Submit</span>
-                    </>
-                  )}
-                </button>
+              <div className="pt-3 sm:pt-4 border-t border-outline/30 shrink-0 space-y-2">
+                {(!activeFlight.signatureDataUrl || !activeFlight.signerName?.trim() || !activeFlight.signerDesignation?.trim()) && (
+                  <div className="flex items-center justify-center gap-1.5 text-amber-400 text-[10px] font-black uppercase tracking-wider text-center">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Complete Customer / Flight Crew Name, Designation &amp; Signature to Submit</span>
+                  </div>
+                )}
+                <div className="flex gap-2.5 sm:gap-4">
+                  <button
+                    onClick={() => setShowConfirmModal(false)}
+                    className="flex-1 py-3.5 sm:py-4 px-3 bg-surface-dim border border-outline text-on-surface rounded-2xl font-[900] text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.2em] hover:bg-surface-container-low transition-colors flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                    <span className="sm:hidden">Edit</span>
+                    <span className="hidden sm:inline">Go Back & Edit</span>
+                  </button>
+                  <button
+                    onClick={async () => {
+                      setShowConfirmModal(false);
+                      await handleSubmit();
+                    }}
+                    disabled={loading || !activeFlight.signatureDataUrl || !activeFlight.signerName?.trim() || !activeFlight.signerDesignation?.trim()}
+                    className="flex-[1.5] sm:flex-1 py-3.5 sm:py-4 px-3 kinetic-gradient text-white rounded-2xl font-[900] text-[10px] sm:text-[11px] uppercase tracking-[0.12em] sm:tracking-[0.2em] shadow-premium hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 sm:gap-2 disabled:opacity-40 disabled:grayscale cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {loading ? (
+                      <span className="font-[900]">SYNCING...</span>
+                    ) : (
+                      <>
+                        <CheckCircle className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                        <span className="sm:hidden">Authorize & Save</span>
+                        <span className="hidden sm:inline">Authorize & Submit</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           </div>,
@@ -4650,17 +4760,17 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
 
         <div className="flex-1">
             {currentScreen !== 'dashboard' && activeAccountResolution.customer && (
-              <div className="mx-4 sm:mx-5 mt-3 p-3.5 rounded-2xl bg-primary/5 border border-primary/25 flex flex-wrap items-center justify-between gap-3 animate-in fade-in duration-300">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <div className="mx-4 sm:mx-5 mt-2.5 px-3.5 py-2.5 rounded-xl bg-surface-container-lowest border border-outline flex items-center justify-between gap-3 animate-in fade-in duration-300">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0">
                     <CreditCard className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-primary">
-                        Linked Customer Account
-                      </span>
-                      <span className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-wider border ${
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <p className="text-xs sm:text-sm font-black text-on-surface truncate">
+                        {activeAccountResolution.customer.name}
+                      </p>
+                      <span className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider border shrink-0 ${
                         activeAccountResolution.customer.classification === 'ADVANCE'
                           ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                           : activeAccountResolution.customer.classification === 'CREDIT'
@@ -4669,29 +4779,24 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                       }`}>
                         {activeAccountResolution.customer.classification}
                       </span>
-                      {activeAccountResolution.airlineHolding && (
-                        <span className="px-2 py-0.5 rounded-md bg-surface border border-outline text-[9px] font-mono font-black text-on-surface">
-                          {activeAccountResolution.airlineHolding.code} • {activeAccountResolution.airlineHolding.name}
-                        </span>
-                      )}
                     </div>
-                    <p className="text-xs sm:text-sm font-black text-on-surface truncate mt-0.5">
-                      {activeAccountResolution.customer.name}
-                    </p>
+                    {activeAccountResolution.airlineHolding && (
+                      <span className="text-[9px] font-mono font-bold text-on-surface-dim opacity-70 truncate block leading-tight">
+                        {activeAccountResolution.airlineHolding.code} • {activeAccountResolution.airlineHolding.name}
+                      </span>
+                    )}
                   </div>
                 </div>
                 {(() => {
                   const balanceLiters = getCustomerBalanceLiters(activeAccountResolution.customer);
                   return (
-                    <div className="flex items-center gap-4 ml-auto">
-                      <div className="text-right">
-                        <span className="block text-[8px] font-black uppercase tracking-widest text-on-surface-dim opacity-60">
-                          Balance Litres (Auto-Deduct)
-                        </span>
-                        <span className={`text-xs sm:text-sm font-mono font-black ${balanceLiters > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                          {balanceLiters.toLocaleString()} L
-                        </span>
-                      </div>
+                    <div className="text-right shrink-0 pl-2 border-l border-outline/60">
+                      <span className="block text-[8px] font-black uppercase tracking-wider text-on-surface-dim opacity-55 leading-none mb-0.5">
+                        Balance
+                      </span>
+                      <span className={`text-xs sm:text-sm font-mono font-black whitespace-nowrap ${balanceLiters > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        {balanceLiters.toLocaleString()} L
+                      </span>
                     </div>
                   );
                 })()}
@@ -5027,7 +5132,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                           }}
                           className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold border transition-all cursor-pointer ${
                             invoiceModalEmail === emailAddr
-                              ? 'bg-primary text-white border-primary'
+                              ? 'kinetic-gradient-no-glow text-white border-transparent'
                               : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
                           }`}
                         >
@@ -5108,7 +5213,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                 <button
                   type="button"
                   onClick={() => setCompletedInvoiceLog(null)}
-                  className="w-full py-2.5 text-center text-[10px] font-black uppercase tracking-widest text-on-surface-dim hover:text-on-surface transition-colors cursor-pointer mt-1"
+                  className="w-full py-3 px-4 rounded-xl bg-surface-container-low hover:bg-surface-container-highest border border-outline text-on-surface font-black text-[11px] uppercase tracking-widest transition-all active:scale-95 cursor-pointer mt-1"
                 >
                   Done & Return to Dashboard
                 </button>

@@ -158,7 +158,7 @@ export const RoleManagerTab: React.FC<RoleManagerTabProps> = ({ push, confirm, c
   const handleSave = async () => {
     const formattedCode = roleCode.trim().toUpperCase().replace(/[\s-]+/g, '_');
     if (!formattedCode) {
-      push('Role code is required (e.g. QUALITY_CONTROL)', 'error');
+      push('Role code is required.', 'error');
       return;
     }
     if (!displayName.trim()) {

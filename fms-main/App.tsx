@@ -39,8 +39,10 @@ const QualityControl = lazy(() => import('./components/QualityControl').then(m =
 const LogHistory = lazy(() => import('./components/LogHistory').then(m => ({ default: m.LogHistory })));
 const StaffTracker = lazy(() => import('./components/StaffTracker').then(m => ({ default: m.StaffTracker })));
 const AIChatModal = lazy(() => import('./components/AIChatModal').then(m => ({ default: m.AIChatModal })));
+const ItpTvDisplay = lazy(() => import('./components/ItpTvDisplay').then(m => ({ default: m.ItpTvDisplay })));
+import { canAccessItpTvDisplay } from './utils/navigation';
 import { User, UserRole, FlightJob, Alert, EquipmentStatus as EqStatusEnum } from './types';
-import { Wifi, WifiOff, PanelLeft, X, Loader2, Search, Bell, User as UserIcon, AlertCircle, Sun, Moon, Eclipse, CheckCircle, Share2, Smartphone, Trash2, Download, Laptop, Globe, RefreshCw, Users, ArrowRight, Sparkles, BellRing, MapPin } from 'lucide-react';
+import { Wifi, WifiOff, PanelLeft, X, Loader2, Search, Bell, User as UserIcon, AlertCircle, Sun, Moon, Eclipse, CheckCircle, Share2, Smartphone, Trash2, Download, Laptop, Globe, RefreshCw, Users, ArrowRight, Sparkles, BellRing, MapPin, Tv } from 'lucide-react';
 import { updatePWAManifestAndTheme, requestNotificationPermission, sendNativeNotification, subscribeToWebPush, unsubscribeFromWebPush, getPushSubscription } from './utils/pwa';
 import { haptic, isHapticEnabled, setHapticEnabled, isReducedMotion, setReducedMotion } from './utils/haptics';
 import { syncEngine } from './services/syncEngine';
@@ -141,7 +143,13 @@ const App: React.FC = () => {
 
   // Dynamic Route Protection: Redirect to dashboard if activeView becomes unauthorized
   useEffect(() => {
-    if (!currentUser || currentUser.role === UserRole.ADMIN) return;
+    if (!currentUser) return;
+    // Strict hardware-level gate for ITP TV Portrait Display: ONLY Admin & ITP Duty In-Charge (Manager)
+    if (activeView === 'tv-display' && !canAccessItpTvDisplay(currentUser.role)) {
+      setActiveView('dashboard');
+      return;
+    }
+    if (currentUser.role === UserRole.ADMIN) return;
     const permKey = activeView === 'admin' ? 'system-admin' : (activeView === 'reports' ? 'depot-reports' : activeView);
     if (activeView !== 'dashboard' && !canView(permKey)) {
       setActiveView('dashboard');
@@ -1392,6 +1400,35 @@ const AppContextContent: React.FC<any> = ({
     );
   };
 
+  // Track last non-TV view so exiting TV Display returns seamlessly to previous module
+  const lastNonTvViewRef = React.useRef<string>('dashboard');
+  useEffect(() => {
+    if (activeView && activeView !== 'tv-display') {
+      lastNonTvViewRef.current = activeView;
+    }
+  }, [activeView]);
+
+  const canLaunchTvDisplay = canAccessItpTvDisplay(currentUser?.role);
+
+  // Full-screen Kiosk Overlay when ITP TV Portrait Display is active (Admin & ITP Manager only)
+  if (activeView === 'tv-display' && canLaunchTvDisplay) {
+    return (
+      <Suspense fallback={
+        <div className="fixed inset-0 z-[200] bg-[#080c14] flex flex-col items-center justify-center p-8 text-center">
+          <div className="logo-animate mb-3">
+            <Logo className="w-16 h-16 text-[#56c8eb] drop-shadow-[0_0_24px_rgba(1,155,201,0.45)]" />
+          </div>
+          <p className="text-[10px] font-mono text-slate-400 uppercase tracking-[0.22em]">Initializing ITP TV Portrait Display…</p>
+        </div>
+      }>
+        <ItpTvDisplay
+          user={currentUser}
+          onExit={() => setActiveView(lastNonTvViewRef.current || 'dashboard')}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="flex h-screen h-[100dvh] bg-surface overflow-hidden text-on-surface transition-colors duration-500">
         <Sidebar 
@@ -1664,6 +1701,23 @@ const AppContextContent: React.FC<any> = ({
 
               <div className="flex items-center space-x-2 sm:space-x-6">
                 <div className="flex items-center space-x-2 sm:space-x-4 border-outline pl-2 sm:pl-6">
+
+                  {/* ITP TV Portrait Display Icon-Only Quick-Launch (Strictly Admin & ITP Duty In-Charge / Manager only) */}
+                  {canLaunchTvDisplay && (
+                    <button
+                      onClick={() => {
+                        haptic('TAP');
+                        setShowAlertsPanel(false);
+                        setIsSettingsOpen(false);
+                        setActiveView('tv-display');
+                      }}
+                      className="relative p-3 bg-surface-dim hover:bg-surface-container border border-outline hover:border-primary/40 rounded-xl text-on-surface-dim hover:text-primary transition-all active:scale-90 group flex items-center justify-center cursor-pointer"
+                      title="Launch ITP TV Portrait Display"
+                      aria-label="Launch ITP TV Portrait Display"
+                    >
+                      <Tv className="w-5 h-5" />
+                    </button>
+                  )}
 
                   {/* Mobile Assistant Button (Matched to Bell Button style, non-themed, slow animation) */}
                   <button

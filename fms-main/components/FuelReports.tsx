@@ -15,6 +15,7 @@ import { serverTimeService } from '../services/serverTimeService';
 import { escapeHtml } from '../utils/sanitize';
 import { PIT_MAPPING } from '../constants';
 import { useSlidingPill } from '../hooks/useSlidingPill';
+import { StockIcon, OldFuelFarmIcon } from './StockIcon';
 
 interface FuelReportsProps {
   user?: User | null;
@@ -2497,9 +2498,19 @@ const emptyGroundData = {
     return totalVolume;
   }, [equipment]);
 
-  const hydrantVehiclesCount = useMemo(() => {
-    return (equipment || []).filter(e => e.type === 'Hydrant Dispenser' || e.type === 'Hydrant Service').length;
+  const hydrantDispensersCount = useMemo(() => {
+    return (equipment || []).filter(e => e.type === 'Hydrant Dispenser').length;
   }, [equipment]);
+
+  const refuellersCount = useMemo(() => {
+    return (equipment || []).filter(e => e.type === 'Refueller').length;
+  }, [equipment]);
+
+  const seaplaneStockTotal = useMemo(() => {
+    return (tanks || [])
+      .filter(t => t.id.toLowerCase().startsWith('spf') || t.name.toUpperCase().includes('SPF'))
+      .reduce((sum, t) => sum + (t.currentLevel || 0), 0);
+  }, [tanks]);
 
   // Aggregate current inventory grand total
   const consolidatedInventory = useMemo(() => {
@@ -3893,24 +3904,24 @@ const emptyGroundData = {
               </div>
             </div>
             <div className="card-premium p-6 bg-surface-dim/40 flex flex-col justify-between border-l-4 border-l-success">
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Refuellers mobile Volume</span>
+              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Refuellers Mobile Volume</span>
               <div>
                 <span className="text-2xl font-black text-on-surface font-mono">{consolidatedInventory.mobile.toLocaleString()} L</span>
                 <p className="text-[9px] font-black text-on-surface-dim uppercase mt-1 opacity-50">Active mobile refueller fleet</p>
               </div>
             </div>
-            <div className="card-premium p-6 bg-surface-dim/40 flex flex-col justify-between border-l-4 border-l-warning">
-              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Hydrant Vehicles Count</span>
+            <div className="card-premium p-6 bg-surface-dim/40 flex flex-col justify-between border-l-4 border-l-sky-400">
+              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Seaplane Stock</span>
               <div>
-                <span className="text-2xl font-black text-on-surface font-mono">{hydrantVehiclesCount} HS Vehicles</span>
-                <p className="text-[9px] font-black text-on-surface-dim uppercase mt-1 opacity-50">Hydrant service/dispenser fleet</p>
+                <span className="text-2xl font-black text-on-surface font-mono">{seaplaneStockTotal.toLocaleString()} L</span>
+                <p className="text-[9px] font-black text-on-surface-dim uppercase mt-1 opacity-50">Seaplane Fuel Farm (SPF Tanks)</p>
               </div>
             </div>
-            <div className="card-premium p-6 bg-primary/5 flex flex-col justify-between border border-primary/20 shadow-premium">
-              <span className="text-[9px] font-black text-primary uppercase tracking-[0.2em]">Grand consolidated Stock</span>
+            <div className="card-premium p-6 bg-surface-dim/40 flex flex-col justify-between border-l-4 border-l-warning">
+              <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Hydrant &amp; Refueller Count</span>
               <div>
-                <span className="text-2xl font-[900] text-primary font-mono tracking-tighter shadow-glow">{(consolidatedInventory.grandTotal / 1000000).toFixed(2)}M L</span>
-                <p className="text-[9px] font-black text-on-surface-dim uppercase mt-1 opacity-50">Active across entire facility</p>
+                <span className="text-2xl font-black text-on-surface font-mono">{hydrantDispensersCount} HD <span className="text-on-surface-dim opacity-40 mx-1">/</span> {refuellersCount} RF</span>
+                <p className="text-[9px] font-black text-on-surface-dim uppercase mt-1 opacity-50">Hydrant Dispensers &amp; Refuellers</p>
               </div>
             </div>
           </div>
@@ -4011,8 +4022,8 @@ const emptyGroundData = {
                   style={{ left: facilityPill.style.left, width: facilityPill.style.width, opacity: facilityPill.style.opacity }}
                 />
                 {([
-                  { id: 'NFF', label: 'NFF', fullLabel: 'New Fuel Farm (NFF)', icon: Database },
-                  { id: 'OFF', label: 'OFF', fullLabel: 'Old Fuel Farm (OFF)', icon: Layers },
+                  { id: 'NFF', label: 'NFF', fullLabel: 'New Fuel Farm (NFF)', icon: StockIcon },
+                  { id: 'OFF', label: 'OFF', fullLabel: 'Old Fuel Farm (OFF)', icon: OldFuelFarmIcon },
                   { id: 'SP', label: 'SEAPLANE FUEL', fullLabel: 'Seaplane Fuel', icon: Sailboat },
                   { id: 'FS', label: 'FILLING STATIONS', fullLabel: 'Filling Stations', icon: Fuel },
                   { id: 'MOBILE', label: 'MOBILE EQ', fullLabel: 'Mobile Equipment', icon: Truck },

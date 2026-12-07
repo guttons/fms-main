@@ -5,6 +5,7 @@ import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { CALIBRATED_TANK_IDS, lookupVolumeSync, preloadCalibrationData } from '../services/calibrationService';
 import { serverTimeService } from '../services/serverTimeService';
+import { haptic } from '../utils/haptics';
 
 interface StockProps {
   user?: User | null;
@@ -160,19 +161,19 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-4 w-full md:w-auto justify-between md:justify-end">
+        <div className="flex items-center gap-2 sm:gap-4 w-full md:w-auto justify-between md:justify-end">
           {/* Layout Toggle switcher */}
-          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline flex items-center shadow-inner">
+          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline flex items-center shadow-inner shrink-0">
             <button 
-              onClick={() => setLayoutMode('table')}
-              className={`p-2.5 rounded-xl transition-all ${layoutMode === 'table' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
+              onClick={() => { haptic('TAP'); setLayoutMode('table'); }}
+              className={`p-2.5 rounded-xl transition-all cursor-pointer ${layoutMode === 'table' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Table View"
             >
               <List className="w-4 h-4" />
             </button>
             <button 
-              onClick={() => setLayoutMode('cards')}
-              className={`p-2.5 rounded-xl transition-all ${layoutMode === 'cards' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
+              onClick={() => { haptic('TAP'); setLayoutMode('cards'); }}
+              className={`p-2.5 rounded-xl transition-all cursor-pointer ${layoutMode === 'cards' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Card Grid View"
             >
               <LayoutGrid className="w-4 h-4" />
@@ -180,15 +181,15 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
           </div>
 
           {/* Date Selector - Protected for Depot Operators */}
-          <div className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner flex items-center">
-            <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-primary opacity-40 pointer-events-none" />
+          <div className="relative flex-1 sm:flex-initial min-w-[148px] max-w-[200px] bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner flex items-center">
+            <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-primary opacity-50 pointer-events-none" />
             <input
               type="date"
               disabled={isOperator}
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
               onClick={(e) => { try { if (!isOperator && 'showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
-              className={`bg-transparent text-[11px] font-black uppercase tracking-widest text-on-surface outline-none pl-8 pr-3 py-1.5 ${
+              className={`w-full bg-transparent text-[11px] sm:text-xs font-black uppercase tracking-normal sm:tracking-wider text-on-surface outline-none pl-7 pr-2 py-1.5 ${
                 isOperator ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
               }`}
             />

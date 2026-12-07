@@ -781,22 +781,22 @@ const EquipmentTab: React.FC<{ push: (msg: string, type?: NotificationType) => v
 
     if (form.type === EquipmentType.REFUELLER) {
       if (!/^RF-\d+$/i.test(trimmedName)) {
-        push('Invalid Refueller ID pattern. Must match RF-xx (e.g., RF-02).', 'error');
+        push('Invalid Refueller ID pattern. Must match RF-xx.', 'error');
         return;
       }
     } else if (form.type === EquipmentType.HYDRANT_DISPENSER) {
       if (!/^HD-\d+$/i.test(trimmedName)) {
-        push('Invalid Hydrant Dispenser ID pattern. Must match HD-xx (e.g., HD-01).', 'error');
+        push('Invalid Hydrant Dispenser ID pattern. Must match HD-xx.', 'error');
         return;
       }
     } else if (form.type === EquipmentType.DIESEL_TRUCK) {
       if (!/^DT-\d+$/i.test(trimmedName)) {
-        push('Invalid Diesel Truck ID pattern. Must match DT-xx (e.g., DT-01).', 'error');
+        push('Invalid Diesel Truck ID pattern. Must match DT-xx.', 'error');
         return;
       }
     } else if (form.type === EquipmentType.HYDRANT_SERVICE) {
       if (!/^HS-\d+$/i.test(trimmedName)) {
-        push('Invalid Hydrant Service ID pattern. Must match HS-xx (e.g., HS-01).', 'error');
+        push('Invalid Hydrant Service ID pattern. Must match HS-xx.', 'error');
         return;
       }
     }
@@ -1272,7 +1272,7 @@ const VesselsTab: React.FC<{ push: (msg: string, type?: NotificationType) => voi
 
     const trimmedImo = (form.imo || '').trim();
     if (trimmedImo && !/^\d{7}$/.test(trimmedImo)) {
-      push('IMO number must be exactly 7 digits (e.g. 9876543)', 'error');
+      push('IMO number must be exactly 7 digits.', 'error');
       return;
     }
 

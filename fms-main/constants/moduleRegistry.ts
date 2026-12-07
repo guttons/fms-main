@@ -8,6 +8,7 @@ export interface ModuleDefinition {
 export const ALL_MODULES: ModuleDefinition[] = [
   // Operations
   { key: 'dashboard', label: 'Operations Dashboard', group: 'Operations', description: 'Real-time overview of active fueling operations and flight status' },
+  { key: 'tv-display', label: 'ITP TV Portrait Display', group: 'Operations', description: 'Wall-mounted 9:16 portrait aviation operations FIDS display (Admin & ITP Duty In-Charge only)' },
   { key: 'schedule', label: 'Flight Schedule & Assign', group: 'Operations', description: 'Schedule flights, dispatch refuellers and assign ITP crew' },
   { key: 'intoplane', label: 'Into-Plane Fueling', group: 'Operations', description: 'Digital fuel delivery tickets, meter logs and crew sign-off' },
   { key: 'briefing', label: 'Shift Briefing', group: 'Operations', description: 'Shift handovers, crew briefings, and daily operational notes' },
