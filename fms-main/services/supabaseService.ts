@@ -809,6 +809,119 @@ export const supabaseService = {
     }
   },
 
+  _dailyJetSalesCache: new Map<string, { volume: number; count: number; fetchedAt: number }>(),
+
+  async getDailyJetSalesForDates(dates: string[]): Promise<{
+    dailyTotals: Record<string, number>;
+    dailyCounts: Record<string, number>;
+  }> {
+    const todayMvt = serverTimeService.getServerDate();
+    const validDates = Array.from(
+      new Set(dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayMvt))
+    ).sort();
+
+    const dailyTotals: Record<string, number> = {};
+    const dailyCounts: Record<string, number> = {};
+    if (validDates.length === 0) return { dailyTotals, dailyCounts };
+
+    const now = Date.now();
+    const uncached: string[] = [];
+    for (const d of validDates) {
+      const hit = this._dailyJetSalesCache.get(d);
+      // Cache closed past days for 30 min; refresh today every 60s
+      const ttl = d === todayMvt ? 60_000 : 30 * 60_000;
+      if (hit && now - hit.fetchedAt < ttl) {
+        if (hit.volume > 0) dailyTotals[d] = hit.volume;
+        if (hit.count > 0) dailyCounts[d] = hit.count;
+      } else {
+        uncached.push(d);
+      }
+    }
+
+    if (uncached.length === 0) return { dailyTotals, dailyCounts };
+
+    try {
+      const headers = await this._bqAuthHeaders();
+
+      // 1. Try fast batch endpoint GET /analytics/daily-jet-sales (1 single BigQuery query)
+      const batchUrl = `${this._bqBase()}/analytics/daily-jet-sales?dates=${encodeURIComponent(uncached.join(','))}`;
+      const batchRes = await fetch(batchUrl, { headers, cache: 'no-store' });
+      if (batchRes.ok) {
+        const data = await batchRes.json();
+        const totals = (data?.dailyTotals || {}) as Record<string, number>;
+        const counts = (data?.dailyCounts || {}) as Record<string, number>;
+        for (const d of uncached) {
+          const vol = Math.round(Number(totals[d] || 0));
+          const cnt = Math.round(Number(counts[d] || 0));
+          this._dailyJetSalesCache.set(d, { volume: vol, count: cnt, fetchedAt: now });
+          if (vol > 0) dailyTotals[d] = vol;
+          if (cnt > 0) dailyCounts[d] = cnt;
+        }
+        return { dailyTotals, dailyCounts };
+      }
+
+      // 2. Fallback for deployed Cloud Run server without /analytics/daily-jet-sales:
+      //    First pull up to 365 days in 1 shot via /analytics/forecast-baseline?days=365
+      const remaining = new Set<string>(uncached);
+      try {
+        const fbRes = await fetch(`${this._bqBase()}/analytics/forecast-baseline?days=365`, {
+          headers,
+          cache: 'no-store',
+        });
+        if (fbRes.ok) {
+          const fbData = await fbRes.json();
+          const byDay: Array<{ date: string; liters: number }> = fbData?.jetA1?.byDay || [];
+          const fbMap = new Map<string, number>();
+          for (const row of byDay) {
+            if (row?.date) fbMap.set(row.date, Math.round(Number(row.liters || 0)));
+          }
+          // Any uncached date within the last 360 days is covered by forecast-baseline
+          const cutoffMs = new Date(`${todayMvt}T00:00:00Z`).getTime() - 360 * 86400000;
+          for (const d of Array.from(remaining)) {
+            const dMs = new Date(`${d}T00:00:00Z`).getTime();
+            if (dMs >= cutoffMs) {
+              const vol = fbMap.get(d) || 0;
+              this._dailyJetSalesCache.set(d, { volume: vol, count: 0, fetchedAt: now });
+              if (vol > 0) dailyTotals[d] = vol;
+              remaining.delete(d);
+            }
+          }
+        }
+      } catch {
+        // continue to per-date fallback
+      }
+
+      // 3. For older historical dates (>365d), fetch exact server-side SUM(volume) per date in parallel chunks
+      const olderList = Array.from(remaining);
+      const CHUNK_SIZE = 10;
+      for (let i = 0; i < olderList.length; i += CHUNK_SIZE) {
+        const chunk = olderList.slice(i, i + CHUNK_SIZE);
+        await Promise.all(
+          chunk.map(async (d) => {
+            try {
+              const url = `${this._bqBase()}/operations-log?startDate=${d}&endDate=${d}&limit=1`;
+              const r = await fetch(url, { headers, cache: 'no-store' });
+              if (r.ok) {
+                const json = await r.json();
+                const vol = Math.round(Number(json?.totalVolume || 0));
+                const cnt = Math.round(Number(json?.totalCount || 0));
+                this._dailyJetSalesCache.set(d, { volume: vol, count: cnt, fetchedAt: now });
+                if (vol > 0) dailyTotals[d] = vol;
+                if (cnt > 0) dailyCounts[d] = cnt;
+              }
+            } catch {
+              // ignore transient date failure
+            }
+          })
+        );
+      }
+    } catch (err) {
+      console.warn('[BigQuery] getDailyJetSalesForDates failed:', (err as Error)?.message || '');
+    }
+
+    return { dailyTotals, dailyCounts };
+  },
+
   async _compactSignatureIfNeeded(dataUrl?: string): Promise<string | undefined> {
     if (!dataUrl || dataUrl.length <= 35000 || typeof document === 'undefined') {
       return dataUrl;

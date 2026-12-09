@@ -851,6 +851,81 @@ app.get('/analytics/forecast-baseline', requireAuth, async (req: Request, res: R
   }
 });
 
+// ─── Multi-Year Daily Jet A-1 Sales Totals (Exact Log History Aggregation) ──
+app.get('/analytics/daily-jet-sales', requireAuth, async (req: Request, res: Response) => {
+  const rawDates = String(req.query.dates || '').split(',').map(s => s.trim()).filter(s => /^\d{4}-\d{2}-\d{2}$/.test(s));
+  const uniqueDates = Array.from(new Set(rawDates)).slice(0, 420).sort();
+
+  if (uniqueDates.length === 0) {
+    res.json({ dailyTotals: {}, dailyCounts: {} });
+    return;
+  }
+
+  const cacheKey = `daily_jet_sales_${uniqueDates[0]}_${uniqueDates[uniqueDates.length - 1]}_${uniqueDates.length}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const sql = `
+      WITH dedup AS (
+        SELECT
+          COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
+          UPPER(COALESCE(log_type, 'FLIGHT')) AS log_type,
+          UPPER(TRIM(COALESCE(flight_number, ''))) AS flight_number,
+          UPPER(COALESCE(int_dom, '')) AS int_dom,
+          COALESCE(volume, 0) AS volume,
+          is_deleted,
+          ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+        FROM ${TABLE_REF}
+      )
+      SELECT
+        FORMAT_DATE('%Y-%m-%d', op_date) AS op_date_str,
+        SUM(volume) AS total_liters,
+        COUNT(1) AS ops_count
+      FROM dedup
+      WHERE rn = 1
+        AND (is_deleted IS NULL OR is_deleted = FALSE)
+        AND int_dom != 'VOID'
+        AND log_type NOT IN ('BRIDGING', 'FILLING_STATION')
+        AND NOT STARTS_WITH(flight_number, 'LOAD-')
+        AND NOT STARTS_WITH(flight_number, 'GROUND-')
+        AND volume > 0
+        AND op_date IN UNNEST(@targetDates)
+      GROUP BY op_date_str
+    `;
+
+    const [rows] = await bigquery.query({
+      query: sql,
+      params: { targetDates: uniqueDates },
+      types: { targetDates: ['DATE'] },
+      location: 'US',
+    });
+
+    const dailyTotals: Record<string, number> = {};
+    const dailyCounts: Record<string, number> = {};
+    for (const raw of (rows || [])) {
+      const r = cleanBigQueryRow(raw);
+      const d = String(r.op_date_str || '');
+      if (d) {
+        dailyTotals[d] = Math.round(Number(r.total_liters || 0));
+        dailyCounts[d] = Math.round(Number(r.ops_count || 0));
+      }
+    }
+
+    const payload = { dailyTotals, dailyCounts };
+    setCached(cacheKey, payload, 2 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/daily-jet-sales error:', err.message);
+    res.status(500).json({ error: 'Failed to aggregate daily Jet A-1 sales' });
+  }
+});
+
 // ═══════════════════════════════════════════════════════════════════════════
 // filling_station_log Endpoints
 // ═══════════════════════════════════════════════════════════════════════════

@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { MOCK_USERS } from '../constants';
-import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2 } from 'lucide-react';
+import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship } from 'lucide-react';
 import { Logo } from './Logo';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useFinanceData } from '../context/FinanceDataContext';
 import { FlightLog, User, UserRole, EquipmentType, cleanRemarks } from '../types';
@@ -11,6 +12,11 @@ import { supabase } from '../supabase';
 import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { openPrintInvoice, shareInvoice } from '../services/invoicePdfService';
 import { serverTimeService } from '../services/serverTimeService';
+import {
+  getMarineDischargeRecords,
+  MARINE_DISCHARGE_UPDATED_EVENT,
+  NormalizedMarineDischarge
+} from '../utils/marineDischarges';
 
 const parseGroundLog = (log: FlightLog) => {
   const parts = (log.flightNumber || '').split('-');
@@ -74,7 +80,7 @@ const formatOperationalDate = (rawDate?: string): string => {
 };
 
 export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
-  const { staff, equipment, flightJobs, rawFlightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, updateFlightLog, refreshData } = useOperationalData();
+  const { staff, equipment, flightJobs, rawFlightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, updateFlightLog, refreshData, shipments = [] } = useOperationalData();
   const { rollbackFlightDeduction, updateFlightDeduction } = useFinanceData();
   const activeOperators = (staff || []).filter(s => [UserRole.DEPOT_OPERATOR, UserRole.ITP_OPERATOR, UserRole.ITP_SUPERVISOR].includes(s.role));
   const activeOfficers = (staff || []).filter(s => [UserRole.DEPOT_MANAGER, UserRole.ITP_MANAGER, UserRole.ADMIN].includes(s.role));
@@ -104,6 +110,40 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
     }
     return 'FLIGHT';
   });
+  const tabPill = useSlidingPill(selectedLogType);
+  const [expandedShipmentId, setExpandedShipmentId] = useState<string | null>(null);
+  const [marineDischarges, setMarineDischarges] = useState<NormalizedMarineDischarge[]>(() => getMarineDischargeRecords());
+
+  useEffect(() => {
+    const syncDischarges = () => setMarineDischarges(getMarineDischargeRecords());
+    syncDischarges();
+    window.addEventListener(MARINE_DISCHARGE_UPDATED_EVENT, syncDischarges);
+    window.addEventListener('storage', syncDischarges);
+    return () => {
+      window.removeEventListener(MARINE_DISCHARGE_UPDATED_EVENT, syncDischarges);
+      window.removeEventListener('storage', syncDischarges);
+    };
+  }, []);
+
+  const shipmentArchiveRecords = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return marineDischarges
+      .filter(r => {
+        if (filterStartDate && r.date && r.date < filterStartDate) return false;
+        if (filterEndDate && r.date && r.date > filterEndDate) return false;
+        if (q) {
+          return (
+            r.vesselName.toLowerCase().includes(q) ||
+            r.shipmentNo.toLowerCase().includes(q) ||
+            String(r.product).toLowerCase().includes(q) ||
+            r.tanksLabel.toLowerCase().includes(q) ||
+            r.status.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => archiveSortOrder === 'asc' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
+  }, [marineDischarges, searchTerm, filterStartDate, filterEndDate, archiveSortOrder]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -160,11 +200,11 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
             setArchiveSortOrder('desc');
           }
         }}
-        className={`py-5 text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] cursor-pointer hover:text-primary transition-colors select-none ${className}`}
+        className={`py-4 text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider cursor-pointer hover:text-primary transition-colors select-none ${className}`}
       >
         <div className={`flex items-center gap-1.5 ${isRight ? 'justify-end' : ''}`}>
           {label}
-          <span className="text-[9px] opacity-60">
+          <span className="text-[10px] opacity-60">
             {isSorted ? (archiveSortOrder === 'asc' ? '▲' : '▼') : '↕'}
           </span>
         </div>
@@ -834,31 +874,31 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
 
   return (
     <div className="p-6 lg:p-10 space-y-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-outline pb-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-outline pb-8">
         <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            OPERATION <span className="text-primary italic font-medium ml-3">ARCHIVE</span>
+          <h1 className="text-2xl lg:text-3xl font-black tracking-tight mb-1.5 uppercase flex items-center text-on-surface">
+            OPERATION <span className="text-primary font-bold ml-2.5">ARCHIVE</span>
           </h1>
           <div className="flex items-center space-x-3">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: TASK CONTROL</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Historical Engagement Audit</span>
+             <span className="text-xs font-bold text-on-surface-dim opacity-60 uppercase tracking-widest font-mono">Registry: Task Control</span>
+             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30"></div>
+             <span className="text-xs font-bold text-primary uppercase tracking-widest">Historical Engagement Audit</span>
           </div>
         </div>
-        <div className="flex space-x-4 w-full md:w-auto">
-             <div className="relative flex-1 md:w-72">
-                <Search className="absolute left-6 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary opacity-40" />
+        <div className="flex space-x-3 w-full md:w-auto">
+             <div className="relative flex-1 md:w-80">
+                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary opacity-50" />
                 <input 
                     type="text" 
-                    placeholder="SEARCH TASK REGISTRY..." 
+                    placeholder="Search task registry..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-14 pr-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
+                    className="w-full pl-11 pr-4 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs sm:text-sm font-semibold tracking-wide focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all text-on-surface"
                 />
              </div>
              <button 
                  onClick={() => setShowFilters(!showFilters)}
-                 className={`p-4 rounded-2xl transition-all border hover:scale-105 active:scale-95 cursor-pointer flex items-center justify-center shrink-0 ${
+                 className={`p-3.5 rounded-2xl transition-all border hover:scale-105 active:scale-95 cursor-pointer flex items-center justify-center shrink-0 ${
                    showFilters 
                      ? 'kinetic-gradient text-white border-transparent shadow-premium' 
                      : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/50 hover:bg-primary/5'
@@ -867,51 +907,66 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 <Filter className="w-5 h-5" />
              </button>
              {user && ![UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR].includes(user.role) && (
-               <button className="flex items-center justify-center p-4 sm:px-8 sm:py-4 kinetic-gradient text-white rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] shadow-premium hover:scale-105 active:scale-95 transition-all">
-                  <Download className="w-5 h-5 sm:w-4 sm:h-4 sm:mr-3" />
-                  <span className="hidden sm:inline">EXPORT CSV</span>
+               <button
+                 type="button"
+                 onClick={() => {
+                   try {
+                     let csvRows: string[] = [];
+                     if (selectedLogType === 'SHIPMENTS') {
+                       csvRows.push(['Date', 'Vessel', 'Shipment No', 'Product', 'Receiving Tanks', 'Observed Vol (L)', 'Volume @ 15C (L)', 'Quantity (MT)', 'Status'].join(','));
+                       shipmentArchiveRecords.forEach(r => {
+                         csvRows.push([r.date, `"${r.vesselName}"`, `"${r.shipmentNo}"`, `"${r.product}"`, `"${r.tanksLabel}"`, r.observedLiters, r.volume15Liters, r.quantityMt, r.status].join(','));
+                       });
+                     } else {
+                       csvRows.push(['Date', 'Airline/Customer', 'Flight/Task', 'Aircraft Reg', 'Equipment', 'Volume (L)', 'Ticket'].join(','));
+                       sortedLogs.forEach(l => {
+                         csvRows.push([getDisplayOperationalDate(l), `"${l.co || l.airline || ''}"`, `"${l.flightNumber || ''}"`, `"${l.aircraftReg || ''}"`, `"${l.vehicleId || ''}"`, l.volume || 0, `"${l.deliveryNumber || ''}"`].join(','));
+                       });
+                     }
+                     const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                     const url = URL.createObjectURL(blob);
+                     const a = document.createElement('a');
+                     a.href = url;
+                     a.download = `FMS_${selectedLogType}_ARCHIVE_${serverTimeService.getServerDate()}.csv`;
+                     a.click();
+                     URL.revokeObjectURL(url);
+                   } catch (e) {
+                     console.error('CSV export error:', e);
+                   }
+                 }}
+                 className="flex items-center justify-center p-3.5 sm:px-6 sm:py-3.5 kinetic-gradient text-white rounded-2xl text-xs font-bold uppercase tracking-wider shadow-premium hover:scale-105 active:scale-95 transition-all cursor-pointer"
+               >
+                  <Download className="w-5 h-5 sm:w-4 sm:h-4 sm:mr-2.5" />
+                  <span className="hidden sm:inline">Export CSV</span>
                </button>
              )}
         </div>
       </div>
 
-      {/* Log Type Filter Tabs */}
-      <div className="bg-surface-dim p-1.5 rounded-[22px] border border-outline relative flex w-full overflow-x-visible md:overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0">
-        {/* Mobile/tablet sliding indicator */}
+      {/* Log Type Filter Tabs (dynamic sliding pill supporting Shipments) */}
+      <div
+        ref={tabPill.containerRef}
+        className="bg-surface-dim p-1.5 rounded-[22px] border border-outline relative flex items-center gap-0.5 w-full overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0"
+      >
         <div
-          className={`absolute top-1.5 bottom-1.5 rounded-[18px] kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium md:hidden will-change-transform w-[50px]
-            ${selectedLogType === 'FLIGHT'             ? 'left-1.5 translate-x-0' : ''}
-            ${selectedLogType === 'SEAPLANE'           ? 'left-1.5 translate-x-[50px]' : ''}
-            ${selectedLogType === 'MARINE'             ? 'left-1.5 translate-x-[100px]' : ''}
-            ${selectedLogType === 'FILLING_STATION'    ? 'left-1.5 translate-x-[150px]' : ''}
-            ${selectedLogType === 'BRIDGING'           ? 'left-1.5 translate-x-[200px]' : ''}
-            ${selectedLogType === 'TOTALIZER_READINGS' ? 'left-1.5 translate-x-[250px]' : ''}
-          `}
-        />
-        {/* Desktop sliding indicator */}
-        <div
-          className={`absolute top-1.5 bottom-1.5 rounded-[18px] kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium hidden md:block w-[160px] will-change-transform left-1.5
-            ${selectedLogType === 'FLIGHT'             ? 'translate-x-0' : ''}
-            ${selectedLogType === 'SEAPLANE'           ? 'translate-x-[160px]' : ''}
-            ${selectedLogType === 'MARINE'             ? 'translate-x-[320px]' : ''}
-            ${selectedLogType === 'FILLING_STATION'    ? 'translate-x-[480px]' : ''}
-            ${selectedLogType === 'BRIDGING'           ? 'translate-x-[640px]' : ''}
-            ${selectedLogType === 'TOTALIZER_READINGS' ? 'translate-x-[800px]' : ''}
-          `}
+          className="absolute top-1.5 bottom-1.5 rounded-[18px] kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
+          style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
         />
         {[
-          { id: 'FLIGHT', label: 'Into-Plane', icon: Plane, w: 'w-[50px] md:w-[160px]' },
-          { id: 'SEAPLANE', label: 'Seaplane', icon: Sailboat, w: 'w-[50px] md:w-[160px]' },
-          { id: 'MARINE', label: 'Marine Loading', icon: Anchor, w: 'w-[50px] md:w-[160px]' },
-          { id: 'FILLING_STATION', label: 'Filling Stations', icon: Fuel, w: 'w-[50px] md:w-[160px]' },
-          { id: 'BRIDGING', label: 'Refueller Loading', icon: Truck, w: 'w-[50px] md:w-[160px]' },
-          { id: 'TOTALIZER_READINGS', label: 'Totalizer Readings', icon: Gauge, w: 'w-[50px] md:w-[160px]' },
+          { id: 'FLIGHT', label: 'Into-Plane', icon: Plane },
+          { id: 'SEAPLANE', label: 'Seaplane', icon: Sailboat },
+          { id: 'MARINE', label: 'Marine Loading', icon: Anchor },
+          { id: 'FILLING_STATION', label: 'Filling Stations', icon: Fuel },
+          { id: 'BRIDGING', label: 'Refueller Loading', icon: Truck },
+          { id: 'TOTALIZER_READINGS', label: 'Totalizer Readings', icon: Gauge },
+          { id: 'SHIPMENTS', label: 'Shipments', icon: Ship },
         ].map((tab) => {
           const isActive = selectedLogType === tab.id;
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
+              ref={tabPill.setItemRef(tab.id)}
               onClick={() => {
                 setSelectedLogType(tab.id);
                 setFilterFlightCategory('ALL');
@@ -920,15 +975,15 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 setFilterStation('ALL');
                 setActiveTooltip(tab.label);
               }}
-              className={`${tab.w} flex-shrink-0 flex items-center justify-center py-3 rounded-[18px] text-[10px] font-black uppercase tracking-widest relative z-10 transition-colors duration-300 active:scale-95 ${
+              className={`w-[46px] md:w-auto md:px-4 flex-shrink-0 flex items-center justify-center py-2.5 md:py-3 rounded-[18px] text-[11px] lg:text-xs font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 active:scale-95 whitespace-nowrap cursor-pointer ${
                 isActive
-                  ? 'text-white font-black'
-                  : 'text-on-surface-dim opacity-75 hover:text-on-surface'
+                  ? 'text-white'
+                  : 'text-on-surface-dim opacity-80 hover:text-on-surface hover:opacity-100'
               }`}
             >
               {/* Tooltip */}
               {activeTooltip === tab.label && (
-                <div className="absolute bottom-full mb-3 bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 md:hidden">
+                <div className="absolute bottom-full mb-3 bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[10px] font-bold text-on-surface uppercase tracking-wider shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 md:hidden">
                   {tab.label}
                   <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container" />
                   <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]" />
@@ -1100,66 +1155,78 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 <tr className="bg-surface-dim/50 border-b border-outline">
                   {selectedLogType === 'FLIGHT' && (
                     <>
-                      {renderSortableHeader('date', 'Operational Date', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Airline / Customer</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Flight No</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Type</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Aircraft Reg / Type</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Equipment</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Volume (L)</th>
-                      {renderSortableHeader('ticket', 'Ticket', 'px-10')}
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Registry</th>
+                      {renderSortableHeader('date', 'Operational Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Airline / Customer</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Flight No</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Type</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Aircraft Reg / Type</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Equipment</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      {renderSortableHeader('ticket', 'Ticket', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
                     </>
                   )}
                   {selectedLogType === 'SEAPLANE' && (
                     <>
-                      {renderSortableHeader('date', 'Date', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Airline / Customer</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Pump ID</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Volume (L)</th>
-                      {renderSortableHeader('ticket', 'Ticket', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Verifying Officer</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Registry</th>
+                      {renderSortableHeader('date', 'Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Airline / Customer</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Pump ID</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      {renderSortableHeader('ticket', 'Ticket', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Verifying Officer</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
                     </>
                   )}
                   {selectedLogType === 'FILLING_STATION' && (
                     <>
-                      {renderSortableHeader('date', 'Date', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Station</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Product</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Vehicle Reg</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Volume (L)</th>
-                      {renderSortableHeader('ticket', 'Invoice', 'px-10')}
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Registry</th>
+                      {renderSortableHeader('date', 'Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Station</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Product</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Vehicle Reg</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      {renderSortableHeader('ticket', 'Invoice', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
                     </>
                   )}
                   {selectedLogType === 'MARINE' && (
                     <>
-                      {renderSortableHeader('date', 'Date', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Vessel Name</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Source RF</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Volume (L)</th>
-                      {renderSortableHeader('ticket', 'Ticket', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Verifying Officer</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Operator Name</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Registry</th>
+                      {renderSortableHeader('date', 'Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Vessel Name</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Source RF</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      {renderSortableHeader('ticket', 'Ticket', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Verifying Officer</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Operator Name</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
                     </>
                   )}
                   {selectedLogType === 'BRIDGING' && (
                     <>
-                      {renderSortableHeader('date', 'Date', 'px-10')}
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Source Tank</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Refueller</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Volume (L)</th>
-                      <th className="px-10 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Time (Start / End)</th>
-                      <th className="px-10 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Registry</th>
+                      {renderSortableHeader('date', 'Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Source Tank</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Refueller</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Time (Start / End)</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
+                    </>
+                  )}
+                  {selectedLogType === 'SHIPMENTS' && (
+                    <>
+                      {renderSortableHeader('date', 'Arrival / Date', 'px-5 lg:px-6')}
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Vessel</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Shipment / Report No</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Product</th>
+                      <th className="px-5 lg:px-6 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Receiving Tanks</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Quantity (MT)</th>
+                      <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Status</th>
                     </>
                   )}
                   {selectedLogType === 'TOTALIZER_READINGS' && (
                     <>
-                      <th className="px-6 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Date</th>
-                      <th className="px-6 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Customer / Task</th>
-                      <th className="px-6 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Meter Number</th>
+                      <th className="px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Date</th>
+                      <th className="px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Customer / Task</th>
+                      <th className="px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Meter Number</th>
                       <th 
                         onClick={() => {
                           if (totalizerSortField === 'meterOpen') {
@@ -1169,7 +1236,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                             setTotalizerSortOrder('desc');
                           }
                         }}
-                        className="px-6 py-5 text-right text-[10px] font-black text-primary uppercase tracking-[0.2em] cursor-pointer hover:underline"
+                        className="px-5 py-4 text-right text-[11px] lg:text-xs font-bold text-primary uppercase tracking-wider cursor-pointer hover:underline"
                       >
                         Opening Reading {totalizerSortField === 'meterOpen' ? (totalizerSortOrder === 'asc' ? '↑' : '↓') : '↕'}
                       </th>
@@ -1182,21 +1249,113 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                             setTotalizerSortOrder('desc');
                           }
                         }}
-                        className="px-6 py-5 text-right text-[10px] font-black text-primary uppercase tracking-[0.2em] cursor-pointer hover:underline"
+                        className="px-5 py-4 text-right text-[11px] lg:text-xs font-bold text-primary uppercase tracking-wider cursor-pointer hover:underline"
                       >
                         Closing Reading {totalizerSortField === 'meterClose' ? (totalizerSortOrder === 'asc' ? '↑' : '↓') : '↕'}
                       </th>
-                      <th className="px-6 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Total Volume</th>
-                      <th className="px-6 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Delivery Number</th>
-                      <th className="px-6 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] opacity-40">Reading By</th>
+                      <th className="px-5 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Total Volume</th>
+                      <th className="px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Delivery Number</th>
+                      <th className="px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Reading By</th>
                     </>
                   )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline">
-                {sortedLogs.length === 0 ? (
+                {selectedLogType === 'SHIPMENTS' ? (
+                  shipmentArchiveRecords.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-6 py-20 text-center text-sm font-bold text-on-surface-dim uppercase tracking-wider opacity-50">
+                        No tanker discharges recorded in Marine Oversight yet
+                      </td>
+                    </tr>
+                  ) : (
+                    shipmentArchiveRecords.map(rec => {
+                      const isExp = expandedShipmentId === rec.id;
+                      const volLiters = rec.volume15Liters || rec.observedLiters;
+                      return (
+                        <React.Fragment key={rec.id}>
+                          <tr
+                            onClick={() => setExpandedShipmentId(isExp ? null : rec.id)}
+                            className={`hover:bg-primary/[0.03] transition-colors cursor-pointer ${isExp ? 'bg-primary/[0.04]' : ''}`}
+                          >
+                            <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
+                              {formatOperationalDate(rec.date)}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-sm lg:text-base font-bold text-on-surface uppercase">
+                              {rec.vesselName}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary font-mono">
+                              {rec.shipmentNo}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4">
+                              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase bg-primary/15 text-primary">
+                                {rec.product}
+                              </span>
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-semibold text-on-surface">
+                              {rec.tanksLabel}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
+                              {volLiters > 0 ? `${volLiters.toLocaleString()} L` : '-'}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-primary font-mono">
+                              {rec.quantityMt > 0 ? rec.quantityMt.toLocaleString(undefined, { maximumFractionDigits: 3 }) : '-'}
+                            </td>
+                            <td className="px-5 lg:px-6 py-4 text-right">
+                              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider ${
+                                rec.status === 'COMPLETED' ? 'bg-success/15 text-success border border-success/30' :
+                                'bg-warning/15 text-warning border border-warning/30'
+                              }`}>
+                                {rec.status}
+                              </span>
+                            </td>
+                          </tr>
+                          {isExp && (
+                            <tr className="bg-surface-dim/40">
+                              <td colSpan={8} className="px-6 py-5 border-t border-outline/40">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 text-xs lg:text-sm">
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">Observed Vol (L)</span>
+                                    <span className="font-mono font-bold text-on-surface">{rec.observedLiters > 0 ? `${rec.observedLiters.toLocaleString()} L` : '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">B/L Density</span>
+                                    <span className="font-mono font-bold text-on-surface">{rec.blDensity ? rec.blDensity.toFixed(4) : '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">W.C.F</span>
+                                    <span className="font-mono font-bold text-on-surface">{rec.wcf ? rec.wcf.toFixed(4) : '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">US Barrels</span>
+                                    <span className="font-mono font-bold text-on-surface">{rec.usBarrels ? Math.round(rec.usBarrels).toLocaleString() : '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">Long Tons</span>
+                                    <span className="font-mono font-bold text-on-surface">{rec.longTons ? rec.longTons.toLocaleString(undefined, { maximumFractionDigits: 2 }) : '—'}</span>
+                                  </div>
+                                  <div>
+                                    <span className="block text-[11px] font-bold uppercase text-on-surface-dim opacity-60">B/L Variance</span>
+                                    <span className={`font-mono font-bold ${rec.diffMt < 0 ? 'text-error' : 'text-success'}`}>
+                                      {rec.blQuantityMt > 0 ? `${rec.diffMt > 0 ? '+' : ''}${rec.diffMt.toFixed(3)} MT (${rec.pctDiff.toFixed(2)}%)` : '—'}
+                                    </span>
+                                  </div>
+                                </div>
+                                {rec.remarks && (
+                                  <p className="mt-3 pt-3 border-t border-outline/30 text-xs lg:text-sm text-on-surface-dim">
+                                    <strong className="text-on-surface">Remarks:</strong> {rec.remarks}
+                                  </p>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )
+                ) : sortedLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : 6)))} className="px-10 py-20 text-center text-[10px] font-black text-on-surface-dim uppercase tracking-widest opacity-40 italic">Zero matches in historical database</td>
+                    <td colSpan={selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : 6)))} className="px-6 py-20 text-center text-sm font-bold text-on-surface-dim uppercase tracking-wider opacity-50">Zero matches in historical database</td>
                   </tr>
                 ) : (
                   sortedLogs.map((log) => {
@@ -1238,21 +1397,21 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* FLIGHT View */}
                           {selectedLogType === 'FLIGHT' && (
                             <>
-                              <td className="px-10 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-primary uppercase tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary uppercase tracking-wide">
                                   {log.co || log.airline || 'N/A'}
                               </td>
-                              <td className="px-10 py-6">
-                                  <div className="text-sm font-[900] text-on-surface tracking-tighter italic uppercase group-hover:text-primary transition-colors">
+                              <td className="px-5 lg:px-6 py-4">
+                                  <div className="text-sm lg:text-base font-extrabold text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors">
                                       {log.flightNumber}
                                   </div>
                                   {log.route && (
-                                      <div className="text-[9px] font-black text-on-surface-dim opacity-50 uppercase tracking-widest mt-0.5">{log.route}</div>
+                                      <div className="text-[11px] font-semibold text-on-surface-dim opacity-60 uppercase tracking-wider mt-0.5">{log.route}</div>
                                   )}
                               </td>
-                              <td className="px-10 py-6">
+                              <td className="px-5 lg:px-6 py-4">
                                   {(() => {
                                     const isCancelled = String(log.airline || log.co || log.remarks || '').toUpperCase().includes('CANCELLED DELIVERY');
                                     const cat = isCancelled ? 'VOID' : String(log.intDom || (log.isDomestic ? 'DOM' : 'INT')).toUpperCase();
@@ -1269,7 +1428,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                     }
                                     return (
                                       <span 
-                                        className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-black tracking-widest uppercase ${badgeClass}`}
+                                        className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-bold tracking-wider uppercase ${badgeClass}`}
                                         style={badgeStyle}
                                       >
                                           {cat}
@@ -1277,17 +1436,17 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                     );
                                   })()}
                               </td>
-                              <td className="px-10 py-6">
-                                  <div className="text-xs font-black text-on-surface uppercase tracking-widest">{log.aircraftReg}</div>
-                                  <div className="text-[9px] font-black text-on-surface-dim opacity-30 uppercase tracking-widest mt-0.5">{log.aircraftType}</div>
+                              <td className="px-5 lg:px-6 py-4">
+                                  <div className="text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">{log.aircraftReg}</div>
+                                  <div className="text-[11px] font-semibold text-on-surface-dim opacity-50 uppercase tracking-wider mt-0.5">{log.aircraftType}</div>
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
                                   {log.vehicleId}
                               </td>
-                              <td className="px-10 py-6 text-right text-sm font-black text-on-surface-dim font-mono tracking-tighter">
+                              <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
                               </td>
-                              <td className="px-10 py-6 text-left font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
                             </>
@@ -1296,22 +1455,22 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* SEAPLANE View */}
                           {selectedLogType === 'SEAPLANE' && (
                             <>
-                              <td className="px-10 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-primary uppercase tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary uppercase tracking-wide">
                                   {customerName}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
                                   {pumpId}
                               </td>
-                              <td className="px-10 py-6 text-right text-sm font-black text-on-surface-dim font-mono tracking-tighter">
+                              <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
                               </td>
-                              <td className="px-10 py-6 text-left font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase">
                                   {officerName}
                               </td>
                             </>
@@ -1320,22 +1479,22 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* FILLING_STATION View */}
                           {selectedLogType === 'FILLING_STATION' && (
                             <>
-                              <td className="px-10 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface uppercase tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
                                   {groundData.station}
                               </td>
-                              <td className="px-10 py-6 text-[10px] font-black text-on-surface-dim uppercase tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim uppercase tracking-wide">
                                   {groundData.fuelType}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
                                   {log.aircraftReg}
                               </td>
-                              <td className="px-10 py-6 text-right text-sm font-black text-on-surface-dim font-mono tracking-tighter">
+                              <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
                               </td>
-                              <td className="px-10 py-6 text-left font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
                             </>
@@ -1344,25 +1503,25 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* MARINE View */}
                           {selectedLogType === 'MARINE' && (
                             <>
-                              <td className="px-10 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-10 py-6 text-sm font-[900] text-on-surface tracking-tighter italic uppercase group-hover:text-primary transition-colors">
+                              <td className="px-5 lg:px-6 py-4 text-sm lg:text-base font-extrabold text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors">
                                   {marineData.vesselName || log.operatorName || 'N/A'}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
                                   {log.vehicleId || 'N/A'}
                               </td>
-                              <td className="px-10 py-6 text-right text-sm font-black text-on-surface-dim font-mono tracking-tighter">
+                              <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
                               </td>
-                              <td className="px-10 py-6 text-left font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase">
                                   {officerName}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider uppercase font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase font-mono">
                                   {log.tacticalOperator || 'N/A'}
                               </td>
                             </>
@@ -1371,19 +1530,19 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* BRIDGING View */}
                           {selectedLogType === 'BRIDGING' && (
                             <>
-                              <td className="px-10 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface uppercase tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
                                   {log.aircraftReg /* sourceTankId */}
                               </td>
-                              <td className="px-10 py-6 text-xs font-black text-on-surface tracking-wider font-mono">
+                              <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
                                   {log.vehicleId}
                               </td>
-                              <td className="px-10 py-6 text-right text-sm font-black text-on-surface-dim font-mono tracking-tighter">
+                              <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
                               </td>
-                              <td className="px-10 py-6 text-left text-[11px] font-black text-on-surface-dim font-mono tracking-widest">
+                              <td className="px-5 lg:px-6 py-4 text-left text-xs lg:text-sm font-bold text-on-surface-dim font-mono">
                                   {log.timestampStart ? formatTime(log.timestampStart) : '--:--'} / {log.timestampFinalEnd ? formatTime(log.timestampFinalEnd) : '--:--'}
                               </td>
                             </>
@@ -1392,35 +1551,35 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {/* TOTALIZER_READINGS View */}
                           {selectedLogType === 'TOTALIZER_READINGS' && (
                             <>
-                              <td className="px-6 py-6 text-[11px] font-black text-on-surface-dim font-mono tracking-widest uppercase">
+                              <td className="px-5 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
                                   {getDisplayOperationalDate(log)}
                               </td>
-                              <td className="px-6 py-6 text-xs font-black text-on-surface uppercase tracking-widest">
+                              <td className="px-5 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
                                   {log.airline || log.flightNumber || log.co || 'N/A'}
                               </td>
-                              <td className="px-6 py-6 text-xs font-black text-primary font-mono tracking-wider uppercase">
+                              <td className="px-5 py-4 text-xs lg:text-sm font-bold text-primary font-mono uppercase">
                                   {log.vehicleId || 'N/A'}
                               </td>
-                              <td className="px-6 py-6 text-right text-xs font-bold text-on-surface font-mono">
+                              <td className="px-5 py-4 text-right text-xs lg:text-sm font-bold text-on-surface font-mono">
                                   {log.meterOpen !== undefined && log.meterOpen !== null ? log.meterOpen.toLocaleString() : 'N/A'}
                               </td>
-                              <td className="px-6 py-6 text-right text-xs font-bold text-on-surface font-mono">
+                              <td className="px-5 py-4 text-right text-xs lg:text-sm font-bold text-on-surface font-mono">
                                   {log.meterClose !== undefined && log.meterClose !== null ? log.meterClose.toLocaleString() : (log.meterOpen !== undefined && log.volume ? (log.meterOpen + log.volume).toLocaleString() : 'N/A')}
                               </td>
-                              <td className="px-6 py-6 text-right text-sm font-black text-primary font-mono tracking-tighter">
+                              <td className="px-5 py-4 text-right text-sm lg:text-base font-bold text-primary font-mono">
                                   {(log.volume || 0).toLocaleString()} L
                               </td>
-                              <td className="px-6 py-6 text-left font-mono text-xs">
+                              <td className="px-5 py-4 text-left font-mono text-xs lg:text-sm">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
-                              <td className="px-6 py-6 text-left text-[11px] font-black text-on-surface-dim uppercase tracking-widest">
+                              <td className="px-5 py-4 text-left text-xs lg:text-sm font-bold text-on-surface-dim uppercase tracking-wide">
                                   {log.officer || log.operatorName || (log as any).tacticalOperator || operatorName || 'N/A'}
                               </td>
                             </>
                           )}
 
                            {/* Edit / Details Action Cell (always the last column) */}
-                           <td className="px-10 py-6 text-right">
+                           <td className="px-5 lg:px-6 py-4 text-right">
                              <div className="flex items-center justify-end gap-2.5">
                                <button
                                  type="button"
@@ -1840,22 +1999,26 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 )}</tbody>
              </table>
              {/* Pagination Controls */}
+             {(() => {
+               const activeCount = selectedLogType === 'SHIPMENTS' ? shipmentArchiveRecords.length : totalCount;
+               const activeTotalPages = Math.max(1, Math.ceil(activeCount / pageSize));
+               return (
              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 bg-surface-dim/30 border-t border-outline shrink-0">
-               <p className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider">
-                 Showing <span className="text-primary">{totalCount > 0 ? Math.min(totalCount, (currentPage - 1) * pageSize + 1) : 0}</span> to{' '}
-                 <span className="text-primary">{Math.min(totalCount, currentPage * pageSize)}</span> of{' '}
-                 <span className="text-primary">{totalCount}</span> entries
+               <p className="text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider">
+                 Showing <span className="text-primary">{activeCount > 0 ? Math.min(activeCount, (currentPage - 1) * pageSize + 1) : 0}</span> to{' '}
+                 <span className="text-primary">{Math.min(activeCount, currentPage * pageSize)}</span> of{' '}
+                 <span className="text-primary">{activeCount.toLocaleString()}</span> entries
                </p>
                <div className="flex items-center gap-2">
                  <div className="flex items-center gap-2 mr-4">
-                   <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60">Rows per page:</span>
+                   <span className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider opacity-70">Rows per page:</span>
                    <select
                      value={pageSize}
                      onChange={(e) => {
                        setPageSize(Number(e.target.value));
                        setCurrentPage(1);
                      }}
-                     className="bg-surface-container border border-outline rounded-lg py-1 px-2 text-[10px] font-bold text-on-surface cursor-pointer focus:border-primary outline-none"
+                     className="bg-surface-container border border-outline rounded-lg py-1 px-2 text-xs font-bold text-on-surface cursor-pointer focus:border-primary outline-none"
                    >
                      {[25, 50, 100, 250].map((size) => (
                        <option key={size} value={size}>
@@ -1867,23 +2030,25 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
 
                  <button
                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                   disabled={currentPage === 1 || loading}
-                   className="px-3 py-1.5 rounded-lg border border-outline bg-surface-container-low text-[10px] font-black text-on-surface uppercase tracking-widest hover:border-primary hover:text-primary transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-outline disabled:hover:text-on-surface"
+                   disabled={currentPage === 1 || loading || selectedLogType === 'SHIPMENTS'}
+                   className="px-3 py-1.5 rounded-lg border border-outline bg-surface-container-low text-xs font-bold text-on-surface uppercase tracking-wider hover:border-primary hover:text-primary transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-outline disabled:hover:text-on-surface"
                  >
                    Prev
                  </button>
-                 <span className="text-[10px] font-black text-on-surface font-mono px-2">
-                   PAGE {currentPage} OF {Math.max(1, Math.ceil(totalCount / pageSize))}
+                 <span className="text-xs font-bold text-on-surface font-mono px-2">
+                   PAGE {selectedLogType === 'SHIPMENTS' ? 1 : currentPage} OF {activeTotalPages}
                  </span>
                  <button
-                   onClick={() => setCurrentPage(prev => Math.min(Math.ceil(totalCount / pageSize), prev + 1))}
-                   disabled={currentPage >= Math.ceil(totalCount / pageSize) || loading}
-                   className="px-3 py-1.5 rounded-lg border border-outline bg-surface-container-low text-[10px] font-black text-on-surface uppercase tracking-widest hover:border-primary hover:text-primary transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-outline disabled:hover:text-on-surface"
+                   onClick={() => setCurrentPage(prev => Math.min(activeTotalPages, prev + 1))}
+                   disabled={currentPage >= activeTotalPages || loading || selectedLogType === 'SHIPMENTS'}
+                   className="px-3 py-1.5 rounded-lg border border-outline bg-surface-container-low text-xs font-bold text-on-surface uppercase tracking-wider hover:border-primary hover:text-primary transition-all disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-outline disabled:hover:text-on-surface"
                  >
                    Next
                  </button>
                </div>
              </div>
+               );
+             })()}
            </div>
          )}
       </div>

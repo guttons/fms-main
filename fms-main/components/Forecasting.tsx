@@ -144,13 +144,13 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
     return { intPct, domPct, seaPct, marAdhocPct };
   }, [engine.dailyDemandBreakdown]);
 
-  const chartAxisTick = { fontSize: 11, fill: 'var(--color-on-surface-dim)', fontWeight: 600 };
+  const chartAxisTick = { fontSize: 12, fill: 'var(--color-on-surface-dim)', fontWeight: 600 };
   const tooltipContentStyle: React.CSSProperties = {
     backgroundColor: 'var(--color-surface)',
     border: '1px solid var(--color-outline)',
     borderRadius: '14px',
     color: 'var(--color-on-surface)',
-    fontSize: '12px',
+    fontSize: '13px',
     boxShadow: '0 12px 32px rgba(0,0,0,0.16)',
   };
 
@@ -167,27 +167,27 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-outline">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-on-surface">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-on-surface">
               Fuel <span className="text-primary">Forecast</span>
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[11px] lg:text-xs font-bold uppercase tracking-wider">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
               {syncFreshnessLabel}
             </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[10px] font-mono font-bold text-on-surface-dim">
-              <Clock className="w-3 h-3 text-primary" />
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[11px] lg:text-xs font-mono font-bold text-on-surface-dim">
+              <Clock className="w-3.5 h-3.5 text-primary" />
               {engine.serverClock.mvtDisplayDate} · {engine.serverClock.mvtTime} MVT
             </span>
             {engine.hasActiveWhatIf && (
               <button
                 onClick={engine.resetWhatIf}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[10px] font-bold uppercase tracking-wider hover:bg-amber-500/25 transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[11px] lg:text-xs font-bold uppercase tracking-wider hover:bg-amber-500/25 transition-colors"
               >
-                <RotateCcw className="w-3 h-3" /> Scenario Active (Reset)
+                <RotateCcw className="w-3.5 h-3.5" /> Scenario Active (Reset)
               </button>
             )}
           </div>
-          <p className="text-xs text-on-surface-dim">
+          <p className="text-xs lg:text-sm text-on-surface-dim">
             Velana International Airport (MLE) · <span className="font-semibold text-on-surface">{modelSourceLabel}</span>
             {engine.selectedFuelType === FuelType.JET_A1 && engine.activeDepartureLegsCount > 0 && (
               <span>
@@ -237,24 +237,34 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
         </div>
       </div>
 
-      {/* ── 2. SLIM LIVE OPERATIONAL STATUS STRIP (ZERO FINANCE) ── */}
+      {/* ── 2. SLIM LIVE OPERATIONAL STATUS STRIP (VIBRANT COLOR-CODED) ── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
-        {engine.modulePulse.map(item => {
+        {engine.modulePulse.map((item, idx) => {
           const canClick = Boolean(setActiveView && item.targetView && (item.targetView !== 'admin' || isAdmin));
-          const cardClasses = `group text-left px-3.5 py-2.5 rounded-2xl border bg-surface transition-all ${
-            canClick ? 'hover:border-primary/45 active:scale-[0.99] cursor-pointer' : 'cursor-default'
-          } ${
+          const okPalettes = [
+            { card: 'border-emerald-500/30 bg-gradient-to-br from-emerald-500/[0.11] via-surface to-surface border-l-2 border-l-emerald-500', label: 'text-emerald-400' },
+            { card: 'border-sky-500/30 bg-gradient-to-br from-sky-500/[0.11] via-surface to-surface border-l-2 border-l-sky-500', label: 'text-sky-400' },
+            { card: 'border-violet-500/30 bg-gradient-to-br from-violet-500/[0.11] via-surface to-surface border-l-2 border-l-violet-500', label: 'text-violet-400' },
+            { card: 'border-cyan-500/30 bg-gradient-to-br from-cyan-500/[0.11] via-surface to-surface border-l-2 border-l-cyan-500', label: 'text-cyan-400' },
+            { card: 'border-indigo-500/30 bg-gradient-to-br from-indigo-500/[0.11] via-surface to-surface border-l-2 border-l-indigo-500', label: 'text-indigo-400' },
+            { card: 'border-teal-500/30 bg-gradient-to-br from-teal-500/[0.11] via-surface to-surface border-l-2 border-l-teal-500', label: 'text-teal-400' },
+          ];
+          const okTheme = okPalettes[idx % okPalettes.length];
+          const statusStyle =
             item.status === 'CRIT'
-              ? 'border-error/45 bg-error/[0.04]'
+              ? { card: 'border-rose-500/45 bg-gradient-to-br from-rose-500/[0.14] via-surface to-surface border-l-2 border-l-rose-500', label: 'text-rose-400' }
               : item.status === 'WARN'
-              ? 'border-warning/40 bg-warning/[0.04]'
-              : 'border-outline'
-          }`;
+              ? { card: 'border-amber-500/45 bg-gradient-to-br from-amber-500/[0.14] via-surface to-surface border-l-2 border-l-amber-500', label: 'text-amber-400' }
+              : okTheme;
+
+          const cardClasses = `group text-left px-3.5 py-2.5 rounded-2xl border transition-all ${
+            canClick ? 'hover:brightness-110 active:scale-[0.99] cursor-pointer' : 'cursor-default'
+          } ${statusStyle.card}`;
 
           const inner = (
             <>
               <div className="flex items-center justify-between gap-1.5">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-dim truncate">
+                <span className={`text-[11px] lg:text-xs font-extrabold uppercase tracking-wider truncate ${statusStyle.label}`}>
                   {item.label}
                 </span>
                 <span className="flex items-center gap-1 shrink-0">
@@ -267,13 +277,13 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                         : 'bg-emerald-500'
                     }`}
                   />
-                  {canClick && <ArrowUpRight className="w-3 h-3 text-on-surface-dim opacity-40 group-hover:opacity-100 transition-opacity" />}
+                  {canClick && <ArrowUpRight className="w-3.5 h-3.5 text-on-surface-dim opacity-55 group-hover:opacity-100 transition-opacity" />}
                 </span>
               </div>
-              <div className="text-sm font-black font-mono text-on-surface mt-0.5 truncate">
+              <div className="text-sm lg:text-base font-black font-mono text-on-surface mt-1 truncate">
                 {item.metric}
               </div>
-              <div className="text-[10px] text-on-surface-dim truncate">
+              <div className="text-[11px] lg:text-xs text-on-surface-dim truncate mt-0.5">
                 {item.subtext}
               </div>
             </>
@@ -291,19 +301,25 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
         })}
       </div>
 
-      {/* ── 3. EXECUTIVE HERO KPI CARDS (REMAINING STOCK · NFF ULLAGE · COMING SALES · SERVICE TANK) ── */}
+      {/* ── 3. EXECUTIVE HERO KPI CARDS (VIBRANT COLOR-ACCENTED) ── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
 
         {/* KPI 1: Remaining Jet A-1 Stock & Runway */}
-        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+        <div className={`card-premium p-5 bg-gradient-to-br via-surface to-surface border border-t-4 flex flex-col justify-between gap-3 ${
+          engine.daysStockWillLast < 14
+            ? 'from-rose-500/[0.14] border-rose-500/35 border-t-rose-500'
+            : engine.daysStockWillLast < 22
+            ? 'from-amber-500/[0.14] border-amber-500/35 border-t-amber-500'
+            : 'from-emerald-500/[0.14] border-emerald-500/35 border-t-emerald-500'
+        }`}>
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+              <div className={`text-xs font-extrabold uppercase tracking-wider ${runwayPolicy.textClass}`}>
                 Remaining {engine.selectedFuelType}
               </div>
-              <div className="text-xs text-on-surface-dim/80 mt-0.5">Usable Stock &amp; Runway</div>
+              <div className="text-xs lg:text-sm text-on-surface-dim/85 mt-0.5">Usable Stock &amp; Runway</div>
             </div>
-            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${runwayPolicy.pillClass}`}>
+            <span className={`px-2.5 py-1 rounded-full text-[11px] lg:text-xs font-bold border ${runwayPolicy.pillClass}`}>
               {runwayPolicy.label}
             </span>
           </div>
@@ -312,13 +328,13 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
             <div className="flex items-baseline justify-between gap-2">
               <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-on-surface">
                 {fmtCompact(engine.totalUsableStock)}
-                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+                <span className="text-sm lg:text-base font-bold text-on-surface-dim ml-1">L</span>
               </div>
               <div className="text-right">
-                <div className={`text-sm font-mono font-black ${runwayPolicy.textClass}`}>
+                <div className={`text-base lg:text-lg font-mono font-black ${runwayPolicy.textClass}`}>
                   {engine.daysStockWillLast >= 120 ? '120+' : engine.daysStockWillLast} days
                 </div>
-                <div className="text-[10px] text-on-surface-dim">P90: {engine.p90DaysStockWillLast}d</div>
+                <div className="text-xs text-on-surface-dim font-mono">P90: {engine.p90DaysStockWillLast}d</div>
               </div>
             </div>
 
@@ -329,7 +345,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               />
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between text-[11px] text-on-surface-dim">
+            <div className="mt-2.5 flex items-center justify-between text-xs text-on-surface-dim">
               <span>Reserve hit: <strong className="text-on-surface font-mono">{engine.criticalDateStr}</strong></span>
               <span className="font-mono">Gross: {fmtCompact(engine.bulkGrossStock)} L</span>
             </div>
@@ -337,20 +353,20 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
         </div>
 
         {/* KPI 2: NFF Main Tanks Ullage (TK-101, TK-102, TK-103) */}
-        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+        <div className="card-premium p-5 bg-gradient-to-br from-sky-500/[0.14] via-surface to-surface border border-sky-500/35 border-t-4 border-t-sky-500 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
                 NFF Main Tanks Ullage
               </div>
-              <div className="text-xs text-on-surface-dim/80 mt-0.5">
+              <div className="text-xs lg:text-sm text-on-surface-dim/85 mt-0.5">
                 {engine.selectedFuelType === FuelType.JET_A1 ? 'TK-101 · TK-102 · TK-103' : 'New Fuel Farm'}
               </div>
             </div>
-            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border font-mono ${
+            <span className={`px-2.5 py-1 rounded-full text-[11px] lg:text-xs font-bold border font-mono ${
               engine.nffSummary.fillPercent > 90
                 ? 'bg-warning/15 text-warning border-warning/30'
-                : 'bg-sky-500/15 text-sky-500 border-sky-500/25'
+                : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
             }`}>
               {engine.nffSummary.freePercent}% FREE
             </span>
@@ -358,15 +374,15 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
           <div>
             <div className="flex items-baseline justify-between gap-2">
-              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-sky-500">
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-sky-400">
                 {fmtCompact(engine.nffSummary.ullageLiters)}
-                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+                <span className="text-sm lg:text-base font-bold text-on-surface-dim ml-1">L</span>
               </div>
               <div className="text-right">
-                <div className="text-xs font-mono font-bold text-on-surface">
+                <div className="text-sm lg:text-base font-mono font-bold text-on-surface">
                   {Math.round(engine.nffSummary.ullageLiters / engine.litersPerMt).toLocaleString()} MT
                 </div>
-                <div className="text-[10px] text-on-surface-dim">
+                <div className="text-xs text-on-surface-dim font-mono">
                   of {fmtCompact(engine.nffSummary.capacityLiters)} L cap
                 </div>
               </div>
@@ -376,19 +392,19 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
             {engine.nffSummary.tanks.length > 0 ? (
               <div className="mt-3 grid grid-cols-3 gap-1.5">
                 {engine.nffSummary.tanks.slice(0, 3).map(t => (
-                  <div key={t.id} className="rounded-xl bg-surface-dim/80 border border-outline/60 px-2 py-1">
-                    <div className="flex items-center justify-between text-[9px] font-mono font-bold text-on-surface-dim">
+                  <div key={t.id} className="rounded-xl bg-sky-500/[0.08] border border-sky-500/25 px-2.5 py-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-mono font-bold text-on-surface-dim">
                       <span>{t.name.replace(/\s*\(NFF\)/i, '')}</span>
                       <span>{t.fillPercent}%</span>
                     </div>
-                    <div className="text-[10px] font-mono font-bold text-sky-500 truncate mt-0.5">
+                    <div className="text-xs lg:text-sm font-mono font-black text-sky-400 truncate mt-0.5">
                       {fmtCompact(t.ullageLiters)} L
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="mt-3 text-[11px] text-on-surface-dim">
+              <div className="mt-3 text-xs text-on-surface-dim">
                 Total Farm Ullage: <strong className="font-mono text-on-surface">{fmtCompact(engine.ullageVolume)} L</strong>
               </div>
             )}
@@ -396,34 +412,34 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
         </div>
 
         {/* KPI 3: Projected Sales in Coming Days */}
-        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+        <div className="card-premium p-5 bg-gradient-to-br from-violet-500/[0.14] via-surface to-surface border border-violet-500/35 border-t-4 border-t-violet-500 flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">Projected Sales</div>
-              <div className="text-xs text-on-surface-dim/80 mt-0.5">Coming Days Outflow</div>
+              <div className="text-xs font-extrabold uppercase tracking-wider text-violet-400">Projected Sales</div>
+              <div className="text-xs lg:text-sm text-on-surface-dim/85 mt-0.5">Coming Days Outflow</div>
             </div>
-            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 font-mono">
+            <span className="px-2.5 py-1 rounded-full text-[11px] lg:text-xs font-bold bg-violet-500/15 text-violet-400 border border-violet-500/30 font-mono">
               {fmtCompact(engine.projectedSales.dailyAvgLiters)} L/d
             </span>
           </div>
 
           <div>
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-surface-dim/70 border border-outline/60 px-3 py-2">
-                <div className="text-[9px] font-bold uppercase text-on-surface-dim">Next 7 Days</div>
-                <div className="text-lg sm:text-xl font-black font-mono text-on-surface leading-tight mt-0.5">
+              <div className="rounded-xl bg-indigo-500/[0.10] border border-indigo-500/25 px-3 py-2">
+                <div className="text-[11px] font-bold uppercase text-indigo-400">Next 7 Days</div>
+                <div className="text-xl lg:text-2xl font-black font-mono text-on-surface leading-tight mt-0.5">
                   {fmtCompact(engine.projectedSales.next7DaysLiters)} L
                 </div>
-                <div className="text-[10px] font-mono text-on-surface-dim">
+                <div className="text-xs font-mono text-on-surface-dim mt-0.5">
                   {engine.projectedSales.next7DaysMt.toLocaleString()} MT
                 </div>
               </div>
-              <div className="rounded-xl bg-surface-dim/70 border border-outline/60 px-3 py-2">
-                <div className="text-[9px] font-bold uppercase text-on-surface-dim">Next 30 Days</div>
-                <div className="text-lg sm:text-xl font-black font-mono text-primary leading-tight mt-0.5">
+              <div className="rounded-xl bg-violet-500/[0.10] border border-violet-500/25 px-3 py-2">
+                <div className="text-[11px] font-bold uppercase text-violet-400">Next 30 Days</div>
+                <div className="text-xl lg:text-2xl font-black font-mono text-violet-400 leading-tight mt-0.5">
                   {fmtCompact(engine.projectedSales.next30DaysLiters)} L
                 </div>
-                <div className="text-[10px] font-mono text-on-surface-dim">
+                <div className="text-xs font-mono text-on-surface-dim mt-0.5">
                   {engine.projectedSales.next30DaysMt.toLocaleString()} MT
                 </div>
               </div>
@@ -437,15 +453,15 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   <div className="bg-indigo-400 h-full" style={{ width: `${channelMix.seaPct}%` }} />
                   <div className="bg-amber-400 h-full" style={{ width: `${channelMix.marAdhocPct}%` }} />
                 </div>
-                <div className="mt-1.5 flex items-center justify-between text-[9px] text-on-surface-dim font-mono">
-                  <span>INT {channelMix.intPct}%</span>
-                  <span>DOM {channelMix.domPct}%</span>
-                  <span>SEA {channelMix.seaPct}%</span>
-                  <span>MAR/AH {channelMix.marAdhocPct}%</span>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-on-surface-dim font-mono font-semibold">
+                  <span className="text-sky-400">INT {channelMix.intPct}%</span>
+                  <span className="text-cyan-400">DOM {channelMix.domPct}%</span>
+                  <span className="text-indigo-400">SEA {channelMix.seaPct}%</span>
+                  <span className="text-amber-400">MAR/AH {channelMix.marAdhocPct}%</span>
                 </div>
               </>
             ) : (
-              <div className="mt-2.5 text-[10px] text-on-surface-dim font-mono">
+              <div className="mt-2.5 text-xs text-on-surface-dim font-mono">
                 LFS / AFS Daily Avg: {fmtCompact(engine.projectedSales.dailyAvgLiters)} L/day
               </div>
             )}
@@ -453,20 +469,26 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
         </div>
 
         {/* KPI 4: Today's Uplift & Hydrant Service Tank */}
-        <div className="card-premium p-5 flex flex-col justify-between gap-3">
+        <div className={`card-premium p-5 bg-gradient-to-br via-surface to-surface border border-t-4 flex flex-col justify-between gap-3 ${
+          engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE'
+            ? 'from-rose-500/[0.14] border-rose-500/35 border-t-rose-500'
+            : 'from-emerald-500/[0.14] border-emerald-500/35 border-t-emerald-500'
+        }`}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-dim">
+              <div className={`text-xs font-extrabold uppercase tracking-wider ${
+                engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'text-rose-400' : 'text-emerald-400'
+              }`}>
                 {engine.activeServiceTank ? 'Service Tank & Today' : "Today's Uplift"}
               </div>
-              <div className="text-xs text-on-surface-dim/80 mt-0.5 truncate">
+              <div className="text-xs lg:text-sm text-on-surface-dim/85 mt-0.5 truncate">
                 {engine.activeServiceTank ? engine.activeServiceTank.name : `${engine.selectedFuelType} Outflow`}
               </div>
             </div>
-            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 font-mono ${
+            <span className={`px-2.5 py-1 rounded-full text-[11px] lg:text-xs font-bold border shrink-0 font-mono ${
               engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE'
                 ? 'bg-error/15 text-error border-error/30'
-                : 'bg-emerald-500/15 text-emerald-500 border-emerald-500/25'
+                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
             }`}>
               {engine.activeServiceTank
                 ? (engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'SWITCH DUE' : `${engine.serviceTankHoursRemaining}h LEFT`)
@@ -476,15 +498,15 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
           <div>
             <div className="flex items-baseline justify-between gap-2">
-              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-emerald-500">
+              <div className="text-3xl sm:text-4xl font-black font-mono tracking-tight text-emerald-400">
                 {fmtCompact(engine.todayDeliveredLiters)}
-                <span className="text-sm font-bold text-on-surface-dim ml-1">L</span>
+                <span className="text-sm lg:text-base font-bold text-on-surface-dim ml-1">L</span>
               </div>
               <div className="text-right">
-                <div className="text-xs font-mono font-bold text-on-surface">
+                <div className="text-sm lg:text-base font-mono font-bold text-on-surface">
                   Rem: {fmtCompact(engine.todayRemainingScheduledLiters)} L
                 </div>
-                <div className="text-[10px] text-on-surface-dim">
+                <div className="text-xs text-on-surface-dim">
                   {engine.projectedSwitchHour ? `Switch ~${engine.projectedSwitchHour}` : `${engine.todayProgressPercent}% delivered`}
                 </div>
               </div>
@@ -497,13 +519,13 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               />
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-on-surface-dim">
+            <div className="mt-2.5 flex items-center justify-between text-[11px] lg:text-xs font-mono text-on-surface-dim">
               {engine.selectedFuelType === FuelType.JET_A1 ? (
                 <>
-                  <span>ITP {fmtCompact(engine.todayIntoPlane)}</span>
-                  <span>SEA {fmtCompact(engine.todaySeaplane)}</span>
-                  <span>MAR {fmtCompact(engine.todayMarineLoading)}</span>
-                  <span>{engine.operationalDispensersCount}HD/{engine.operationalRefuellersCount}RF</span>
+                  <span className="text-sky-400">ITP {fmtCompact(engine.todayIntoPlane)}</span>
+                  <span className="text-cyan-400">SEA {fmtCompact(engine.todaySeaplane)}</span>
+                  <span className="text-amber-400">MAR {fmtCompact(engine.todayMarineLoading)}</span>
+                  <span className="text-emerald-400">{engine.operationalDispensersCount}HD/{engine.operationalRefuellersCount}RF</span>
                 </>
               ) : (
                 <>
@@ -540,14 +562,14 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     {alert.severity === 'critical' ? <ShieldAlert className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-on-surface">{alert.title}</div>
-                    <p className="text-[11px] text-on-surface-dim mt-0.5 leading-relaxed">{alert.message}</p>
+                    <div className="text-xs lg:text-sm font-bold text-on-surface">{alert.title}</div>
+                    <p className="text-xs lg:text-[13px] text-on-surface-dim mt-0.5 leading-relaxed">{alert.message}</p>
                   </div>
                 </div>
                 {alert.targetView && setActiveView && (
                   <button
                     onClick={() => navTo(alert.targetView)}
-                    className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-xl bg-surface border border-outline text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors whitespace-nowrap"
+                    className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-xl bg-surface border border-outline text-xs font-bold text-primary hover:bg-primary/10 transition-colors whitespace-nowrap"
                   >
                     {alert.actionLabel}
                   </button>
@@ -770,7 +792,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
           </ResponsiveContainer>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/60 text-[11px] text-on-surface-dim">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/60 text-xs lg:text-[13px] text-on-surface-dim">
           <span>
             {heroChartMode === 'runway'
               ? 'Usable Jet A-1 runway excludes tank bottoms & TK-106 recovery. Confirmed future tanker arrivals are shown in green.'
@@ -844,10 +866,10 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               <div className="xl:col-span-7 card-premium p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-on-surface">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface">
                       Projected Daily Sales ({engine.forecastDaysCount} Days)
                     </h3>
-                    <p className="text-xs text-on-surface-dim mt-0.5">
+                    <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                       Scheduled flights (historical backlog calibrated) + Seaplane + Marine Loading + Ad-Hoc
                     </p>
                   </div>
@@ -951,7 +973,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/50 text-[10px] font-mono text-on-surface-dim">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/50 text-xs font-mono text-on-surface-dim">
                       <span>
                         Non-scheduled baseline: Seaplane {fmtCompact(engine.effectiveSeaplaneDailyAvg)}/d · Ad-Hoc {fmtCompact(engine.effectiveAdhocDailyAvg)}/d · Marine {fmtCompact(engine.effectiveMarineDailyAvg)}/d
                       </span>
@@ -969,29 +991,29 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               <div className="xl:col-span-5 card-premium p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-on-surface flex items-center gap-1.5">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-1.5">
                       Top Carriers by Projected Uplift
                     </h3>
-                    <p className="text-xs text-on-surface-dim mt-0.5">
+                    <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                       Next {engine.forecastDaysCount}d · Historical avg/flt × active schedule frequency
                     </p>
                   </div>
                 </div>
 
                 {engine.topAirlinesSummary.length === 0 ? (
-                  <div className="py-10 text-center text-xs text-on-surface-dim">
+                  <div className="py-10 text-center text-xs lg:text-sm text-on-surface-dim">
                     {engine.selectedFuelType === FuelType.JET_A1
                       ? 'No scheduled Jet A-1 carriers found in the selected window.'
                       : 'Carrier breakdown applies to Jet A-1 aviation schedules.'}
                   </div>
                 ) : (
-                  <div className="space-y-2.5 max-h-[295px] overflow-y-auto custom-scrollbar pr-1">
+                  <div className="space-y-2.5 max-h-[320px] overflow-y-auto custom-scrollbar pr-1">
                     {engine.topAirlinesSummary.slice(0, 12).map(row => (
-                      <div key={`${row.airline}-${row.scope}`} className="p-2.5 rounded-xl bg-surface-dim/60 border border-outline/60 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-xs">
+                      <div key={`${row.airline}-${row.scope}`} className="p-3 rounded-xl bg-surface-dim/60 border border-outline/60 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-xs lg:text-sm">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="font-bold text-on-surface truncate">{row.airline}</span>
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase shrink-0 ${
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] lg:text-[11px] font-black uppercase shrink-0 ${
                               row.scope === 'DOM'
                                 ? 'bg-cyan-500/15 text-cyan-500'
                                 : 'bg-primary/15 text-primary'
@@ -1001,7 +1023,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                           </div>
                           <div className="font-mono font-bold text-on-surface shrink-0">
                             {fmtCompact(row.avgDailyUpliftLiters)} L/d
-                            <span className="text-[10px] text-on-surface-dim font-normal ml-1.5">({row.sharePercent}%)</span>
+                            <span className="text-xs text-on-surface-dim font-normal ml-1.5">({row.sharePercent}%)</span>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1011,7 +1033,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                               style={{ width: `${Math.min(100, row.sharePercent * 2.5)}%` }}
                             />
                           </div>
-                          <span className="text-[10px] font-mono text-on-surface-dim shrink-0">
+                          <span className="text-[11px] lg:text-xs font-mono text-on-surface-dim shrink-0">
                             ~{fmtCompact(row.avgPerFlightLiters)} L/flt · {row.avgDailyFlights}/d ({row.totalFlights} flts)
                           </span>
                         </div>
@@ -1020,7 +1042,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   </div>
                 )}
 
-                <div className="text-[10px] text-on-surface-dim flex items-center gap-1.5 pt-1 border-t border-outline/50">
+                <div className="text-xs text-on-surface-dim flex items-center gap-1.5 pt-1 border-t border-outline/50">
                   <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
                   <span>Calibrated from MACL historical refueling backlog (reflects actual airline tankering).</span>
                 </div>
@@ -1039,11 +1061,11 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     <Plane className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-2">
                       Today&apos;s Live Flight Fuel Queue ({engine.liveFlightDemandFeed.length} Flights)
                       {showLiveFlightQueue ? <ChevronUp className="w-4 h-4 text-on-surface-dim" /> : <ChevronDown className="w-4 h-4 text-on-surface-dim" />}
                     </h3>
-                    <p className="text-xs text-on-surface-dim">
+                    <p className="text-xs lg:text-sm text-on-surface-dim">
                       Live FIDS, Into-Plane, Domestic &amp; Ad-Hoc planned vs actual uplift variance
                     </p>
                   </div>
@@ -1087,18 +1109,18 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                 <div className="overflow-x-auto -mx-5 sm:mx-0">
                   <table className="w-full text-left border-collapse min-w-[740px]">
                     <thead>
-                      <tr className="border-b border-outline text-[10px] font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
-                        <th className="py-2.5 px-3">Flight / Scope</th>
-                        <th className="py-2.5 px-3">Destination</th>
-                        <th className="py-2.5 px-3">Aircraft</th>
-                        <th className="py-2.5 px-3">STD / Stand</th>
-                        <th className="py-2.5 px-3 text-right">Planned (L)</th>
-                        <th className="py-2.5 px-3 text-right">Actual (L)</th>
-                        <th className="py-2.5 px-3 text-right">Variance</th>
-                        <th className="py-2.5 px-3 text-right">Status</th>
+                      <tr className="border-b border-outline text-[11px] lg:text-xs font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
+                        <th className="py-3 px-3.5">Flight / Scope</th>
+                        <th className="py-3 px-3.5">Destination</th>
+                        <th className="py-3 px-3.5">Aircraft</th>
+                        <th className="py-3 px-3.5">STD / Stand</th>
+                        <th className="py-3 px-3.5 text-right">Planned (L)</th>
+                        <th className="py-3 px-3.5 text-right">Actual (L)</th>
+                        <th className="py-3 px-3.5 text-right">Variance</th>
+                        <th className="py-3 px-3.5 text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-outline/50 text-xs">
+                    <tbody className="divide-y divide-outline/50 text-xs lg:text-sm">
                       {filteredFlightFeed.length === 0 ? (
                         <tr>
                           <td colSpan={8} className="py-8 text-center text-on-surface-dim">
@@ -1191,15 +1213,15 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               <div className="card-premium p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-2">
                       <Droplets className="w-4 h-4 text-sky-500" />
                       New Fuel Farm (NFF) Main Tanks — Stock &amp; Available Ullage
                     </h3>
-                    <p className="text-xs text-on-surface-dim mt-0.5">
+                    <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                       Primary tanker receiving capacity across {engine.nffSummary.tankCount} NFF main tanks ({fmtCompact(engine.nffSummary.capacityLiters)} L total capacity)
                     </p>
                   </div>
-                  <div className="flex items-center gap-3 text-xs font-mono">
+                  <div className="flex items-center gap-3 text-xs lg:text-sm font-mono">
                     <span className="px-3 py-1 rounded-xl bg-sky-500/10 text-sky-500 border border-sky-500/25 font-bold">
                       Available Ullage: {fmtCompact(engine.nffSummary.ullageLiters)} L ({engine.nffSummary.freePercent}%)
                     </span>
@@ -1218,7 +1240,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   {engine.nffSummary.tanks.map(tank => (
                     <div
                       key={tank.id}
-                      className={`p-4 rounded-2xl border space-y-2.5 ${
+                      className={`p-4 lg:p-5 rounded-2xl border space-y-3 ${
                         tank.isIsolated
                           ? 'bg-error/[0.05] border-error/30 opacity-75'
                           : tank.isServiceTank
@@ -1227,24 +1249,24 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-on-surface">{tank.name}</span>
+                        <span className="text-sm lg:text-base font-black text-on-surface">{tank.name}</span>
                         {tank.isIsolated ? (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-error/15 text-error">ISOLATED</span>
+                          <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-error/15 text-error">ISOLATED</span>
                         ) : tank.isServiceTank ? (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-primary/15 text-primary">SERVICE TANK</span>
+                          <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-primary/15 text-primary">SERVICE TANK</span>
                         ) : (
-                          <span className="text-[9px] font-bold uppercase px-2 py-0.5 rounded-full bg-surface text-on-surface-dim border border-outline">STANDBY</span>
+                          <span className="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-surface text-on-surface-dim border border-outline">STANDBY</span>
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
+                      <div className="grid grid-cols-2 gap-2 font-mono">
                         <div>
-                          <div className="text-[9px] uppercase text-on-surface-dim">Usable Stock</div>
-                          <div className="text-base font-black text-on-surface">{fmtCompact(tank.usableLiters)} L</div>
+                          <div className="text-[11px] lg:text-xs uppercase font-bold text-on-surface-dim">Usable Stock</div>
+                          <div className="text-lg lg:text-xl font-black text-on-surface mt-0.5">{fmtCompact(tank.usableLiters)} L</div>
                         </div>
                         <div className="text-right">
-                          <div className="text-[9px] uppercase text-sky-500">Available Ullage</div>
-                          <div className="text-base font-black text-sky-500">{fmtCompact(tank.ullageLiters)} L</div>
+                          <div className="text-[11px] lg:text-xs uppercase font-bold text-sky-500">Available Ullage</div>
+                          <div className="text-lg lg:text-xl font-black text-sky-500 mt-0.5">{fmtCompact(tank.ullageLiters)} L</div>
                         </div>
                       </div>
 
@@ -1255,7 +1277,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                         />
                       </div>
 
-                      <div className="flex justify-between text-[10px] font-mono text-on-surface-dim">
+                      <div className="flex justify-between text-xs font-mono text-on-surface-dim">
                         <span>Gross: {fmtCompact(tank.grossLiters)} L ({tank.fillPercent}%)</span>
                         <span>Cap: {fmtCompact(tank.capacityLiters)} L</span>
                       </div>
@@ -1270,10 +1292,10 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               <div className="xl:col-span-6 card-premium p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-on-surface">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface">
                       Full Depot Inventory ({engine.selectedFuelType})
                     </h3>
-                    <p className="text-xs text-on-surface-dim mt-0.5">
+                    <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                       Excludes tank bottoms ({fmtCompact(engine.deadStockVolume)} L) &amp; recovery ({fmtCompact(engine.recoveryTankVolume)} L)
                     </p>
                   </div>
@@ -1281,11 +1303,11 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
 
                 <div className="space-y-2.5">
                   {engine.tankFarmBreakdown.map(zone => (
-                    <div key={zone.zone} className="p-3.5 rounded-2xl bg-surface-dim/60 border border-outline/70 space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs">
+                    <div key={zone.zone} className="p-3.5 lg:p-4 rounded-2xl bg-surface-dim/60 border border-outline/70 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs lg:text-sm">
                         <div>
                           <span className="font-bold text-on-surface">{zone.zone}</span>
-                          <span className="text-[11px] text-on-surface-dim ml-2">({zone.tankCount} units)</span>
+                          <span className="text-xs text-on-surface-dim ml-2">({zone.tankCount} units)</span>
                         </div>
                         <div className="font-mono font-bold text-on-surface">
                           {fmtCompact(zone.usableLiters)} L usable
@@ -1298,7 +1320,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                           style={{ width: `${zone.fillPercent}%` }}
                         />
                       </div>
-                      <div className="flex justify-between text-[10px] font-mono text-on-surface-dim">
+                      <div className="flex justify-between text-xs font-mono text-on-surface-dim">
                         <span>Gross: {fmtCompact(zone.grossLiters)} L ({zone.fillPercent}%)</span>
                         <span>Ullage: {fmtCompact(zone.ullageLiters)} L</span>
                       </div>
@@ -1311,11 +1333,11 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               <div className="xl:col-span-6 card-premium p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                    <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-2">
                       <Ship className="w-4 h-4 text-emerald-500" />
                       Upcoming Tanker Arrivals
                     </h3>
-                    <p className="text-xs text-on-surface-dim mt-0.5">
+                    <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                       Active &amp; future vessels checked against NFF receiving ullage (ASTM {engine.litersPerMt} L/MT)
                     </p>
                   </div>
@@ -1341,39 +1363,39 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   <div className="overflow-x-auto -mx-5 sm:mx-0">
                     <table className="w-full text-left border-collapse min-w-[500px]">
                       <thead>
-                        <tr className="border-b border-outline text-[10px] font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
-                          <th className="py-2.5 px-3">Vessel</th>
-                          <th className="py-2.5 px-3">ETA (MVT)</th>
-                          <th className="py-2.5 px-3 text-right">Parcel</th>
-                          <th className="py-2.5 px-3 text-right">NFF Ullage on ETA</th>
-                          <th className="py-2.5 px-3 text-right">Status</th>
+                        <tr className="border-b border-outline text-[11px] lg:text-xs font-bold uppercase tracking-wider text-on-surface-dim bg-surface-dim/40">
+                          <th className="py-3 px-3.5">Vessel</th>
+                          <th className="py-3 px-3.5">ETA (MVT)</th>
+                          <th className="py-3 px-3.5 text-right">Parcel</th>
+                          <th className="py-3 px-3.5 text-right">NFF Ullage on ETA</th>
+                          <th className="py-3 px-3.5 text-right">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-outline/50 text-xs">
+                      <tbody className="divide-y divide-outline/50 text-xs lg:text-sm">
                         {engine.upcomingShipments.map(ship => (
                           <tr key={ship.id} className="hover:bg-surface-dim/40">
-                            <td className="py-3 px-3">
+                            <td className="py-3 px-3.5">
                               <div className="font-bold text-on-surface">{ship.vessel}</div>
-                              <div className="text-[10px] font-mono text-on-surface-dim">{ship.shipmentNo}</div>
+                              <div className="text-xs font-mono text-on-surface-dim">{ship.shipmentNo}</div>
                             </td>
-                            <td className="py-3 px-3 font-mono">
+                            <td className="py-3 px-3.5 font-mono">
                               <div className="font-semibold text-on-surface">{ship.adjustedArrivalDate}</div>
-                              <div className="text-[10px] text-primary font-bold">in {ship.etaDays} days</div>
+                              <div className="text-xs text-primary font-bold">in {ship.etaDays} days</div>
                             </td>
-                            <td className="py-3 px-3 text-right font-mono">
+                            <td className="py-3 px-3.5 text-right font-mono">
                               <div className="font-bold text-on-surface">{fmtCompact(ship.quantityLiters)} L</div>
-                              <div className="text-[10px] text-on-surface-dim">{ship.orderQtyMt.toLocaleString()} MT</div>
+                              <div className="text-xs text-on-surface-dim">{ship.orderQtyMt.toLocaleString()} MT</div>
                             </td>
-                            <td className="py-3 px-3 text-right font-mono">
+                            <td className="py-3 px-3.5 text-right font-mono">
                               <span className={ship.ullageRisk ? 'text-error font-bold' : 'text-emerald-500 font-semibold'}>
                                 {fmtCompact(ship.projectedUllageOnArrival)} L
                               </span>
-                              <div className={`text-[10px] font-bold ${ship.ullageRisk ? 'text-error' : 'text-emerald-500/80'}`}>
+                              <div className={`text-xs font-bold ${ship.ullageRisk ? 'text-error' : 'text-emerald-500/80'}`}>
                                 {ship.ullageRisk ? 'Ullage Tight' : 'Fits Safely'}
                               </div>
                             </td>
-                            <td className="py-3 px-3 text-right">
-                              <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                            <td className="py-3 px-3.5 text-right">
+                              <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase ${
                                 ship.status === 'CONFIRMED' || ship.status === 'DISCHARGING'
                                   ? 'bg-emerald-500/15 text-emerald-500'
                                   : ship.status === 'DELAYED'
@@ -1410,30 +1432,30 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
             <div className="card-premium p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-black text-on-surface">Replenishment Planning Worksheet</h3>
-                  <p className="text-xs text-on-surface-dim mt-0.5">
+                  <h3 className="text-sm lg:text-base font-black text-on-surface">Replenishment Planning Worksheet</h3>
+                  <p className="text-xs lg:text-sm text-on-surface-dim mt-0.5">
                     Estimate required replenishment volume in Liters &amp; Metric Tons based on remaining usable stock, upcoming tankers, and target cover date
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[10px] font-bold text-on-surface-dim">
-                  <Info className="w-3 h-3 text-primary" /> Operational Advisory Only
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-xs font-bold text-on-surface-dim">
+                  <Info className="w-3.5 h-3.5 text-primary" /> Operational Advisory Only
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-dim mb-1.5">
                     Target Cover Date
                   </label>
                   <input
                     type="date"
                     value={targetDate}
                     onChange={e => setTargetDate(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs lg:text-sm text-on-surface"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-dim mb-1.5">
                     Daily Sales Rate (L/day)
                   </label>
                   <input
@@ -1441,11 +1463,11 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     inputMode="decimal"
                     value={engine.burnRateInput}
                     onChange={e => engine.setBurnRateInput(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs lg:text-sm text-on-surface"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-on-surface-dim mb-1.5">
                     Safe Reserve Buffer (L)
                   </label>
                   <input
@@ -1453,37 +1475,37 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     inputMode="decimal"
                     value={engine.customReserveInput}
                     onChange={e => engine.setCustomReserveInput(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs text-on-surface"
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-surface-dim border border-outline font-mono font-semibold text-xs lg:text-sm text-on-surface"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-1">
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Projected Sales ({diffDays}d)</div>
-                  <div className="text-lg font-mono font-black text-on-surface mt-1">
+                <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-xs font-bold uppercase text-on-surface-dim">Projected Sales ({diffDays}d)</div>
+                  <div className="text-xl lg:text-2xl font-mono font-black text-on-surface mt-1.5">
                     {fmtCompact(projectedConsumption)} L
                   </div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Upcoming Tankers ({diffDays}d)</div>
-                  <div className="text-lg font-mono font-black text-emerald-500 mt-1">
+                <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-xs font-bold uppercase text-on-surface-dim">Upcoming Tankers ({diffDays}d)</div>
+                  <div className="text-xl lg:text-2xl font-mono font-black text-emerald-500 mt-1.5">
                     +{fmtCompact(incomingBeforeTarget)} L
                   </div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                  <div className="text-[10px] font-bold uppercase text-on-surface-dim">Proj. Stock on {targetDate}</div>
-                  <div className={`text-lg font-mono font-black mt-1 ${projectedStockAtTarget < parsedReserve ? 'text-error' : 'text-on-surface'}`}>
+                <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                  <div className="text-xs font-bold uppercase text-on-surface-dim">Proj. Stock on {targetDate}</div>
+                  <div className={`text-xl lg:text-2xl font-mono font-black mt-1.5 ${projectedStockAtTarget < parsedReserve ? 'text-error' : 'text-on-surface'}`}>
                     {fmtCompact(projectedStockAtTarget)} L
                   </div>
                 </div>
-                <div className="p-3.5 rounded-2xl bg-primary/[0.08] border border-primary/25">
-                  <div className="text-[10px] font-bold uppercase text-primary">Suggested Replenishment</div>
-                  <div className="text-lg font-mono font-black text-primary mt-1">
+                <div className="p-4 rounded-2xl bg-primary/[0.08] border border-primary/25">
+                  <div className="text-xs font-bold uppercase text-primary">Suggested Replenishment</div>
+                  <div className="text-xl lg:text-2xl font-mono font-black text-primary mt-1.5">
                     {advisoryOrderLiters > 0 ? `${fmtCompact(advisoryOrderLiters)} L` : 'Sufficient'}
                   </div>
                   {advisoryOrderLiters > 0 && (
-                    <div className="text-[10px] font-mono text-on-surface-dim">≈ {advisoryOrderMt.toLocaleString()} MT</div>
+                    <div className="text-xs font-mono text-on-surface-dim mt-0.5">≈ {advisoryOrderMt.toLocaleString()} MT</div>
                   )}
                 </div>
               </div>
@@ -1677,45 +1699,45 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
               </div>
 
               <div className="xl:col-span-5 card-premium p-5 space-y-4">
-                <h3 className="text-sm font-black text-on-surface flex items-center gap-2">
+                <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-2">
                   <Layers className="w-4 h-4 text-cyan-500" />
                   Bowser Bridging, QC &amp; Shift Readiness
                 </h3>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Bowser Onboard</div>
-                    <div className="text-lg font-mono font-black text-primary mt-1">
+                  <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-xs font-bold uppercase text-on-surface-dim">Bowser Onboard</div>
+                    <div className="text-xl lg:text-2xl font-mono font-black text-primary mt-1">
                       {fmtCompact(engine.mobileUsableStock)} L
                     </div>
-                    <div className="text-[10px] text-on-surface-dim">{engine.operationalRefuellersCount} active RF</div>
+                    <div className="text-xs text-on-surface-dim mt-0.5">{engine.operationalRefuellersCount} active RF</div>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Next 6h RF Demand</div>
-                    <div className="text-lg font-mono font-black text-amber-500 mt-1">
+                  <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-xs font-bold uppercase text-on-surface-dim">Next 6h RF Demand</div>
+                    <div className="text-xl lg:text-2xl font-mono font-black text-amber-500 mt-1">
                       {fmtCompact(engine.upcomingRefuellerDemandNext6h)} L
                     </div>
-                    <div className="text-[10px] text-on-surface-dim">{engine.upcomingRefuellerFlightsNext6h} bowser flts</div>
+                    <div className="text-xs text-on-surface-dim mt-0.5">{engine.upcomingRefuellerFlightsNext6h} bowser flts</div>
                   </div>
-                  <div className="p-3.5 rounded-2xl bg-surface-dim border border-outline">
-                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">Shift Crew / Delays</div>
-                    <div className="text-lg font-mono font-black text-on-surface mt-1">
+                  <div className="p-4 rounded-2xl bg-surface-dim border border-outline">
+                    <div className="text-xs font-bold uppercase text-on-surface-dim">Shift Crew / Delays</div>
+                    <div className="text-xl lg:text-2xl font-mono font-black text-on-surface mt-1">
                       {engine.activeShiftCrewCount}
-                      <span className="text-xs font-normal text-on-surface-dim mx-1">/</span>
+                      <span className="text-sm font-normal text-on-surface-dim mx-1">/</span>
                       <span className={engine.todayFuelDelaysCount > 0 ? 'text-error' : 'text-emerald-500'}>
                         {engine.todayFuelDelaysCount} C31
                       </span>
                     </div>
-                    <div className="text-[10px] text-on-surface-dim">Today bridging: {fmtCompact(engine.todayBridgingInternal)} L</div>
+                    <div className="text-xs text-on-surface-dim mt-0.5">Today bridging: {fmtCompact(engine.todayBridgingInternal)} L</div>
                   </div>
-                  <div className={`p-3.5 rounded-2xl border ${
+                  <div className={`p-4 rounded-2xl border ${
                     engine.bowserBridgingDeficitNext6h > 0 ? 'bg-error/10 border-error/35' : 'bg-emerald-500/10 border-emerald-500/25'
                   }`}>
-                    <div className="text-[10px] font-bold uppercase text-on-surface-dim">6h Bridging Status</div>
-                    <div className={`text-lg font-mono font-black mt-1 ${engine.bowserBridgingDeficitNext6h > 0 ? 'text-error' : 'text-emerald-500'}`}>
+                    <div className="text-xs font-bold uppercase text-on-surface-dim">6h Bridging Status</div>
+                    <div className={`text-xl lg:text-2xl font-mono font-black mt-1 ${engine.bowserBridgingDeficitNext6h > 0 ? 'text-error' : 'text-emerald-500'}`}>
                       {engine.bowserBridgingDeficitNext6h > 0 ? `${fmtCompact(engine.bowserBridgingDeficitNext6h)} L` : 'COVERED'}
                     </div>
-                    <div className="text-[10px] text-on-surface-dim">
+                    <div className="text-xs text-on-surface-dim mt-0.5">
                       {engine.qcHeldUnitIds.length > 0 ? `QC Hold: ${engine.qcHeldUnitIds.join(', ')}` : 'All QC checks clear'}
                     </div>
                   </div>

@@ -5,6 +5,12 @@ import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { FuelType, UserRole } from '../types';
 import { serverTimeService } from '../services/serverTimeService';
+import { preloadCalibrationData, lookupVolume, lookupVolumeSync, lookupDipSync } from '../services/calibrationService';
+import {
+  MARINE_DISCHARGE_STORAGE_KEY,
+  notifyMarineDischargesUpdated,
+  normalizeMarineDischargeRecord
+} from '../utils/marineDischarges';
 
 interface DischargeLog {
     id: string;
@@ -595,6 +601,37 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
   const { notify } = useNotification();
   const { tanks, updateTankLevel, createAlert, vessels } = useOperationalData();
 
+  // Preload tank calibration tables on mount (same calibration source as Stock Management)
+  useEffect(() => {
+    preloadCalibrationData();
+  }, []);
+
+  const normalizeCalibTankId = (rawId?: string): string => {
+    if (!rawId) return '';
+    const lower = rawId.trim().toLowerCase();
+    if (lower.startsWith('tk-')) return lower.replace('tk-', 'tk');
+    return lower;
+  };
+
+  const computeTableVolumeKl = (tankId: string, dipMm: number): string | null => {
+    const calibId = normalizeCalibTankId(tankId);
+    const matchedTank = (tanks || []).find(
+      t => t.id === tankId || normalizeCalibTankId(t.id) === calibId
+    );
+    const calibratedLiters = calibId ? lookupVolumeSync(calibId, dipMm) : null;
+    if (calibratedLiters !== null) {
+      return (calibratedLiters / 1000).toFixed(3);
+    }
+    if (matchedTank && matchedTank.capacity > 0) {
+      // Exact same fallback formula as Stock Management, expressed in KL
+      const heightCm = dipMm / 10;
+      const factor = matchedTank.capacity / 400;
+      const calculatedLiters = Math.min(matchedTank.capacity, Math.round(heightCm * factor));
+      return (calculatedLiters / 1000).toFixed(3);
+    }
+    return null;
+  };
+
   // Tab selector: JETA1 vs MGO vs PETROL
   const [reportType, setReportType] = useState<'JETA1' | 'MGO' | 'PETROL'>('JETA1');
 
@@ -676,39 +713,21 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
   const [success, setSuccess] = useState(false);
   const [logs, setLogs] = useState<DischargeLog[]>(() => {
     try {
-      const saved = typeof window !== 'undefined' ? localStorage.getItem('fms_marine_discharge_logs') : null;
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return [
-      {
-        id: 'sh-jet-18',
-        vessel: 'MT ALIMAS',
-        bol: 'NS/SHIP-JET A-1/2026/18',
-        product: FuelType.JET_A1,
-        quantity: 17001.051,
-        date: '2026-05-26',
-        status: 'COMPLETED',
-        tankName: 'TK-101 / TK-103',
-        isDetailedReport: true,
-        reportType: 'JETA1',
-        summary: {
-          totalObservedVolume: 21915.641,
-          totalVolume15: 21653.935,
-          metricTonsAir: 16994.066,
-          usBarrels: 136267,
-          longTons: 16725.661
-        }
+      const saved = typeof window !== 'undefined' ? localStorage.getItem(MARINE_DISCHARGE_STORAGE_KEY) : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
       }
-    ];
+    } catch {}
+    return [];
   });
   const [receiptLog, setReceiptLog] = useState<ReceiptData | null>(null);
 
-  // Sync logs to localStorage
+  // Sync logs to localStorage and notify Log History / Fuel Reports / Executive Module
   useEffect(() => {
     try {
-      if (logs.length > 0) {
-        localStorage.setItem('fms_marine_discharge_logs', JSON.stringify(logs));
-      }
+      localStorage.setItem(MARINE_DISCHARGE_STORAGE_KEY, JSON.stringify(logs));
+      notifyMarineDischargesUpdated();
     } catch {}
   }, [logs]);
 
@@ -735,6 +754,87 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
     }
   };
 
+  const handleSelectTank = (
+    report: 'JETA1' | 'MGO' | 'PETROL',
+    tankKey: 'tank1' | 'tank2',
+    selectedTankId: string
+  ) => {
+    const setter = report === 'JETA1' ? setJetA1Tanks : (report === 'MGO' ? setMgoTanks : setPetrolTanks);
+    const matchedTank = (tanks || []).find(t => t.id === selectedTankId);
+
+    setter(prev => {
+      const currentBefore = prev[tankKey].before;
+      const currentAfter = prev[tankKey].after;
+
+      if (!matchedTank) {
+        return {
+          ...prev,
+          [tankKey]: {
+            before: { ...currentBefore, tankId: selectedTankId },
+            after: { ...currentAfter, tankId: selectedTankId },
+          }
+        };
+      }
+
+      const currentLiters = Number(matchedTank.currentLevel) || 0;
+      const calibId = normalizeCalibTankId(matchedTank.id);
+      const dipMm = lookupDipSync(calibId, currentLiters, matchedTank.capacity);
+      const tableVolKl = (currentLiters / 1000).toFixed(3);
+
+      const updatedBefore = {
+        ...currentBefore,
+        tankId: selectedTankId,
+        grossDip: currentLiters > 0 ? String(dipMm) : '0',
+        tableVolume: tableVolKl,
+        roofCorrection: currentBefore.roofCorrection || '0',
+        waterDip: currentBefore.waterDip || '0',
+        waterQuantity: currentBefore.waterQuantity || '0',
+        lineQuantity: currentBefore.lineQuantity || '0',
+      };
+
+      // If AFTER already has a gross dip entered, recalculate its KL volume against the newly selected tank
+      const updatedAfter = { ...currentAfter, tankId: selectedTankId };
+      const afterDipNum = parseFloat(updatedAfter.grossDip);
+      if (!isNaN(afterDipNum) && afterDipNum > 0) {
+        const recalculatedKl = computeTableVolumeKl(selectedTankId, afterDipNum);
+        if (recalculatedKl !== null) {
+          updatedAfter.tableVolume = recalculatedKl;
+        }
+      }
+
+      return {
+        ...prev,
+        [tankKey]: {
+          before: updatedBefore,
+          after: updatedAfter,
+        }
+      };
+    });
+
+    // If calibration JSON wasn't cached yet on first mount, warm it and refine grossDip asynchronously
+    if (matchedTank) {
+      const calibId = normalizeCalibTankId(matchedTank.id);
+      const currentLiters = Number(matchedTank.currentLevel) || 0;
+      lookupVolume(calibId, 0).then(cached => {
+        if (cached === null) return;
+        const refinedDip = lookupDipSync(calibId, currentLiters, matchedTank.capacity);
+        setter(prev => {
+          if (prev[tankKey].before.tankId !== selectedTankId) return prev;
+          return {
+            ...prev,
+            [tankKey]: {
+              ...prev[tankKey],
+              before: {
+                ...prev[tankKey].before,
+                grossDip: currentLiters > 0 ? String(refinedDip) : '0',
+              }
+            }
+          };
+        });
+      });
+    }
+  };
+
   const handleMeasurementChange = (
     report: 'JETA1' | 'MGO' | 'PETROL',
     tankKey: 'tank1' | 'tank2',
@@ -744,9 +844,29 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
   ) => {
     const setter = report === 'JETA1' ? setJetA1Tanks : (report === 'MGO' ? setMgoTanks : setPetrolTanks);
     const productType = report === 'JETA1' ? FuelType.JET_A1 : (report === 'MGO' ? FuelType.DIESEL : FuelType.PETROL);
+    let asyncDipLookup: { tankId: string; dipMm: number } | null = null;
     
     setter(prev => {
       const updatedPhase = { ...prev[tankKey][phase], [field]: value };
+
+      // Auto-calculate Table Volume (KL) when Gross Dip (mm) is entered using Stock Management calibration lookup
+      if (field === 'grossDip') {
+        const trimmed = value.trim();
+        const dipMm = parseFloat(trimmed);
+        if (!trimmed || isNaN(dipMm) || dipMm <= 0) {
+          updatedPhase.tableVolume = trimmed === '0' ? '0.000' : '';
+        } else {
+          const activeTankId = updatedPhase.tankId || prev[tankKey].before.tankId || '';
+          const computedKl = computeTableVolumeKl(activeTankId, dipMm);
+          if (computedKl !== null) {
+            updatedPhase.tableVolume = computedKl;
+          }
+          const calibId = normalizeCalibTankId(activeTankId);
+          if (calibId && lookupVolumeSync(calibId, dipMm) === null) {
+            asyncDipLookup = { tankId: activeTankId, dipMm };
+          }
+        }
+      }
       
       // Auto-calculate density15 if observed density or lab temp changed (only for JETA1 and MGO)
       if (productType !== FuelType.PETROL && (field === 'densityObserved' || field === 'temperature')) {
@@ -767,6 +887,27 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
         }
       };
     });
+
+    if (asyncDipLookup) {
+      const { tankId: lookupTankId, dipMm } = asyncDipLookup as { tankId: string; dipMm: number };
+      const calibId = normalizeCalibTankId(lookupTankId);
+      lookupVolume(calibId, dipMm).then(liters => {
+        if (liters === null) return;
+        setter(prev => {
+          if (parseFloat(prev[tankKey][phase].grossDip) !== dipMm) return prev;
+          return {
+            ...prev,
+            [tankKey]: {
+              ...prev[tankKey],
+              [phase]: {
+                ...prev[tankKey][phase],
+                tableVolume: (liters / 1000).toFixed(3),
+              }
+            }
+          };
+        });
+      });
+    }
   };
 
   // Perform Derived Calculations for rendering & logging
@@ -1003,6 +1144,10 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
       });
 
       // 3. Log detailed report locally
+      const tankIds = [
+        curTanks.tank1.after.tankId || curTanks.tank1.before.tankId,
+        showTank2 ? (curTanks.tank2.after.tankId || curTanks.tank2.before.tankId) : ''
+      ].filter(Boolean);
       const newLog: DischargeLog = {
         id: `d${serverTimeService.getServerEpochMs()}`,
         vessel: tankerName.toUpperCase(),
@@ -1011,7 +1156,7 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
         quantity: curCalcs.summary.metricTonsAir || curCalcs.summary.totalObservedVolume,
         date: serverTimeService.getServerDate(),
         status: 'COMPLETED',
-        tankName: curTanks.tank1.after.tankId ? curTanks.tank1.after.tankId : 'DEPOT TANK',
+        tankName: tankIds.length > 0 ? tankIds.join(' / ') : 'DEPOT TANK',
         
         isDetailedReport: true,
         reportType: reportType,
@@ -1334,32 +1479,28 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                           </td>
                           <td className="p-0 border-r border-outline/30 last:border-r-0" colSpan={2}>
                             <select 
-                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
+                              className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-center focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
+                              style={{ textAlignLast: 'center' }}
                               value={activeTanks.tank1.before.tankId}
-                              onChange={(e) => {
-                                handleMeasurementChange(reportType, 'tank1', 'before', 'tankId', e.target.value);
-                                handleMeasurementChange(reportType, 'tank1', 'after', 'tankId', e.target.value);
-                              }}
+                              onChange={(e) => handleSelectTank(reportType, 'tank1', e.target.value)}
                             >
-                              <option value="" className="bg-surface-dim text-on-surface-dim">Select Tank</option>
+                              <option value="" className="bg-surface-dim text-on-surface-dim text-center">Select Tank</option>
                               {getAvailableTanks().map(t => (
-                                <option key={t.id} value={t.id} className="bg-surface-dim text-on-surface">{t.name}</option>
+                                <option key={t.id} value={t.id} className="bg-surface-dim text-on-surface text-center">{t.name}</option>
                               ))}
                             </select>
                           </td>
                           {showTank2 && (
                             <td className="p-0 border-r border-outline/30 last:border-r-0" colSpan={2}>
                               <select 
-                                className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
+                                className="w-full bg-transparent hover:bg-surface-dim/50 focus:bg-surface-dim border-0 text-on-surface px-2.5 md:px-4 py-3 text-xs sm:text-sm md:text-[15px] font-bold text-center focus:ring-1 focus:ring-inset focus:ring-primary outline-none appearance-none transition-colors cursor-pointer"
+                                style={{ textAlignLast: 'center' }}
                                 value={activeTanks.tank2.before.tankId}
-                                onChange={(e) => {
-                                  handleMeasurementChange(reportType, 'tank2', 'before', 'tankId', e.target.value);
-                                  handleMeasurementChange(reportType, 'tank2', 'after', 'tankId', e.target.value);
-                                }}
+                                onChange={(e) => handleSelectTank(reportType, 'tank2', e.target.value)}
                               >
-                                <option value="" className="bg-surface-dim text-on-surface-dim">Select Tank</option>
+                                <option value="" className="bg-surface-dim text-on-surface-dim text-center">Select Tank</option>
                                 {getAvailableTanks().map(t => (
-                                  <option key={t.id} value={t.id} className="bg-surface-dim text-on-surface">{t.name}</option>
+                                  <option key={t.id} value={t.id} className="bg-surface-dim text-on-surface text-center">{t.name}</option>
                                 ))}
                               </select>
                             </td>
@@ -2233,25 +2374,32 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                 </div>
                 <div className="flex-1 overflow-y-auto">
                     {logs.length === 0 ? (
-                        <div className="p-10 text-center text-[10px] font-black text-on-surface-dim uppercase tracking-widest opacity-40 italic">Syncing historical logs...</div>
+                        <div className="p-10 text-center text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">No marine tanker discharges logged yet.</div>
                     ) : (
                         <div className="divide-y divide-outline">
-                            {logs.map(log => (
+                            {logs.map(log => {
+                                const norm = normalizeMarineDischargeRecord(log);
+                                return (
                                 <div key={log.id} className="p-6 hover:bg-primary/[0.02] transition-colors group">
                                     <div className="flex justify-between items-start mb-2">
-                                        <span className="text-base font-[900] text-on-surface tracking-tighter italic uppercase group-hover:text-primary transition-colors leading-tight">{log.vessel}</span>
-                                        <span className="text-[9px] font-black text-on-surface-dim opacity-30 uppercase tracking-widest shrink-0 ml-2">{log.date}</span>
+                                        <span className="text-base font-[900] text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors leading-tight">{norm.vesselName}</span>
+                                        <span className="text-[11px] font-bold font-mono text-on-surface-dim opacity-60 uppercase shrink-0 ml-2">{norm.date}</span>
                                     </div>
-                                    <div className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest mb-1">BoL: {log.bol}</div>
-                                    <div className="text-[9px] font-black text-primary uppercase tracking-widest mb-3">TANK: {log.tankName}</div>
+                                    <div className="text-xs font-bold text-on-surface-dim opacity-70 uppercase tracking-wider mb-1">BoL: {norm.shipmentNo}</div>
+                                    <div className="text-[11px] font-bold text-primary uppercase tracking-wider mb-3">TANK: {norm.tanksLabel}</div>
                                     <div className="flex justify-between items-center">
-                                        <span className={`flex items-center text-[10px] font-black uppercase tracking-widest ${log.product === FuelType.DIESEL ? 'text-amber-500' : (log.product === FuelType.PETROL ? 'text-emerald-500' : 'text-primary')}`}>
-                                            <Droplet className="w-3 h-3 mr-1.5" />
-                                            {log.product}
+                                        <span className={`flex items-center text-xs font-bold uppercase tracking-wider ${norm.product === FuelType.DIESEL ? 'text-amber-500' : (norm.product === FuelType.PETROL ? 'text-emerald-500' : 'text-primary')}`}>
+                                            <Droplet className="w-3.5 h-3.5 mr-1.5" />
+                                            {norm.product}
                                         </span>
-                                        <span className="text-lg font-[900] text-on-surface tracking-tighter italic">
-                                            {log.quantity.toLocaleString(undefined, { maximumFractionDigits: 1 })} <span className="text-[10px] opacity-20">MT</span>
-                                        </span>
+                                        <div className="text-right">
+                                            <div className="text-base font-black font-mono text-on-surface tracking-tight">
+                                                {norm.volume15Liters.toLocaleString()} <span className="text-xs opacity-60">L</span>
+                                            </div>
+                                            <div className="text-[11px] font-mono font-bold text-on-surface-dim">
+                                                {norm.quantityMt.toLocaleString(undefined, { maximumFractionDigits: 1 })} MT
+                                            </div>
+                                        </div>
                                     </div>
                                     <div className="mt-3 flex items-center justify-between">
                                         <button
@@ -2259,9 +2407,9 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                                               vessel: log.vessel,
                                               bol: log.bol,
                                               product: log.product,
-                                              quantity: log.quantity,
+                                              quantity: norm.quantityMt,
                                               date: log.date,
-                                              tankName: log.tankName,
+                                              tankName: norm.tanksLabel,
                                               observedDensity: log.observedDensity,
                                               sg: log.sg,
                                               flashPoint: log.flashPoint,
@@ -2274,28 +2422,32 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                                               tanksData: log.tanksData,
                                               summary: log.summary
                                             })}
-                                            className="flex items-center gap-1.5 text-[9px] font-black text-primary hover:text-on-surface uppercase tracking-widest transition-colors px-3 py-1.5 rounded-lg border border-primary/20 hover:border-primary/50 hover:bg-primary/5 active:scale-95"
+                                            className="flex items-center gap-1.5 text-[10px] font-black text-primary hover:text-on-surface uppercase tracking-wider transition-colors px-3 py-1.5 rounded-lg border border-primary/20 hover:border-primary/50 hover:bg-primary/5 active:scale-95"
                                         >
-                                            <FileText className="w-3 h-3" />
+                                            <FileText className="w-3.5 h-3.5" />
                                             Receipt
                                         </button>
-                                        <span className="text-[9px] font-black px-3 py-1 rounded-full bg-success/10 text-success border border-success/20 uppercase tracking-[0.2em]">
-                                            {log.status}
+                                        <span className="text-[10px] font-black px-3 py-1 rounded-full bg-success/10 text-success border border-success/20 uppercase tracking-wider">
+                                            {norm.status}
                                         </span>
                                     </div>
                                 </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     )}
                 </div>
                 <div className="p-6 border-t border-outline bg-surface-container-low/30">
                     <button
                       type="button"
-                      onClick={() => setActiveView?.('history')}
-                      className="text-[10px] font-black text-primary hover:text-on-surface uppercase tracking-[0.3em] transition-all w-full flex items-center justify-center cursor-pointer"
+                      onClick={() => {
+                        try { localStorage.setItem('fms_log_history_default_tab', 'SHIPMENTS'); } catch {}
+                        setActiveView?.('history');
+                      }}
+                      className="text-xs font-black text-primary hover:text-on-surface uppercase tracking-[0.2em] transition-all w-full flex items-center justify-center cursor-pointer"
                     >
-                        <FileText className="w-3.5 h-3.5 mr-3" />
-                        ACCESS TASK ARCHIVE
+                        <FileText className="w-4 h-4 mr-2.5" />
+                        ACCESS SHIPMENT ARCHIVE
                     </button>
                 </div>
              </div>
