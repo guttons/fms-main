@@ -31,6 +31,9 @@ import {
   Users,
   ArrowDownUp,
   BookOpen,
+  Minus,
+  Plus,
+  Check,
 } from 'lucide-react';
 import { User, EquipmentStatus } from '../types';
 import { BriefingShift, useOperationalData } from '../context/OperationalDataContext';
@@ -45,6 +48,27 @@ type TvLayoutMode = 'SPLIT' | 'AUTO_CYCLE' | 'INTL' | 'DOM' | 'FLEET';
 type TvThemeMode = 'dark_ops' | 'daylight' | 'pitch_black';
 type TvDensityMode = 'compact' | 'standard' | 'large';
 type TvScrollMode = 'SCROLL' | 'PAGED';
+type CyclePageId = 'INTL' | 'DOM' | 'FLEET';
+
+interface CyclePageSetting {
+  enabled: boolean;
+  durationSec: number;
+}
+
+type CycleConfig = Record<CyclePageId, CyclePageSetting>;
+
+const CYCLE_PAGE_ORDER: CyclePageId[] = ['INTL', 'DOM', 'FLEET'];
+const CYCLE_PAGE_LABELS: Record<CyclePageId, string> = {
+  INTL: 'International',
+  DOM: 'Domestic',
+  FLEET: 'Fleet & QC',
+};
+
+const DEFAULT_CYCLE_CONFIG: CycleConfig = {
+  INTL: { enabled: true, durationSec: 20 },
+  DOM: { enabled: true, durationSec: 15 },
+  FLEET: { enabled: true, durationSec: 12 },
+};
 
 interface ItpTvDisplayProps {
   user: User;
@@ -361,8 +385,79 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
     return () => clearInterval(interval);
   }, [isPaused]);
 
-  // Auto-cycle slide index (0 = INTL, 1 = DOM, 2 = FLEET)
-  const [cycleSlide, setCycleSlide] = useState<0 | 1 | 2>(0);
+  const [cycleConfig, setCycleConfig] = useState<CycleConfig>(() => {
+    try {
+      const saved = localStorage.getItem('fms_tv_cycle_config_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.INTL && parsed.DOM && parsed.FLEET) {
+          const merged: CycleConfig = {
+            INTL: {
+              enabled: Boolean(parsed.INTL.enabled),
+              durationSec: Math.min(180, Math.max(5, Number(parsed.INTL.durationSec) || 20)),
+            },
+            DOM: {
+              enabled: Boolean(parsed.DOM.enabled),
+              durationSec: Math.min(180, Math.max(5, Number(parsed.DOM.durationSec) || 15)),
+            },
+            FLEET: {
+              enabled: Boolean(parsed.FLEET.enabled),
+              durationSec: Math.min(180, Math.max(5, Number(parsed.FLEET.durationSec) || 12)),
+            },
+          };
+          if (merged.INTL.enabled || merged.DOM.enabled || merged.FLEET.enabled) {
+            return merged;
+          }
+        }
+      }
+    } catch {}
+    return DEFAULT_CYCLE_CONFIG;
+  });
+
+  const enabledCyclePages = useMemo<CyclePageId[]>(() => {
+    const active = CYCLE_PAGE_ORDER.filter(id => cycleConfig[id].enabled);
+    return active.length > 0 ? active : ['INTL'];
+  }, [cycleConfig]);
+
+  // Active cycle page (always stays inside enabledCyclePages)
+  const [activeCyclePage, setActiveCyclePage] = useState<CyclePageId>(() => enabledCyclePages[0] || 'INTL');
+
+  useEffect(() => {
+    if (!enabledCyclePages.includes(activeCyclePage)) {
+      setActiveCyclePage(enabledCyclePages[0]);
+    }
+  }, [enabledCyclePages, activeCyclePage]);
+
+  const toggleCyclePage = useCallback((pageId: CyclePageId) => {
+    setCycleConfig(prev => {
+      const currentlyEnabled = CYCLE_PAGE_ORDER.filter(id => prev[id].enabled);
+      // Always keep at least 1 page enabled
+      if (prev[pageId].enabled && currentlyEnabled.length <= 1) return prev;
+      return {
+        ...prev,
+        [pageId]: { ...prev[pageId], enabled: !prev[pageId].enabled },
+      };
+    });
+  }, []);
+
+  const adjustCycleDuration = useCallback((pageId: CyclePageId, deltaSec: number) => {
+    setCycleConfig(prev => ({
+      ...prev,
+      [pageId]: {
+        ...prev[pageId],
+        durationSec: Math.min(180, Math.max(5, prev[pageId].durationSec + deltaSec)),
+      },
+    }));
+  }, []);
+
+  const applyCyclePreset = useCallback((preset: 'INT_DOM' | 'ALL') => {
+    setCycleConfig(prev => ({
+      INTL: { ...prev.INTL, enabled: true },
+      DOM: { ...prev.DOM, enabled: true },
+      FLEET: { ...prev.FLEET, enabled: preset === 'ALL' },
+    }));
+  }, []);
+
   // Independent FIDS page indices (used when scrollMode === 'PAGED')
   const [intlPage, setIntlPage] = useState<number>(0);
   const [domPage, setDomPage] = useState<number>(0);
@@ -391,8 +486,9 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
       localStorage.setItem('fms_tv_scroll_mode', scrollMode);
       localStorage.setItem('fms_tv_theme', tvTheme);
       localStorage.setItem('fms_tv_density', density);
+      localStorage.setItem('fms_tv_cycle_config_v1', JSON.stringify(cycleConfig));
     } catch {}
-  }, [layoutMode, scrollMode, tvTheme, density]);
+  }, [layoutMode, scrollMode, tvTheme, density, cycleConfig]);
 
   // Live operational data
   const data = useItpTvData(user, epochMs, shiftOverride, scopeMode);
@@ -441,15 +537,15 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
     };
   }, []);
 
-  // Periodic live data refresh (FIDS every 60s, full operational sync every 120s)
+  // Periodic live data refresh (FIDS every 60s, full operational sync every 120s, weather every 5m)
   const handleManualRefresh = useCallback(async () => {
     setIsSyncing(true);
     try {
-      await Promise.all([refreshExternalFlights?.(), refreshData?.()]);
+      await Promise.all([refreshExternalFlights?.(), refreshData?.(), weather.refreshWeather?.()]);
       setLastRefreshTime(mvtTimeWithSeconds);
     } catch {}
     setTimeout(() => setIsSyncing(false), 600);
-  }, [refreshExternalFlights, refreshData, mvtTimeWithSeconds]);
+  }, [refreshExternalFlights, refreshData, weather.refreshWeather, mvtTimeWithSeconds]);
 
   useEffect(() => {
     const fidsTimer = setInterval(() => {
@@ -565,25 +661,35 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
 
   // Determine which decks are shown
   const showIntlDeck =
-    layoutMode === 'SPLIT' || layoutMode === 'INTL' || (layoutMode === 'AUTO_CYCLE' && cycleSlide === 0);
+    layoutMode === 'SPLIT' || layoutMode === 'INTL' || (layoutMode === 'AUTO_CYCLE' && activeCyclePage === 'INTL');
   const showDomDeck =
-    layoutMode === 'SPLIT' || layoutMode === 'DOM' || (layoutMode === 'AUTO_CYCLE' && cycleSlide === 1);
+    layoutMode === 'SPLIT' || layoutMode === 'DOM' || (layoutMode === 'AUTO_CYCLE' && activeCyclePage === 'DOM');
   const showFleetDeck =
-    layoutMode === 'FLEET' || (layoutMode === 'AUTO_CYCLE' && cycleSlide === 2);
+    layoutMode === 'FLEET' || (layoutMode === 'AUTO_CYCLE' && activeCyclePage === 'FLEET');
+
+  const currentCycleDurationMs = (cycleConfig[activeCyclePage]?.durationSec || 15) * 1000;
+
+  // Allocated per-page duration timer for AUTO_CYCLE mode
+  useEffect(() => {
+    if (isPaused || layoutMode !== 'AUTO_CYCLE' || enabledCyclePages.length <= 1) return;
+    const timer = setTimeout(() => {
+      setIntlPage(0);
+      setDomPage(0);
+      setActiveCyclePage(prev => {
+        const idx = enabledCyclePages.indexOf(prev);
+        return enabledCyclePages[(idx + 1) % enabledCyclePages.length];
+      });
+    }, currentCycleDurationMs);
+    return () => clearTimeout(timer);
+  }, [isPaused, layoutMode, activeCyclePage, enabledCyclePages, currentCycleDurationMs]);
 
   // Smooth Auto-Scroll loops (enabled when scrollMode === 'SCROLL')
-  const handleAdvanceCycle = useCallback(() => {
-    if (layoutMode === 'AUTO_CYCLE') {
-      setCycleSlide(prev => ((prev + 1) % 3) as 0 | 1 | 2);
-    }
-  }, [layoutMode]);
-
   const intlAutoScroll = useAutoScrollLoop(
     intlScrollRef,
     scrollMode === 'SCROLL' && showIntlDeck,
     isPaused,
-    `intl-${layoutMode}-${cycleSlide}-${density}-${hideDeparted}-${visibleIntlFlights.length}`,
-    layoutMode === 'AUTO_CYCLE' && cycleSlide === 0 ? handleAdvanceCycle : undefined,
+    `intl-${layoutMode}-${activeCyclePage}-${density}-${hideDeparted}-${visibleIntlFlights.length}`,
+    undefined,
     density === 'large' ? 32 : 26
   );
 
@@ -591,8 +697,8 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
     domScrollRef,
     scrollMode === 'SCROLL' && showDomDeck,
     isPaused,
-    `dom-${layoutMode}-${cycleSlide}-${density}-${hideDeparted}-${visibleDomFlights.length}`,
-    layoutMode === 'AUTO_CYCLE' && cycleSlide === 1 ? handleAdvanceCycle : undefined,
+    `dom-${layoutMode}-${activeCyclePage}-${density}-${hideDeparted}-${visibleDomFlights.length}`,
+    undefined,
     density === 'large' ? 28 : 22
   );
 
@@ -600,8 +706,8 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
     fleetScrollRef,
     scrollMode === 'SCROLL' && showFleetDeck,
     isPaused,
-    `fleet-${layoutMode}-${cycleSlide}`,
-    layoutMode === 'AUTO_CYCLE' && cycleSlide === 2 ? handleAdvanceCycle : undefined,
+    `fleet-${layoutMode}-${activeCyclePage}`,
+    undefined,
     26
   );
 
@@ -635,34 +741,30 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
 
   // Auto-paging engine (only active when scrollMode === 'PAGED')
   const PAGE_INTERVAL_MS = 14_000;
+  const effectiveIntlPageMs =
+    layoutMode === 'AUTO_CYCLE' && intlTotalPages > 1
+      ? Math.max(4000, Math.floor(currentCycleDurationMs / intlTotalPages))
+      : PAGE_INTERVAL_MS;
+  const effectiveDomPageMs =
+    layoutMode === 'AUTO_CYCLE' && domTotalPages > 1
+      ? Math.max(4000, Math.floor(currentCycleDurationMs / domTotalPages))
+      : PAGE_INTERVAL_MS;
+
   useEffect(() => {
-    if (isPaused || scrollMode !== 'PAGED') return;
+    if (isPaused || scrollMode !== 'PAGED' || !showIntlDeck || intlTotalPages <= 1) return;
     const timer = setInterval(() => {
-      if (layoutMode === 'AUTO_CYCLE') {
-        if (cycleSlide === 0) {
-          if (intlPage + 1 < intlTotalPages) {
-            setIntlPage(p => p + 1);
-          } else {
-            setIntlPage(0);
-            setCycleSlide(1);
-          }
-        } else if (cycleSlide === 1) {
-          if (domPage + 1 < domTotalPages) {
-            setDomPage(p => p + 1);
-          } else {
-            setDomPage(0);
-            setCycleSlide(2);
-          }
-        } else {
-          setCycleSlide(0);
-        }
-      } else {
-        if (intlTotalPages > 1) setIntlPage(p => (p + 1) % intlTotalPages);
-        if (domTotalPages > 1) setDomPage(p => (p + 1) % domTotalPages);
-      }
-    }, PAGE_INTERVAL_MS);
+      setIntlPage(p => (p + 1) % intlTotalPages);
+    }, effectiveIntlPageMs);
     return () => clearInterval(timer);
-  }, [isPaused, scrollMode, layoutMode, cycleSlide, intlPage, intlTotalPages, domPage, domTotalPages]);
+  }, [isPaused, scrollMode, showIntlDeck, intlTotalPages, effectiveIntlPageMs]);
+
+  useEffect(() => {
+    if (isPaused || scrollMode !== 'PAGED' || !showDomDeck || domTotalPages <= 1) return;
+    const timer = setInterval(() => {
+      setDomPage(p => (p + 1) % domTotalPages);
+    }, effectiveDomPageMs);
+    return () => clearInterval(timer);
+  }, [isPaused, scrollMode, showDomDeck, domTotalPages, effectiveDomPageMs]);
 
   const displayedIntlFlights = useMemo(() => {
     if (scrollMode === 'SCROLL') return visibleIntlFlights;
@@ -850,10 +952,27 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
   // Active equipment count (prefer active ready fleet count, fallback to used today)
   const activeEquipTotal = data.telemetry.rfReady + data.telemetry.hdReady;
 
-  // Ticker list duplicated for seamless infinite marquee loop
-  const tickerList = data.tickerItems.length > 0
-    ? data.tickerItems
-    : [{ id: 'nominal', kind: 'info' as const, label: 'ALL ITP FUELING OPERATIONS NOMINAL • VIA [MLE]' }];
+  // Ticker list duplicated for seamless infinite marquee loop (prepend active VRMM TS/SIGMET safety advisory if active)
+  const tickerList = useMemo(() => {
+    const base = data.tickerItems.length > 0
+      ? [...data.tickerItems]
+      : [{ id: 'nominal', kind: 'info' as const, label: 'ALL ITP FUELING OPERATIONS NOMINAL • VIA [MLE]' }];
+
+    if (weather.trendText && /\b(TS|TSRA|SQ|GR)\b/i.test(weather.trendText)) {
+      base.unshift({
+        id: 'wx-trend-ts',
+        kind: 'briefing',
+        label: `WX ADVISORY [VRMM]: ${weather.trendText}`,
+      });
+    } else if (weather.sigmetText && /\bTS\b/i.test(weather.sigmetText)) {
+      base.unshift({
+        id: 'wx-sigmet-ts',
+        kind: 'briefing',
+        label: `SIGMET [VRMF]: THUNDERSTORM ACTIVITY IN MALÉ FIR`,
+      });
+    }
+    return base;
+  }, [data.tickerItems, weather.trendText, weather.sigmetText]);
 
   return (
     <div
@@ -1216,6 +1335,23 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 && (
+                  <div className="hidden sm:flex items-center gap-1 bg-slate-900/60 border border-slate-700/60 rounded-lg px-1.5 py-0.5">
+                    {enabledCyclePages.map(pid => (
+                      <button
+                        key={pid}
+                        onClick={() => setActiveCyclePage(pid)}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase transition-colors cursor-pointer ${
+                          activeCyclePage === pid
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {pid}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {scrollMode === 'PAGED' && intlTotalPages > 1 && (
                   <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-400">
                     <button
@@ -1237,38 +1373,31 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                     </button>
                   </div>
                 )}
-                {scrollMode === 'SCROLL' && intlAutoScroll.hasOverflow && (
-                  <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider tabular-nums">
-                    {isPaused ? 'PAUSED' : `SCROLL ${intlAutoScroll.scrollPct}%`}
-                  </span>
-                )}
                 <span className="px-2 py-0.5 rounded-md bg-blue-600 text-white text-[11px] font-black font-mono tabular-nums min-w-[28px] text-center">
                   {visibleIntlFlights.length}
                 </span>
               </div>
 
-              {/* Scroll / Page progress bar */}
-              {scrollMode === 'SCROLL' ? (
-                intlAutoScroll.hasOverflow && (
+              {/* Cycle / Page progress bar */}
+              {layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 ? (
+                !isPaused && (
                   <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
                     <div
-                      className="h-full bg-sky-400/80 transition-[width] duration-150 ease-linear"
-                      style={{ width: `${intlAutoScroll.scrollPct}%` }}
-                    />
-                  </div>
-                )
-              ) : (
-                !isPaused &&
-                (intlTotalPages > 1 || layoutMode === 'AUTO_CYCLE') && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
-                    <div
-                      key={`intl-prog-${intlPage}-${cycleSlide}`}
+                      key={`intl-cycle-${activeCyclePage}-${currentCycleDurationMs}`}
                       className="h-full bg-sky-400/80 tv-page-progress"
-                      style={{ ['--tv-page-duration' as any]: `${PAGE_INTERVAL_MS}ms` }}
+                      style={{ ['--tv-page-duration' as any]: `${currentCycleDurationMs}ms` }}
                     />
                   </div>
                 )
-              )}
+              ) : scrollMode === 'PAGED' && !isPaused && intlTotalPages > 1 ? (
+                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
+                  <div
+                    key={`intl-prog-${intlPage}`}
+                    className="h-full bg-sky-400/80 tv-page-progress"
+                    style={{ ['--tv-page-duration' as any]: `${effectiveIntlPageMs}ms` }}
+                  />
+                </div>
+              ) : null}
             </div>
 
             {/* Table Column Header */}
@@ -1485,6 +1614,23 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
+                {layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 && (
+                  <div className="hidden sm:flex items-center gap-1 bg-slate-900/60 border border-slate-700/60 rounded-lg px-1.5 py-0.5">
+                    {enabledCyclePages.map(pid => (
+                      <button
+                        key={pid}
+                        onClick={() => setActiveCyclePage(pid)}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase transition-colors cursor-pointer ${
+                          activeCyclePage === pid
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {pid}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {scrollMode === 'PAGED' && domTotalPages > 1 && (
                   <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-slate-400">
                     <button
@@ -1504,37 +1650,30 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                     </button>
                   </div>
                 )}
-                {scrollMode === 'SCROLL' && domAutoScroll.hasOverflow && (
-                  <span className="text-[9.5px] font-mono font-bold text-slate-400 uppercase tracking-wider tabular-nums">
-                    {isPaused ? 'PAUSED' : `SCROLL ${domAutoScroll.scrollPct}%`}
-                  </span>
-                )}
                 <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[11px] font-black font-mono tabular-nums min-w-[28px] text-center">
                   {visibleDomFlights.length}
                 </span>
               </div>
 
-              {scrollMode === 'SCROLL' ? (
-                domAutoScroll.hasOverflow && (
+              {layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 ? (
+                !isPaused && (
                   <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
                     <div
-                      className="h-full bg-emerald-400/80 transition-[width] duration-150 ease-linear"
-                      style={{ width: `${domAutoScroll.scrollPct}%` }}
-                    />
-                  </div>
-                )
-              ) : (
-                !isPaused &&
-                (domTotalPages > 1 || layoutMode === 'AUTO_CYCLE') && (
-                  <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
-                    <div
-                      key={`dom-prog-${domPage}-${cycleSlide}`}
+                      key={`dom-cycle-${activeCyclePage}-${currentCycleDurationMs}`}
                       className="h-full bg-emerald-400/80 tv-page-progress"
-                      style={{ ['--tv-page-duration' as any]: `${PAGE_INTERVAL_MS}ms` }}
+                      style={{ ['--tv-page-duration' as any]: `${currentCycleDurationMs}ms` }}
                     />
                   </div>
                 )
-              )}
+              ) : scrollMode === 'PAGED' && !isPaused && domTotalPages > 1 ? (
+                <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
+                  <div
+                    key={`dom-prog-${domPage}`}
+                    className="h-full bg-emerald-400/80 tv-page-progress"
+                    style={{ ['--tv-page-duration' as any]: `${effectiveDomPageMs}ms` }}
+                  />
+                </div>
+              ) : null}
             </div>
 
             {/* Domestic Column Header */}
@@ -1649,6 +1788,23 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[10px] font-mono font-bold">
+                {layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 && (
+                  <div className="hidden sm:flex items-center gap-1 bg-slate-900/60 border border-slate-700/60 rounded-lg px-1.5 py-0.5">
+                    {enabledCyclePages.map(pid => (
+                      <button
+                        key={pid}
+                        onClick={() => setActiveCyclePage(pid)}
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase transition-colors cursor-pointer ${
+                          activeCyclePage === pid
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        {pid}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
                   QC PASS: {data.telemetry.qcPassCount}/{data.telemetry.qcTotalCount}
                 </span>
@@ -1658,12 +1814,12 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                   </span>
                 )}
               </div>
-              {!isPaused && scrollMode === 'PAGED' && layoutMode === 'AUTO_CYCLE' && (
+              {!isPaused && layoutMode === 'AUTO_CYCLE' && enabledCyclePages.length > 1 && (
                 <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-white/5 overflow-hidden">
                   <div
-                    key={`fleet-prog-${cycleSlide}`}
+                    key={`fleet-cycle-${activeCyclePage}-${currentCycleDurationMs}`}
                     className="h-full bg-sky-400/80 tv-page-progress"
-                    style={{ ['--tv-page-duration' as any]: `${PAGE_INTERVAL_MS}ms` }}
+                    style={{ ['--tv-page-duration' as any]: `${currentCycleDurationMs}ms` }}
                   />
                 </div>
               )}
@@ -1844,27 +2000,43 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
           </div>
         </div>
 
-        {/* Fixed Right VIA [MLE] METAR / Weather Pill */}
-        <div className="flex items-center gap-2.5 pl-3 border-l border-slate-700/80 shrink-0 text-[10.5px] sm:text-xs font-mono font-bold whitespace-nowrap">
+        {/* Fixed Right VIA [MLE] Official MMS VRMM METAR Weather & Visibility Pill (Refreshes every 3 min) */}
+        <div
+          className="flex items-center gap-2.5 pl-3 border-l border-slate-700/80 shrink-0 text-[10.5px] sm:text-xs font-mono font-bold whitespace-nowrap"
+          title={
+            weather.rawMetar
+              ? `${weather.source}: ${weather.rawMetar}${weather.sigmetText ? `\nSIGMET: ${weather.sigmetText}` : ''}`
+              : `VIA [MLE] Surface Weather (${weather.conditionLabel}) • Visibility ${weather.visibilityLabel}`
+          }
+        >
           <span className="text-[#56c8eb] font-black tracking-wider">VIA[MLE]:</span>
-          <span className="inline-flex items-center gap-1 text-white">
-            <WeatherIcon className="w-3.5 h-3.5 text-amber-300" />
-            {weather.tempC.toFixed(1)}°C
+          <span className="inline-flex items-center gap-1 text-white" title={`Condition: ${weather.conditionLabel}${weather.dewPointC !== undefined ? ` • Dew Point ${weather.dewPointC}°C` : ''}`}>
+            <WeatherIcon className={`w-3.5 h-3.5 ${weather.conditionKind === 'storm' ? 'text-rose-400 animate-pulse' : 'text-amber-300'}`} />
+            {Number.isInteger(weather.tempC) ? `${weather.tempC}°C` : `${weather.tempC.toFixed(1)}°C`}
           </span>
           <span className="text-slate-600">•</span>
           <span className="inline-flex items-center gap-1 text-slate-200">
             <Wind className="w-3.5 h-3.5 text-sky-400" />
-            {weather.windKnots} KTS {weather.windDirCompass}
+            {weather.windDisplay}
           </span>
           <span className="hidden sm:inline text-slate-600">•</span>
-          <span className="hidden sm:inline-flex items-center gap-1 text-slate-300">
+          <span className="hidden sm:inline-flex items-center gap-1 text-slate-300" title="Relative Humidity (from METAR Temp/Dewpoint)">
             <Droplet className="w-3 h-3 text-cyan-400" />
-            {weather.precipProb}%
+            {weather.humidity}%
           </span>
           <span className="hidden md:inline text-slate-600">•</span>
-          <span className="hidden md:inline-flex items-center gap-1 text-emerald-300">
+          <span
+            className={`hidden md:inline-flex items-center gap-1 ${
+              weather.visibilityStatus === 'low'
+                ? 'text-rose-400 animate-pulse'
+                : weather.visibilityStatus === 'moderate'
+                ? 'text-amber-300'
+                : 'text-emerald-300'
+            }`}
+            title={`Prevailing Horizontal Visibility at VRMM: ${weather.visibilityLabel}${weather.trendText ? ` (${weather.trendText})` : ''}`}
+          >
             <Eye className="w-3.5 h-3.5" />
-            {weather.conditionLabel}
+            {weather.visibilityLabel}
           </span>
         </div>
       </footer>
@@ -1881,7 +2053,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
       >
         {/* Expanded Display Configuration Popover — Opens ABOVE the settings bar */}
         {showSettingsDrawer && (
-          <div className="w-80 bg-[#0b1220]/98 backdrop-blur-2xl border border-slate-600/70 rounded-2xl p-4 shadow-[0_18px_48px_rgba(0,0,0,0.75)] text-slate-100 space-y-3.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <div className="w-80 sm:w-[340px] max-h-[75vh] overflow-y-auto custom-scrollbar bg-[#0b1220]/98 backdrop-blur-2xl border border-slate-600/70 rounded-2xl p-4 shadow-[0_18px_48px_rgba(0,0,0,0.75)] text-slate-100 space-y-3.5 animate-in fade-in slide-in-from-bottom-2 duration-200">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center gap-2">
                 <Tv className="w-4 h-4 text-sky-400" />
@@ -1943,6 +2115,99 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                   <BookOpen className="w-3.5 h-3.5" />
                   Paged
                 </button>
+              </div>
+            </div>
+
+            {/* Cycle Mode: Pages to Display & Allocated Duration per Page */}
+            <div className="bg-slate-900/70 border border-slate-700/60 rounded-xl p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[9.5px] font-black uppercase tracking-widest text-slate-300">
+                  Cycle Pages &amp; Duration
+                </label>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => applyCyclePreset('INT_DOM')}
+                    className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border transition-colors cursor-pointer ${
+                      cycleConfig.INTL.enabled && cycleConfig.DOM.enabled && !cycleConfig.FLEET.enabled
+                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    INT + DOM
+                  </button>
+                  <button
+                    onClick={() => applyCyclePreset('ALL')}
+                    className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase border transition-colors cursor-pointer ${
+                      cycleConfig.INTL.enabled && cycleConfig.DOM.enabled && cycleConfig.FLEET.enabled
+                        ? 'bg-sky-500 text-slate-950 border-sky-400'
+                        : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                    }`}
+                  >
+                    ALL
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                {CYCLE_PAGE_ORDER.map(pageId => {
+                  const cfg = cycleConfig[pageId];
+                  const isOnlyEnabled = cfg.enabled && enabledCyclePages.length === 1;
+                  return (
+                    <div
+                      key={pageId}
+                      className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border transition-colors ${
+                        cfg.enabled
+                          ? 'bg-slate-800/80 border-slate-600/60'
+                          : 'bg-slate-900/50 border-slate-800 opacity-55'
+                      }`}
+                    >
+                      <button
+                        onClick={() => toggleCyclePage(pageId)}
+                        disabled={isOnlyEnabled}
+                        className={`flex items-center gap-2 text-left min-w-0 flex-1 ${
+                          isOnlyEnabled ? 'cursor-not-allowed' : 'cursor-pointer'
+                        }`}
+                        title={isOnlyEnabled ? 'At least one page must remain enabled' : `Toggle ${CYCLE_PAGE_LABELS[pageId]} in Cycle`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                            cfg.enabled
+                              ? 'bg-sky-500 border-sky-400 text-slate-950'
+                              : 'bg-slate-900 border-slate-600 text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3 stroke-[3]" />
+                        </span>
+                        <span className="text-[10.5px] font-black uppercase tracking-wide text-slate-100 truncate">
+                          {CYCLE_PAGE_LABELS[pageId]}
+                        </span>
+                      </button>
+
+                      {/* Duration Stepper */}
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => adjustCycleDuration(pageId, -5)}
+                          disabled={!cfg.enabled || cfg.durationSec <= 5}
+                          className="w-6 h-6 rounded-md bg-slate-900 border border-slate-700 hover:border-sky-400/60 disabled:opacity-35 flex items-center justify-center text-slate-200 cursor-pointer"
+                          title="Decrease by 5s"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="w-9 text-center font-mono text-[10.5px] font-black text-sky-300 tabular-nums">
+                          {cfg.durationSec}s
+                        </span>
+                        <button
+                          onClick={() => adjustCycleDuration(pageId, 5)}
+                          disabled={!cfg.enabled || cfg.durationSec >= 180}
+                          className="w-6 h-6 rounded-md bg-slate-900 border border-slate-700 hover:border-sky-400/60 disabled:opacity-35 flex items-center justify-center text-slate-200 cursor-pointer"
+                          title="Increase by 5s"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

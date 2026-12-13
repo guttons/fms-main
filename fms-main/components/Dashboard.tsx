@@ -116,6 +116,31 @@ interface DashboardProps {
   onOpenQcForm?: (vehicleId?: string, form?: string) => void;
 }
 
+const FlightTailLogoBadge: React.FC<{ flightNumber: string; isCompleted: boolean }> = React.memo(({ flightNumber, isCompleted }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const cleanCode = (flightNumber || '').replace(/\s+/g, '').slice(0, 2).toUpperCase();
+  const logoUrl = cleanCode.length === 2 ? `https://fis.com.mv/tail/${cleanCode}.png` : null;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  return (
+    <div className="w-10 h-10 rounded-xl bg-surface-container border border-outline/40 flex items-center justify-center shrink-0 overflow-hidden p-1.5">
+      {logoUrl && !imgFailed ? (
+        <img
+          src={logoUrl}
+          alt={cleanCode}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-contain select-none"
+        />
+      ) : (
+        <Plane className={`w-5 h-5 ${isCompleted ? 'text-success' : 'text-warning animate-pulse'}`} />
+      )}
+    </div>
+  );
+});
+
 const ServerClockPill: React.FC = React.memo(() => {
   const { mvtDisplayDate, mvtTimeWithSeconds, syncStatus } = useServerClock(1000);
 
@@ -242,6 +267,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   const isWholeDayDashboard = !isOperationalRole;
   
   const [viewMode, setViewMode] = useState<'ITP' | 'DEPOT'>(isDepotRole ? 'DEPOT' : 'ITP');
+  const [turnaroundScope, setTurnaroundScope] = useState<'INT' | 'DOM'>('INT');
   const [pendingRequests, setPendingRequests] = useState<Set<string>>(new Set());
   const [isAssetsCollapsed, setIsAssetsCollapsed] = useState(false);
 
@@ -1687,14 +1713,29 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     );
   };
 
+  const normalizeFlightKey = (fn?: string) => (fn || '').replace(/\s+/g, '').toUpperCase();
+
+  const findMatchingFlightLog = (flightNumber: string, targetStatus: 'COMPLETED' | 'IN_PROGRESS') => {
+    const key = normalizeFlightKey(flightNumber);
+    if (!key) return undefined;
+    const sameDate = (flightLogs || []).find(l => {
+      if (!l || l.status !== targetStatus) return false;
+      if (normalizeFlightKey(l.flightNumber) !== key) return false;
+      const d = (l.operationalDate || l.timestampFinalEnd || l.timestampStart || l.created_at || '').slice(0, 10);
+      return !selectedBriefingDate || !d || d === selectedBriefingDate;
+    });
+    if (sameDate) return sameDate;
+    return (flightLogs || []).find(l => l && l.status === targetStatus && normalizeFlightKey(l.flightNumber) === key);
+  };
+
   const getFlightVolume = (flightNumber: string) => {
-    const log = (flightLogs || []).find(l => l.flightNumber === flightNumber && l.status === 'COMPLETED');
+    const log = findMatchingFlightLog(flightNumber, 'COMPLETED');
     return log?.volume;
   };
 
   const getFlightVehicle = (job: FlightJob, isCompleted: boolean) => {
     if (job.vehicleId) return job.vehicleId;
-    const log = (flightLogs || []).find(l => l.flightNumber === job.flightNumber && l.status === (isCompleted ? 'COMPLETED' : 'IN_PROGRESS'));
+    const log = findMatchingFlightLog(job.flightNumber, isCompleted ? 'COMPLETED' : 'IN_PROGRESS');
     return log?.vehicleId;
   };
 
@@ -1711,9 +1752,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     return (
       <div key={job.id} className="bg-surface-dim/40 border border-outline/50 p-4 rounded-2xl flex items-center justify-between hover:border-primary/30 transition-all">
         <div className="flex items-center space-x-3 min-w-0 flex-1">
-          <div className="w-10 h-10 rounded-xl bg-surface-container flex items-center justify-center shrink-0">
-            <Plane className={`w-5 h-5 ${isCompleted ? 'text-success' : 'text-warning animate-pulse'}`} />
-          </div>
+          <FlightTailLogoBadge flightNumber={job.flightNumber} isCompleted={isCompleted} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-black text-on-surface tracking-tight">{job.flightNumber}</span>
@@ -1837,14 +1876,18 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     const getLogHourStr = (log: any): string | null => {
       const raw = log.timestampFinalEnd || log.timestampStart || log.timestampClearance || log.timestampArrived;
       if (raw) {
+        const rawStr = typeof raw === 'object' && raw !== null && 'value' in raw ? String(raw.value) : String(raw);
         try {
-          const d = new Date(raw);
+          const d = new Date(rawStr);
           if (!isNaN(d.getTime())) {
-            return `${String(d.getHours()).padStart(2, '0')}:00`;
+            // Always convert to Maldives Local Time (MVT = UTC+5) regardless of client browser timezone
+            const mvtMs = d.getTime() + 5 * 60 * 60 * 1000;
+            const mvtHour = new Date(mvtMs).getUTCHours();
+            return `${String(mvtHour).padStart(2, '0')}:00`;
           }
         } catch {}
-        if (typeof raw === 'string' && raw.includes(':')) {
-          const timePart = raw.includes('T') ? raw.split('T')[1] : raw;
+        if (rawStr.includes(':')) {
+          const timePart = rawStr.includes('T') ? rawStr.split('T')[1] : rawStr;
           const h = parseInt(timePart.split(':')[0], 10);
           if (!isNaN(h) && h >= 0 && h <= 23) {
             return `${String(h).padStart(2, '0')}:00`;
@@ -1955,10 +1998,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     };
 
     const intlHourlyData = hoursList.map(hour => {
-      if (isHourInFuture(hour)) {
+      const matching = intlLogs.filter(l => getLogHourStr(l) === hour);
+      if (isHourInFuture(hour) && matching.length === 0) {
         return { hour, flights: null as number | null, volume: null as number | null };
       }
-      const matching = intlLogs.filter(l => getLogHourStr(l) === hour);
       const volume = matching.reduce((sum, l) => sum + (l.volume || 0), 0);
       return {
         hour,
@@ -1968,10 +2011,10 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     });
 
     const domHourlyData = hoursList.map(hour => {
-      if (isHourInFuture(hour)) {
+      const matching = domLogs.filter(l => getLogHourStr(l) === hour);
+      if (isHourInFuture(hour) && matching.length === 0) {
         return { hour, flights: null as number | null, volume: null as number | null };
       }
-      const matching = domLogs.filter(l => getLogHourStr(l) === hour);
       const volume = matching.reduce((sum, l) => sum + (l.volume || 0), 0);
       return {
         hour,
@@ -1992,7 +2035,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
       return best;
     }, null);
 
-    // Turnaround Milestones (Stacked bar breakdown per completed flight — latest 8 flights)
+    // Turnaround Milestones (Stacked bar breakdown per completed flight — switchable INT vs DOM)
     const calcDurationMins = (startIso?: string, endIso?: string): number => {
       if (!startIso || !endIso) return 0;
       const s = new Date(startIso).getTime();
@@ -2002,36 +2045,45 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
       return mins > 0 && mins < 360 ? mins : 0;
     };
 
-    const turnaroundMilestoneData = [...logsForSelectedDate]
-      .sort((a, b) => {
-        const ta = new Date(a.timestampClearance || a.timestampFinalEnd || a.timestampStart || 0).getTime();
-        const tb = new Date(b.timestampClearance || b.timestampFinalEnd || b.timestampStart || 0).getTime();
-        return tb - ta;
-      })
-      .slice(0, 8)
-      .map(log => {
-        const fuelEnd = log.timestampFinalEnd || log.timestampInitialEnd;
-        const positioning = calcDurationMins(log.timestampArrived, log.timestampPosition);
-        const preFuelWait = log.timestampPosition
-          ? calcDurationMins(log.timestampPosition, log.timestampStart)
-          : calcDurationMins(log.timestampArrived, log.timestampStart);
-        let fueling = calcDurationMins(log.timestampStart, fuelEnd);
-        const clearance = calcDurationMins(fuelEnd || log.timestampStart, log.timestampClearance);
-        const rawTotal = positioning + preFuelWait + fueling + clearance;
-        if (rawTotal === 0) {
-          const fallbackTotal = calcDurationMins(log.timestampArrived || log.timestampStart, log.timestampClearance || fuelEnd);
-          fueling = fallbackTotal > 0 ? fallbackTotal : 0;
-        }
-        return {
-          flight: (log.flightNumber || 'FLT').toUpperCase(),
-          positioning,
-          preFuelWait,
-          fueling,
-          clearance,
-          total: positioning + preFuelWait + fueling + clearance,
-        };
-      })
-      .filter(d => d.total > 0);
+    const buildTurnaroundRows = (sourceLogs: any[]) =>
+      [...sourceLogs]
+        .sort((a, b) => {
+          const ta = new Date(a.timestampClearance || a.timestampFinalEnd || a.timestampStart || 0).getTime();
+          const tb = new Date(b.timestampClearance || b.timestampFinalEnd || b.timestampStart || 0).getTime();
+          return tb - ta;
+        })
+        .slice(0, 8)
+        .map(log => {
+          const fuelEnd = log.timestampFinalEnd || log.timestampInitialEnd;
+          const positioning = calcDurationMins(log.timestampArrived, log.timestampPosition);
+          const preFuelWait = log.timestampPosition
+            ? calcDurationMins(log.timestampPosition, log.timestampStart)
+            : calcDurationMins(log.timestampArrived, log.timestampStart);
+          let fueling = calcDurationMins(log.timestampStart, fuelEnd);
+          const clearance = calcDurationMins(fuelEnd || log.timestampStart, log.timestampClearance);
+          const rawTotal = positioning + preFuelWait + fueling + clearance;
+          if (rawTotal === 0) {
+            const fallbackTotal = calcDurationMins(log.timestampArrived || log.timestampStart, log.timestampClearance || fuelEnd);
+            fueling = fallbackTotal > 0 ? fallbackTotal : 0;
+          }
+          return {
+            flight: (log.flightNumber || 'FLT').toUpperCase(),
+            positioning,
+            preFuelWait,
+            fueling,
+            clearance,
+            total: positioning + preFuelWait + fueling + clearance,
+          };
+        })
+        .filter(d => d.total > 0);
+
+    const intlTurnaroundData = buildTurnaroundRows(intlLogs);
+    const domTurnaroundData = buildTurnaroundRows(domLogs);
+    const turnaroundMilestoneData = turnaroundScope === 'INT' ? intlTurnaroundData : domTurnaroundData;
+    const turnaroundYAxisMax = Math.max(
+      10,
+      Math.ceil(Math.max(0, ...turnaroundMilestoneData.map(d => d.total)) / 10) * 10
+    );
 
     // Equipment Performance (Dual-bar: Total Volume (L) + Flights Served per active RF/HD unit)
     const equipPerfMap = new Map<string, { unit: string; volume: number; flights: number }>();
@@ -2404,40 +2456,67 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
 
         {/* ── CHARTS SECTION 2: TURNAROUND MILESTONES & EQUIPMENT PERFORMANCE ── */}
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6 lg:gap-8">
-           {/* Turnaround Milestones Stacked Bar Chart */}
-           <div className="card-premium p-3.5 sm:p-6 lg:p-7">
-              <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6">
-                <div className="min-w-0">
-                  <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">Turnaround Milestones</h3>
-                  <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">Phase duration breakdown (minutes) per flight</p>
-                </div>
-                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 shrink-0 whitespace-nowrap">
-                  {turnaroundMilestoneData.length} Flights
-                </span>
-              </div>
-              {turnaroundMilestoneData.length > 0 ? (
-                <div className="h-64 sm:h-72 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={turnaroundMilestoneData} margin={{ top: 6, right: 6, left: -12, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
-                      <XAxis dataKey="flight" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 800}} />
-                      <YAxis width={34} axisLine={false} tickLine={false} allowDecimals={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 9, fontWeight: 700}} tickFormatter={(v) => `${v}m`} />
-                      <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
-                      <Legend verticalAlign="top" height={34} wrapperStyle={{ fontSize: '10px' }} />
-                      <Bar dataKey="positioning" stackId="a" fill="#3b82f6" fillOpacity={0.85} maxBarSize={42} name="Positioning (m)" />
-                      <Bar dataKey="preFuelWait" stackId="a" fill="#d97706" fillOpacity={0.85} maxBarSize={42} name="Pre-Fuel Wait (m)" />
-                      <Bar dataKey="fueling" stackId="a" fill="#10b981" fillOpacity={0.85} maxBarSize={42} name="Fueling (m)" />
-                      <Bar dataKey="clearance" stackId="a" fill="#64748b" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={42} name="Clearance (m)" />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              ) : (
-                <div className="h-64 sm:h-72 flex flex-col items-center justify-center rounded-2xl bg-surface-dim/25 border border-dashed border-outline/50 text-center px-4">
-                  <Clock className="w-7 h-7 text-on-surface-dim opacity-25 mb-2" />
-                  <p className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-50">No completed turnaround milestones yet today</p>
-                </div>
-              )}
-           </div>
+            {/* Turnaround Milestones Stacked Bar Chart (Switchable INT / DOM) */}
+            <div className="card-premium p-3.5 sm:p-6 lg:p-7">
+               <div className="flex items-start sm:items-center justify-between gap-2 mb-4 sm:mb-6 flex-wrap">
+                 <div className="min-w-0">
+                   <h3 className="text-base sm:text-xl font-[900] text-on-surface tracking-tighter">Turnaround Milestones</h3>
+                   <p className="text-[9px] sm:text-[10px] font-bold text-on-surface-dim uppercase tracking-widest mt-0.5 opacity-60">
+                     Phase duration breakdown (minutes) — {turnaroundScope === 'INT' ? 'International' : 'Domestic'}
+                   </p>
+                 </div>
+                 <div className="flex items-center gap-2 shrink-0">
+                   <div className="inline-flex items-center bg-surface-dim border border-outline p-0.5 rounded-xl">
+                     <button
+                       type="button"
+                       onClick={() => setTurnaroundScope('INT')}
+                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                         turnaroundScope === 'INT'
+                           ? 'bg-primary text-white shadow-sm'
+                           : 'text-on-surface-dim hover:text-on-surface'
+                       }`}
+                     >
+                       INT ({intlTurnaroundData.length})
+                     </button>
+                     <button
+                       type="button"
+                       onClick={() => setTurnaroundScope('DOM')}
+                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                         turnaroundScope === 'DOM'
+                           ? 'bg-success text-white shadow-sm'
+                           : 'text-on-surface-dim hover:text-on-surface'
+                       }`}
+                     >
+                       DOM ({domTurnaroundData.length})
+                     </button>
+                   </div>
+                 </div>
+               </div>
+               {turnaroundMilestoneData.length > 0 ? (
+                 <div className="h-64 sm:h-72 w-full">
+                   <ResponsiveContainer width="100%" height="100%">
+                     <BarChart data={turnaroundMilestoneData} margin={{ top: 6, right: 6, left: -6, bottom: 0 }}>
+                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline)" />
+                       <XAxis dataKey="flight" axisLine={false} tickLine={false} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 800}} />
+                       <YAxis width={38} axisLine={false} tickLine={false} allowDecimals={false} domain={[0, turnaroundYAxisMax]} tick={{fill: 'var(--color-on-surface-dim)', fontSize: 10, fontWeight: 700}} tickFormatter={(v) => `${Math.round(Number(v))}m`} />
+                       <Tooltip cursor={{fill: 'var(--color-surface-dim)'}} contentStyle={{backgroundColor: 'var(--color-surface-container)', borderRadius: '12px', border: '1px solid var(--color-outline)', color: 'var(--color-on-surface)', fontSize: '11px'}} />
+                       <Legend verticalAlign="top" height={34} wrapperStyle={{ fontSize: '10px' }} />
+                       <Bar dataKey="positioning" stackId="a" fill="#3b82f6" fillOpacity={0.85} maxBarSize={42} name="Positioning (m)" />
+                       <Bar dataKey="preFuelWait" stackId="a" fill="#d97706" fillOpacity={0.85} maxBarSize={42} name="Pre-Fuel Wait (m)" />
+                       <Bar dataKey="fueling" stackId="a" fill="#10b981" fillOpacity={0.85} maxBarSize={42} name="Fueling (m)" />
+                       <Bar dataKey="clearance" stackId="a" fill="#64748b" fillOpacity={0.85} radius={[4, 4, 0, 0]} maxBarSize={42} name="Clearance (m)" />
+                     </BarChart>
+                   </ResponsiveContainer>
+                 </div>
+               ) : (
+                 <div className="h-64 sm:h-72 flex flex-col items-center justify-center rounded-2xl bg-surface-dim/25 border border-dashed border-outline/50 text-center px-4">
+                   <Clock className="w-7 h-7 text-on-surface-dim opacity-25 mb-2" />
+                   <p className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-50">
+                     No completed {turnaroundScope === 'INT' ? 'international' : 'domestic'} turnaround milestones yet today
+                   </p>
+                 </div>
+               )}
+            </div>
 
            {/* Equipment Performance Dual-Axis Bar Chart */}
            <div className="card-premium p-3.5 sm:p-6 lg:p-7">
