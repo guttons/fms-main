@@ -888,7 +888,7 @@ export const Seaplane: React.FC<SeaplaneProps> = ({ user }) => {
                               }}
                               className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold border transition-all cursor-pointer ${
                                 invoiceModalEmail === emailAddr
-                                  ? 'bg-primary text-white border-primary'
+                                  ? 'kinetic-gradient-no-glow text-white border-transparent'
                                   : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
                               }`}
                             >

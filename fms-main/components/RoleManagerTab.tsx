@@ -253,7 +253,7 @@ export const RoleManagerTab: React.FC<RoleManagerTabProps> = ({ push, confirm, c
           </button>
           <button
             onClick={openCreateModal}
-            className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap"
+            className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-4 h-4" /> Create New Role
           </button>
@@ -565,7 +565,7 @@ export const RoleManagerTab: React.FC<RoleManagerTabProps> = ({ push, confirm, c
                   type="button"
                   onClick={handleSave}
                   disabled={saving}
-                  className="px-6 py-2.5 rounded-xl kinetic-gradient text-white text-[11px] font-black uppercase tracking-widest shadow-premium hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 rounded-xl kinetic-gradient text-white text-[11px] font-black uppercase tracking-widest shadow-premium transition-all active:scale-95 disabled:opacity-50 flex items-center gap-2 cursor-pointer"
                 >
                   {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   {editingRole ? 'Save Role Changes' : 'Create Role'}

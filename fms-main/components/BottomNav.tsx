@@ -132,7 +132,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           {hasOverflow && (
             <button
               onClick={handleOverflowOpen}
-              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 min-h-[48px] group active:scale-95 transition-all duration-300 rounded-full ${
+              className={`flex flex-col items-center justify-center flex-1 min-w-0 py-1 min-h-[48px] group active:scale-95 transition-all duration-300 rounded-xl ${
                 isOverflowActive || isSheetOpen ? 'text-primary' : 'text-on-surface-dim'
               }`}
               aria-label="More options"

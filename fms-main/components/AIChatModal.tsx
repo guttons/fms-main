@@ -205,10 +205,10 @@ export const AIChatModal: React.FC<AIChatModalProps> = ({
                         onClose();
                         onNavigate(msg.responseObj!.action!.view);
                       }}
-                      className="w-full py-2.5 px-3 bg-primary/10 hover:bg-primary text-primary hover:text-black border border-primary/30 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center space-x-2 group shadow-sm active:scale-95"
+                      className="w-full py-2.5 px-3 bg-primary/10 text-primary hover-kinetic-gradient border border-primary/30 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center space-x-2 group shadow-sm active:scale-95"
                     >
-                      <span className="group-hover:text-black transition-colors">{msg.responseObj.action.label}</span>
-                      <ArrowRight className="w-3.5 h-3.5 group-hover:text-black group-hover:translate-x-1 transition-all" />
+                      <span className="transition-colors">{msg.responseObj.action.label}</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-all" />
                     </button>
                   </div>
                 )}

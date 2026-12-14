@@ -38,6 +38,7 @@ import {
 } from '../services/qcNotificationHelper';
 import { qcPdfService } from '../services/qcPdfService';
 import { haptic } from '../utils/haptics';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 export type QcModuleTab =
   | 'my-tasks'
@@ -151,6 +152,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
   };
 
   const [activeTab, setActiveTab] = useState<ActiveQcTab>(getDefaultTab);
+  const qcTabPill = useSlidingPill(activeTab);
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string>(
     initialVehicleId ? initialVehicleId.toUpperCase() : ''
   );
@@ -706,8 +708,15 @@ export const QualityControl: React.FC<QualityControlProps> = ({
         </button>
       </div>
 
-      {/* Sub-Navigation Tabs — Icon-only on mobile with Schedule-style speech-bubble tooltip; Icon + Label on sm+ */}
-      <div className="grid grid-cols-5 sm:flex sm:items-center gap-1.5 sm:gap-2 pb-1">
+      {/* Sub-Navigation Tabs — Squircle segmented bar with sliding indicator; Icon-only with tooltips on mobile; Icon + Label on sm+ */}
+      <div
+        ref={qcTabPill.containerRef}
+        className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner grid grid-cols-5 sm:inline-flex sm:items-center gap-1 w-full sm:w-auto"
+      >
+        <div
+          className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+          style={{ left: qcTabPill.style.left, width: qcTabPill.style.width, opacity: qcTabPill.style.opacity }}
+        />
         {tabs.map((tab, idx) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -724,6 +733,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
           return (
             <button
               key={tab.id}
+              ref={qcTabPill.setItemRef(tab.id)}
               type="button"
               title={tab.label}
               aria-label={tab.label}
@@ -735,10 +745,10 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                   setMobileTooltipTab((prev) => (prev === tab.id ? null : prev));
                 }, 1500);
               }}
-              className={`relative flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap border transition-all cursor-pointer shrink-0 ${
+              className={`relative z-10 flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 active
-                  ? 'kinetic-gradient text-white border-transparent shadow-premium'
-                  : 'bg-surface-dim/70 text-on-surface-dim border-outline hover:text-on-surface hover:border-primary/30'
+                  ? 'text-white'
+                  : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
               {showMobileTip && (
@@ -803,14 +813,14 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('equipment-check')}
-                    className="px-4 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                   >
                     Open Equipment Check
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('fuel-sampling')}
-                    className="px-4 py-2 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer"
                   >
                     Open Fuel Sampling
                   </button>
@@ -873,7 +883,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                               setSelectedEquipmentId(eq.id);
                               setActiveTab('fuel-sampling');
                             }}
-                            className="flex-1 py-2.5 px-3 rounded-xl bg-primary/15 text-primary border border-primary/30 hover:bg-primary hover:text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer text-center"
+                            className="flex-1 py-2.5 px-3 rounded-xl bg-primary/15 text-primary border border-primary/30 hover-kinetic-gradient text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer text-center"
                           >
                             {summary.samplingLog?.status === 'APPROVED' ? 'View Sampling' : 'Fill Sampling'}
                           </button>
@@ -996,7 +1006,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                 const ok = qcPdfService.printO003I(dayRfLogs, operationalDate);
                 if (!ok) notify('Allow pop-ups to print O-003-I consolidated daily sheet.', 'warning');
               }}
-              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-sky-600 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Export Consolidated O-003-I PDF</span>

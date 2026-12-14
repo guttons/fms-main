@@ -1496,8 +1496,8 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
 
     let stStatus: 'HEALTHY' | 'MODERATE' | 'CRITICAL_SWITCH_DUE' = 'HEALTHY';
     if (activeServiceTank) {
-      if (finalStHours < 6 || stPercent < 20) stStatus = 'CRITICAL_SWITCH_DUE';
-      else if (finalStHours < 10 || stPercent < 35) stStatus = 'MODERATE';
+      if (finalStHours < 8 || stUsable < 500_000) stStatus = 'CRITICAL_SWITCH_DUE';
+      else if (finalStHours < 16 || stUsable < 1_200_000) stStatus = 'MODERATE';
     }
 
     return {
@@ -1881,6 +1881,8 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     const points: DailySimulationPoint[] = [];
 
     let currentStock = totalUsableStock;
+    let p90Stock = totalUsableStock;
+    let p10Stock = totalUsableStock;
     let baselineStock = baselineStockSummary.totalUsableStock;
     let depletionDay: number | null = null;
     let p90DepletionDay: number | null = null;
@@ -1989,12 +1991,23 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       const prevStock = currentStock;
       currentStock = Math.max(0, currentStock - dayDemand + shipmentInflow);
 
+      // Independent P90 (high-demand +12% stress) and P10 (low-demand -10%) trajectories
+      // so the risk band never floats artificially above 0 after depletion.
+      const prevP90 = p90Stock;
+      const p90DayDemand = Math.round(dayDemand * 1.12);
+      p90Stock = Math.max(0, p90Stock - p90DayDemand + shipmentInflow);
+
+      const p10DayDemand = Math.round(dayDemand * 0.90);
+      p10Stock = Math.min(
+        Math.round(usableCapacityCeiling || (p10Stock + shipmentInflow)),
+        Math.max(0, p10Stock - p10DayDemand + shipmentInflow)
+      );
+
       const prevBase = baselineStock;
       baselineStock = Math.max(0, baselineStock - baseDayDemand + baseInflow);
 
-      const cumulativeSpread = Math.round(1.2816 * dailySigma * Math.sqrt(i));
-      const stockP90 = Math.max(0, Math.round(currentStock - cumulativeSpread));
-      const stockP10 = Math.min(Math.round(usableCapacityCeiling || currentStock + cumulativeSpread), Math.round(currentStock + cumulativeSpread));
+      const stockP90 = Math.round(p90Stock);
+      const stockP10 = Math.round(p10Stock);
 
       if (criticalDay === null && currentStock < safeReserveThreshold) criticalDay = i;
       if (p90CriticalDay === null && stockP90 < safeReserveThreshold) p90CriticalDay = i;
@@ -2002,7 +2015,10 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         const fraction = dayDemand > 0 ? Math.min(1, Math.max(0, prevStock / dayDemand)) : 0;
         depletionDay = Math.round(((i - 1) + fraction) * 10) / 10;
       }
-      if (p90DepletionDay === null && stockP90 <= 0) p90DepletionDay = i;
+      if (p90DepletionDay === null && stockP90 <= 0) {
+        const fraction = p90DayDemand > 0 ? Math.min(1, Math.max(0, prevP90 / p90DayDemand)) : 0;
+        p90DepletionDay = Math.round(((i - 1) + fraction) * 10) / 10;
+      }
       if (baselineDepletionDay === null && baselineStock <= 0) {
         const fraction = baseDayDemand > 0 ? Math.min(1, Math.max(0, prevBase / baseDayDemand)) : 0;
         baselineDepletionDay = Math.round(((i - 1) + fraction) * 10) / 10;
@@ -2216,9 +2232,9 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         severity: 'critical',
         category: 'STOCK',
         title: `Critical Stock Cover: ${daysStockWillLast} Days Remaining`,
-        message: `${selectedFuelType} usable stock breaches safe reserve on ${criticalDateStr} (P90 stress: ${p90CriticalDateStr}). Review upcoming tanker schedule.`,
-        actionLabel: 'View Tanker Ops',
-        targetView: 'marine',
+        message: `${selectedFuelType} usable stock breaches safe reserve on ${criticalDateStr} (P90 stress: ${p90CriticalDateStr}). Review upcoming tanker schedule in Executive Portal.`,
+        actionLabel: 'Open Executive Board',
+        targetView: 'executive',
         recommendedQty: recommendedOrderVolume,
       });
     } else if (daysStockWillLast < 22) {
@@ -2228,8 +2244,8 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         category: 'STOCK',
         title: `Reorder Window Open (${daysStockWillLast} Days Cover)`,
         message: `Below 22-day VIA target cover. Projected ${horizonDays}d replenishment need: ${(recommendedOrderVolume / 1_000_000).toFixed(2)}M L (~${recommendedOrderMt.toLocaleString()} MT).`,
-        actionLabel: 'View Tanker Ops',
-        targetView: 'marine',
+        actionLabel: 'Open Executive Board',
+        targetView: 'executive',
         recommendedQty: recommendedOrderVolume,
       });
     }
@@ -2241,8 +2257,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         category: 'SERVICE_TANK',
         title: `Service Tank Switch Due (${activeServiceTank.name})`,
         message: `${serviceTankHoursRemaining}h (${(serviceTankUsable / 1000).toFixed(0)}k L usable) remaining${projectedSwitchHour ? ` — projected switch ~${projectedSwitchHour} MVT` : ''}. Verify standby tank JIG settling & water drain.`,
-        actionLabel: 'Open Tank Farm',
-        targetView: 'stock',
+        actionLabel: '',
       });
     }
 
@@ -2254,8 +2269,8 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         category: 'ULLAGE',
         title: `NFF Arrival Ullage Watch: ${ullageRiskShipment.vessel}`,
         message: `Parcel ${(ullageRiskShipment.quantityLiters / 1_000_000).toFixed(2)}M L (ETA ${ullageRiskShipment.etaDays}d) exceeds projected NFF ullage (${(ullageRiskShipment.projectedUllageOnArrival / 1_000_000).toFixed(2)}M L).`,
-        actionLabel: 'Inspect Tankers',
-        targetView: 'marine',
+        actionLabel: 'Review Shipment Board',
+        targetView: 'executive',
       });
     }
 
@@ -2266,8 +2281,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         category: 'QC',
         title: `QC Hold Active on ${qcHeldUnitIds.length} Unit(s): ${qcHeldUnitIds.join(', ')}`,
         message: `Excluded from available ramp turnaround capacity until Quality Control clears the hold.`,
-        actionLabel: 'Open QC',
-        targetView: 'qc',
+        actionLabel: '',
       });
     }
 
@@ -2278,8 +2292,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
         category: 'FLEET',
         title: bowserBridgingDeficitNext6h > 0 ? 'Refueller Bridging Deficit (Next 6h)' : 'Peak Turnaround Ramp Load',
         message: bottleneckMessage,
-        actionLabel: bowserBridgingDeficitNext6h > 0 ? 'Open Bridging' : 'Open Equipment',
-        targetView: bowserBridgingDeficitNext6h > 0 ? 'bridging' : 'equipment',
+        actionLabel: '',
       });
     }
 

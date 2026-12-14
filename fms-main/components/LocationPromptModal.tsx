@@ -32,7 +32,7 @@ export const LocationPromptModal: React.FC<LocationPromptModalProps> = ({
             haptic('TAP');
             onDismiss();
           }}
-          className="absolute right-4 top-4 p-2 rounded-full text-on-surface-dim hover:text-on-surface hover:bg-surface-dim transition-colors"
+          className="absolute right-4 top-4 p-2 rounded-xl text-on-surface-dim hover:text-on-surface hover:bg-surface-dim transition-colors"
           title="Dismiss for now"
         >
           <X className="w-5 h-5" />

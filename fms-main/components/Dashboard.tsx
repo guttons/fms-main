@@ -18,6 +18,7 @@ import { StockIcon } from './StockIcon';
 import { serverTimeService } from '../services/serverTimeService';
 import { useServerClock } from '../hooks/useServerClock';
 import { cleanAircraftTypeName } from '../services/aircraftLookupService';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 const fmtVol = (n: number) => {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}ML`;
@@ -268,6 +269,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   
   const [viewMode, setViewMode] = useState<'ITP' | 'DEPOT'>(isDepotRole ? 'DEPOT' : 'ITP');
   const [turnaroundScope, setTurnaroundScope] = useState<'INT' | 'DOM'>('INT');
+  const turnaroundPill = useSlidingPill(turnaroundScope, [viewMode]);
   const [pendingRequests, setPendingRequests] = useState<Set<string>>(new Set());
   const [isAssetsCollapsed, setIsAssetsCollapsed] = useState(false);
 
@@ -585,7 +587,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                       className={`flex-1 min-w-[130px] py-2 px-3 rounded-xl text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
                         sampStatus === 'APPROVED'
                           ? 'bg-success/15 text-success border border-success/30'
-                          : 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30'
+                          : 'bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient'
                       }`}
                     >
                       <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
@@ -1426,21 +1428,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
         <div className="flex items-center justify-center space-x-4 mb-2 overflow-x-auto pb-2 custom-scrollbar">
             <button 
                 title="Emergency Stop"
-                className="flex-shrink-0 bg-error/10 text-error border border-error/20 p-3 sm:px-4 sm:py-2.5 rounded-full sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
+                className="flex-shrink-0 bg-error/10 text-error border border-error/20 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
             >
                 <AlertOctagon className="w-5 h-5 sm:w-4 sm:h-4 shrink-0 text-error" />
                 <span className="hidden sm:inline">Emergency Stop</span>
             </button>
             <button 
                 title="Request Backup"
-                className="flex-shrink-0 bg-primary/10 text-primary border border-primary/20 p-3 sm:px-4 sm:py-2.5 rounded-full sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
+                className="flex-shrink-0 bg-primary/10 text-primary border border-primary/20 p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
             >
                 <Users className="w-5 h-5 sm:w-4 sm:h-4 shrink-0 text-primary" />
                 <span className="hidden sm:inline">Request Backup</span>
             </button>
             <button 
                 title="Report Hazard"
-                className="flex-shrink-0 bg-surface-dim text-on-surface-dim border border-outline p-3 sm:px-4 sm:py-2.5 rounded-full sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
+                className="flex-shrink-0 bg-surface-dim text-on-surface-dim border border-outline p-3 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all flex items-center justify-center space-x-2"
             >
                 <AlertTriangle className="w-5 h-5 sm:w-4 sm:h-4 shrink-0 text-on-surface-dim" />
                 <span className="hidden sm:inline">Report Hazard</span>
@@ -1569,7 +1571,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                                     <button
                                                         type="button"
                                                         onClick={() => onOpenQcForm ? onOpenQcForm(eq.equipment_id, isHdEq ? 'hd-sampling' : 'rf-sampling') : setActiveView('qc-checks')}
-                                                        className="py-2 px-3 text-[9.5px] font-[900] tracking-widest bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30 flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer"
+                                                        className="py-2 px-3 text-[9.5px] font-[900] tracking-widest bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient flex items-center justify-center gap-1.5 rounded-xl transition-all shadow-sm active:scale-95 cursor-pointer"
                                                     >
                                                         <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
                                                         <span>{qcSummary?.samplingLog?.status === 'APPROVED' ? (isHdEq ? 'O-003 ✓' : 'O-003-I ✓') : qcSummary?.samplingLog?.status === 'SUBMITTED' ? 'Sampling (In Review)' : (isHdEq ? 'Fill O-003' : 'Fill O-003-I')}</span>
@@ -2466,24 +2468,33 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                    </p>
                  </div>
                  <div className="flex items-center gap-2 shrink-0">
-                   <div className="inline-flex items-center bg-surface-dim border border-outline p-0.5 rounded-xl">
+                   <div
+                     ref={turnaroundPill.containerRef}
+                     className="relative inline-flex items-center bg-surface-dim border border-outline p-1 rounded-xl shadow-inner"
+                   >
+                     <div
+                       className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-sm pointer-events-none"
+                       style={{ left: turnaroundPill.style.left, width: turnaroundPill.style.width, opacity: turnaroundPill.style.opacity }}
+                     />
                      <button
+                       ref={turnaroundPill.setItemRef('INT')}
                        type="button"
                        onClick={() => setTurnaroundScope('INT')}
-                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                       className={`relative z-10 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
                          turnaroundScope === 'INT'
-                           ? 'bg-primary text-white shadow-sm'
+                           ? 'text-white'
                            : 'text-on-surface-dim hover:text-on-surface'
                        }`}
                      >
                        INT ({intlTurnaroundData.length})
                      </button>
                      <button
+                       ref={turnaroundPill.setItemRef('DOM')}
                        type="button"
                        onClick={() => setTurnaroundScope('DOM')}
-                       className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                       className={`relative z-10 px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
                          turnaroundScope === 'DOM'
-                           ? 'bg-success text-white shadow-sm'
+                           ? 'text-white'
                            : 'text-on-surface-dim hover:text-on-surface'
                        }`}
                      >
@@ -2669,7 +2680,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                               }
                             }}
                             disabled={isRequested || pendingRequests.has(eq.id)}
-                            className={`w-8 h-8 rounded-full transition-all shadow-premium flex items-center justify-center active:scale-95 shrink-0 ${
+                            className={`w-8 h-8 rounded-xl transition-all shadow-premium flex items-center justify-center active:scale-95 shrink-0 ${
                               isRequested || pendingRequests.has(eq.id)
                               ? 'bg-surface-lowest text-on-surface-dim opacity-30 cursor-not-allowed border border-outline' 
                               : 'kinetic-gradient text-white border-none hover:scale-105'
@@ -2975,19 +2986,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
             {/* View Switcher for Admins/Execs */}
             {isDualRole && (
                 <div className="mb-10 flex justify-start">
-                        <div className="bg-surface-dim p-1.5 rounded-[22px] border border-outline flex relative w-full sm:w-[320px] shadow-inner overflow-hidden">
+                        <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline flex relative w-full sm:w-[320px] shadow-inner overflow-hidden">
                             <div 
-                                className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] kinetic-gradient rounded-[18px] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium ${viewMode === 'DEPOT' ? 'translate-x-full' : 'translate-x-0'}`}
+                                className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none ${viewMode === 'DEPOT' ? 'translate-x-full' : 'translate-x-0'}`}
                             />
                             <button
                                 onClick={() => setViewMode('ITP')}
-                                className={`flex-1 py-3 px-6 rounded-[18px] text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 ${viewMode === 'ITP' ? 'text-white' : 'text-on-surface-dim opacity-60'}`}
+                                className={`flex-1 py-3 px-6 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ITP' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
                             >
                                 ITP Ops
                             </button>
                             <button
                                 onClick={() => setViewMode('DEPOT')}
-                                className={`flex-1 py-3 px-6 rounded-[18px] text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 ${viewMode === 'DEPOT' ? 'text-white' : 'text-on-surface-dim opacity-60'}`}
+                                className={`flex-1 py-3 px-6 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DEPOT' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
                             >
                                 Depot Ops
                             </button>

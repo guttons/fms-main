@@ -1033,7 +1033,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                 <button 
                     type="submit" 
                     disabled={loading || !formData.visualCheck || !formData.waterCheck || (!isAutoJetA1 && (!formData.deliveryNumber || formData.deliveryNumber.length < 4)) || !formData.signatureDataUrl || !formData.signerName?.trim()}
-                    className="w-full py-6 kinetic-gradient text-white rounded-[32px] font-[900] text-sm uppercase tracking-[0.4em] hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-20 disabled:scale-100 disabled:grayscale flex items-center justify-center shadow-premium cursor-pointer"
+                    className="w-full py-6 kinetic-gradient text-white rounded-2xl font-[900] text-sm uppercase tracking-[0.4em] hover:opacity-90 active:scale-[0.98] transition-all disabled:opacity-20 disabled:scale-100 disabled:grayscale flex items-center justify-center shadow-premium cursor-pointer"
                 >
                     {loading ? 'SYNCHRONIZING...' : (
                     <>
@@ -1418,7 +1418,7 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                         }}
                         className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold border transition-all cursor-pointer ${
                           invoiceModalEmail === emailAddr
-                            ? 'bg-primary text-white border-primary'
+                            ? 'kinetic-gradient-no-glow text-white border-transparent'
                             : 'bg-surface-dim text-on-surface-dim border-outline hover:border-primary/40 hover:text-on-surface'
                         }`}
                       >

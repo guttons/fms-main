@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Calendar, Ship, TrendingUp, ArrowUpRight, ArrowDownRight, Download,
   CheckCircle2, Sparkles, RefreshCw, Info
@@ -92,6 +93,22 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
   const [marineDischarges, setMarineDischarges] = useState<NormalizedMarineDischarge[]>(() =>
     getMarineDischargeRecords()
   );
+  const [hoveredDelivery, setHoveredDelivery] = useState<{
+    shipments: ShipmentMarker[];
+    displayDate: string;
+    rect: DOMRect;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!hoveredDelivery) return;
+    const clear = () => setHoveredDelivery(null);
+    window.addEventListener('scroll', clear, true);
+    window.addEventListener('resize', clear);
+    return () => {
+      window.removeEventListener('scroll', clear, true);
+      window.removeEventListener('resize', clear);
+    };
+  }, [hoveredDelivery]);
 
   // Live sync whenever Marine Oversight logs a new discharge
   useEffect(() => {
@@ -574,7 +591,7 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
             <button
               type="button"
               onClick={handleExportCSV}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/10 border border-primary/25 text-primary hover:bg-primary hover:text-white text-xs lg:text-sm font-bold transition-all"
+              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/10 border border-primary/25 text-primary hover-kinetic-gradient text-xs lg:text-sm font-bold transition-all cursor-pointer"
             >
               <Download className="w-4 h-4" /> Export CSV
             </button>
@@ -767,7 +784,6 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
                       const isTarget = yr === targetYear;
                       const isWeekend = cell.weekday === 'FRI' || cell.weekday === 'SAT' || cell.weekday === 'SUN';
                       const hasShipments = cell.shipments.length > 0;
-                      const isRightEdge = idx >= years.length - 2;
 
                       return (
                         <React.Fragment key={`${row.targetIso}-${yr}`}>
@@ -807,9 +823,28 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
                             }`}
                           >
                             <div className="flex items-center justify-end gap-1.5">
-                              {/* Inline Delivery Indicator with Hover Details Popover */}
+                              {/* Inline Delivery Indicator with Portal Hover Details Popover */}
                               {hasShipments && (
-                                <div className="relative group/ship inline-flex items-center" tabIndex={0}>
+                                <div
+                                  className="relative group/ship inline-flex items-center outline-none"
+                                  tabIndex={0}
+                                  onMouseEnter={(e) =>
+                                    setHoveredDelivery({
+                                      shipments: cell.shipments,
+                                      displayDate: cell.displayDate,
+                                      rect: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                  }
+                                  onMouseLeave={() => setHoveredDelivery(null)}
+                                  onFocus={(e) =>
+                                    setHoveredDelivery({
+                                      shipments: cell.shipments,
+                                      displayDate: cell.displayDate,
+                                      rect: e.currentTarget.getBoundingClientRect(),
+                                    })
+                                  }
+                                  onBlur={() => setHoveredDelivery(null)}
+                                >
                                   <span
                                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black border cursor-help transition-transform group-hover/ship:scale-105 ${
                                       cell.shipments[0].status === 'COMPLETED'
@@ -822,54 +857,6 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
                                     <Ship className="w-3 h-3 shrink-0" />
                                     {cell.shipments.length > 1 ? `×${cell.shipments.length}` : cell.shipments[0].shortLabel}
                                   </span>
-
-                                  {/* Hover Popover Card */}
-                                  <div
-                                    className={`absolute bottom-full mb-2 ${
-                                      isRightEdge ? 'right-0' : 'left-0'
-                                    } w-72 p-3.5 rounded-2xl bg-surface-container border border-outline shadow-premium text-left font-sans opacity-0 pointer-events-none group-hover/ship:opacity-100 group-focus-within/ship:opacity-100 transition-opacity duration-150 z-50 space-y-2.5`}
-                                  >
-                                    <div className="text-[11px] font-black uppercase tracking-wider text-primary flex items-center justify-between border-b border-outline/50 pb-1.5">
-                                      <span className="flex items-center gap-1.5">
-                                        <Ship className="w-3.5 h-3.5" />
-                                        Shipment Delivery ({cell.displayDate})
-                                      </span>
-                                    </div>
-                                    {cell.shipments.map((m) => (
-                                      <div key={m.id} className="space-y-1 text-xs">
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span className="font-black text-on-surface truncate">{m.vessel}</span>
-                                          <span
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                                              m.status === 'COMPLETED'
-                                                ? 'bg-emerald-500/15 text-emerald-500'
-                                                : m.status === 'CONFIRMED'
-                                                ? 'bg-primary/15 text-primary'
-                                                : 'bg-amber-500/15 text-amber-500'
-                                            }`}
-                                          >
-                                            {m.status}
-                                          </span>
-                                        </div>
-                                        <div className="font-mono text-[11px] text-primary font-bold truncate">
-                                          {m.shipmentNo}
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
-                                          <div>
-                                            <span className="block text-[10px] text-on-surface-dim uppercase font-sans font-bold">Volume</span>
-                                            <span className="font-black text-on-surface">{m.volumeLiters.toLocaleString()} L</span>
-                                          </div>
-                                          <div className="text-right">
-                                            <span className="block text-[10px] text-on-surface-dim uppercase font-sans font-bold">Quantity</span>
-                                            <span className="font-bold text-on-surface">{m.mt.toLocaleString(undefined, { maximumFractionDigits: 1 })} MT</span>
-                                          </div>
-                                        </div>
-                                        <div className="text-[11px] text-on-surface-dim pt-0.5">
-                                          Tanks: <strong className="text-on-surface font-mono">{m.tanks}</strong>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
                                 </div>
                               )}
 
@@ -1009,6 +996,87 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
           </span>
         </div>
       </div>
+
+      {/* Viewport-Safe Portal Hover Popover for Shipment Delivery Details */}
+      {hoveredDelivery &&
+        createPortal(
+          (() => {
+            const POPOVER_W = 288;
+            const MARGIN = 12;
+            const GAP = 10;
+            const estHeight = 84 + hoveredDelivery.shipments.length * 108;
+            const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+            const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+
+            const centeredLeft =
+              hoveredDelivery.rect.left + hoveredDelivery.rect.width / 2 - POPOVER_W / 2;
+            const left = Math.max(MARGIN, Math.min(centeredLeft, vw - POPOVER_W - MARGIN));
+
+            const spaceAbove = hoveredDelivery.rect.top - GAP - MARGIN;
+            const spaceBelow = vh - hoveredDelivery.rect.bottom - GAP - MARGIN;
+            const showAbove = spaceAbove >= estHeight || spaceAbove >= spaceBelow;
+            const posStyle: React.CSSProperties = showAbove
+              ? {
+                  left,
+                  bottom: vh - hoveredDelivery.rect.top + GAP,
+                  maxHeight: Math.max(120, spaceAbove),
+                }
+              : {
+                  left,
+                  top: hoveredDelivery.rect.bottom + GAP,
+                  maxHeight: Math.max(120, spaceBelow),
+                };
+
+            return (
+              <div
+                style={posStyle}
+                className="fixed w-72 overflow-y-auto p-3.5 rounded-2xl bg-surface-container border border-outline shadow-premium text-left font-sans pointer-events-none z-[9999] space-y-2.5 animate-in fade-in duration-150"
+              >
+                <div className="text-[11px] font-black uppercase tracking-wider text-primary flex items-center justify-between border-b border-outline/50 pb-1.5">
+                  <span className="flex items-center gap-1.5">
+                    <Ship className="w-3.5 h-3.5" />
+                    Shipment Delivery ({hoveredDelivery.displayDate})
+                  </span>
+                </div>
+                {hoveredDelivery.shipments.map((m) => (
+                  <div key={m.id} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-black text-on-surface truncate">{m.vessel}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase shrink-0 ${
+                          m.status === 'COMPLETED'
+                            ? 'bg-emerald-500/15 text-emerald-500'
+                            : m.status === 'CONFIRMED'
+                            ? 'bg-primary/15 text-primary'
+                            : 'bg-amber-500/15 text-amber-500'
+                        }`}
+                      >
+                        {m.status}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px] text-primary font-bold truncate">
+                      {m.shipmentNo}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
+                      <div>
+                        <span className="block text-[10px] text-on-surface-dim uppercase font-sans font-bold">Volume</span>
+                        <span className="font-black text-on-surface">{m.volumeLiters.toLocaleString()} L</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[10px] text-on-surface-dim uppercase font-sans font-bold">Quantity</span>
+                        <span className="font-bold text-on-surface">{m.mt.toLocaleString(undefined, { maximumFractionDigits: 1 })} MT</span>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-on-surface-dim pt-0.5">
+                      Tanks: <strong className="text-on-surface font-mono">{m.tanks}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 };

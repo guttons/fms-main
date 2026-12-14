@@ -16,6 +16,7 @@ import { escapeHtml } from '../utils/sanitize';
 import { PIT_MAPPING } from '../constants';
 import { useSlidingPill } from '../hooks/useSlidingPill';
 import { StockIcon, OldFuelFarmIcon } from './StockIcon';
+import { MACL_LOGO_BASE64 } from '../services/maclLogoBase64';
 import {
   getMarineDischargeRecords,
   MARINE_DISCHARGE_UPDATED_EVENT,
@@ -1590,6 +1591,9 @@ const emptyGroundData = {
       const c1Y = (v: number) => 78 - Math.min(66, Math.max(0, (v / chart1YMax) * 66));
 
       const pathVolC1 = monthDaysSales.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${c1X(i).toFixed(1)},${c1Y(pt.volume).toFixed(1)}`).join(' ');
+      const areaVolC1 = monthDaysSales.length > 0
+        ? `${pathVolC1} L ${c1X(monthDaysSales.length - 1).toFixed(1)},78 L ${c1X(0).toFixed(1)},78 Z`
+        : '';
       const pathAvgC1 = monthDaysSales.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${c1X(i).toFixed(1)},${c1Y(pt.rollingAvg).toFixed(1)}`).join(' ');
 
       // ── 11. CHART 2: SALES FLUCTUATION: PAST 6 MONTHS ───────────────────
@@ -1635,645 +1639,835 @@ const emptyGroundData = {
       const c2Y = (v: number) => 78 - Math.min(66, Math.max(0, (v / chart2YMax) * 66));
 
       const pathVolC2 = past6MonthsData.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${c2X(i).toFixed(1)},${c2Y(pt.total).toFixed(1)}`).join(' ');
+      const areaVolC2 = past6MonthsData.length > 0
+        ? `${pathVolC2} L ${c2X(past6MonthsData.length - 1).toFixed(1)},78 L ${c2X(0).toFixed(1)},78 Z`
+        : '';
       const pathAvgC2 = `M 45,${c2Y(avg6MonthVol).toFixed(1)} L 370,${c2Y(avg6MonthVol).toFixed(1)}`;
 
-      // ── 12. BUILD HIGH-FIDELITY HTML REPORT ─────────────────────────────
+      const variationClass = variation >= 0 ? 'val-positive' : 'val-negative';
+      const variationPrefix = variation > 0 ? '+' : '';
+
+      // ── 12. BUILD HIGH-FIDELITY HTML REPORT (MACL FMS DESIGN LANGUAGE) ──
       const htmlContent = `
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${pdfFileName}</title>
+  <title>${escapeHtml(pdfFileName)}</title>
   <style>
-    @media print {
-      @page {
-        size: A4 landscape;
-        margin: 4mm 6mm;
-      }
-      body {
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
+    @page {
+      size: A4 landscape;
+      margin: 7mm 8mm;
     }
     *, *:before, *:after {
       box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    html, body {
+      width: 100%;
+      min-height: 194mm;
       margin: 0;
       padding: 0;
-      font-size: 6.8px;
-      line-height: 1.15;
-      color: #222;
-      background-color: #fff;
-      width: 100%;
+      background-color: #ffffff;
     }
-    .header {
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
+      font-size: 6.9px;
+      line-height: 1.18;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .sheet {
+      width: 100%;
+      max-width: 279mm;
+      margin: 0 auto;
+      border: 2px solid #002046;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+    /* Official MACL FMS Document Header */
+    .doc-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      border-bottom: 2px solid #1F4E79;
-      padding: 2px 6px 3px 6px;
-      margin-bottom: 4px;
-      width: 100%;
+      padding: 6px 12px;
+      border-bottom: 2px solid #002046;
+      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
     }
-    .header-left {
-      background-color: #0F2537;
-      color: white;
-      padding: 3px 10px;
-      border-radius: 2px;
+    .hdr-left {
+      width: 30%;
     }
-    .header-left h1 {
-      margin: 0;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      font-weight: 800;
-    }
-    .header-left p {
-      margin: 1px 0 0 0;
-      font-size: 6.5px;
-      opacity: 0.85;
-      text-transform: uppercase;
-    }
-    .logo-container {
-      text-align: right;
-    }
-    .logo-text {
+    .hdr-dept {
       font-size: 10px;
       font-weight: 900;
-      color: #0056b3;
+      color: #002046;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
     }
-    .logo-text span {
-      color: #00a4e4;
+    .hdr-loc {
+      font-size: 7.4px;
+      font-weight: 700;
+      color: #0369a1;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-top: 1px;
     }
-    .date-badge {
-      border: 0.75px solid #7f7f7f;
-      background-color: #f8f9fa;
-      color: #000;
-      font-weight: bold;
-      padding: 2px 6px;
-      font-size: 7px;
-      display: inline-block;
-      margin-top: 2px;
+    .hdr-center {
+      width: 40%;
+      text-align: center;
     }
-    .container {
-      display: grid;
-      grid-template-columns: 27.5fr 36fr 36.5fr;
+    .hdr-title {
+      font-size: 12px;
+      font-weight: 900;
+      color: #002046;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .hdr-badges {
+      margin-top: 3px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
       gap: 6px;
-      padding: 0;
+    }
+    .pill {
+      display: inline-block;
+      font-size: 6.8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 1.5px 7px;
+      border-radius: 99px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #002046;
+    }
+    .pill-sky {
+      background: #e0f2fe;
+      color: #075985;
+      border-color: #7dd3fc;
+    }
+    .hdr-right {
+      width: 30%;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+    }
+    .logo-img {
+      height: 30px;
+      object-fit: contain;
+    }
+
+    /* Executive KPI Summary Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      padding: 5px 10px;
+      background: #f8fafc;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    .kpi-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-left: 3px solid #002046;
+      border-radius: 4px;
+      padding: 4px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .kpi-card.kpi-sky { border-left-color: #0369a1; }
+    .kpi-card.kpi-emerald { border-left-color: #166534; }
+    .kpi-card.kpi-amber { border-left-color: #d97706; }
+    .kpi-label {
+      font-size: 6px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #475569;
+    }
+    .kpi-value {
+      font-size: 10px;
+      font-weight: 900;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #002046;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-card.kpi-sky .kpi-value { color: #0369a1; }
+    .kpi-card.kpi-emerald .kpi-value { color: #166534; }
+    .kpi-card.kpi-amber .kpi-value { color: #b45309; }
+    .kpi-unit {
+      font-size: 6.4px;
+      font-weight: 700;
+      color: #64748b;
+      margin-left: 2px;
+    }
+
+    /* Main 3-Column Balanced Grid */
+    .grid-body {
+      display: grid;
+      grid-template-columns: 28fr 36fr 36fr;
+      gap: 7px;
+      padding: 7px 10px 5px 10px;
       width: 100%;
-      box-sizing: border-box;
+    }
+    .col-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 4.5px;
+    }
+
+    /* Unified Table Cards */
+    .tbl-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #ffffff;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      margin-bottom: 3.5px;
       table-layout: fixed;
     }
     th, td {
-      border: 0.5px solid #a0a0a0;
-      padding: 1.5px 3px;
-      font-size: 6.6px;
-      line-height: 1.1;
+      border-bottom: 0.5px solid #e2e8f0;
+      border-right: 0.5px solid #e2e8f0;
+      padding: 1.7px 4.5px;
+      font-size: 6.7px;
+      line-height: 1.15;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    th {
-      font-weight: bold;
-      text-transform: uppercase;
-      text-align: left;
+    th:last-child, td:last-child {
+      border-right: none;
     }
-    th.right, td.right {
-      text-align: right;
-      padding-right: 4px;
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+    tbody tr:nth-child(even) {
+      background-color: #f8fafc;
+    }
+    th {
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      text-align: left;
     }
     .right { text-align: right; }
     .center { text-align: center; }
-    .bold { font-weight: bold; }
-    .font-mono { font-family: monospace, Consolas, sans-serif; }
-    
-    .bg-blue { background-color: #003366; color: white; }
-    .bg-dark-blue { background-color: #0F2537; color: white; }
-    .bg-light-blue { background-color: #1F4E79; color: white; }
-    .bg-orange { background-color: #F4B084; color: black; }
-    .bg-yellow { background-color: #FFC000; color: black; }
-    .bg-cyan { background-color: #00FFFF; color: black; }
-    .bg-green { background-color: #70AD47; color: white; }
-    .bg-red { background-color: #C00000; color: white; }
-    
-    .bg-summary-green { background-color: #C6EFCE; color: #006100; font-weight: bold; }
-    .bg-total-green { background-color: #E2EFDA; color: #000; font-weight: bold; }
-    .bg-total-dark { background-color: #000000; color: white; font-weight: bold; }
-    .bg-total-blue { background-color: #D9E1F2; color: #000; font-weight: bold; }
-    
-    .chart-box {
-      border: 0.5px solid #bfbfbf;
-      padding: 2.5px;
-      margin-bottom: 3.5px;
-      background-color: #fff;
+    .bold { font-weight: 800; }
+    .font-mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
     }
-    .chart-header {
-      font-size: 6.8px;
-      font-weight: bold;
+    .muted { color: #64748b; font-size: 6.1px; }
+
+    /* Refined MACL FMS Semantic Headers */
+    .hdr-navy th { background-color: #002046; color: #ffffff; border-color: #002046; padding: 2.3px 5px; font-size: 6.8px; }
+    .hdr-sky th { background-color: #0369a1; color: #ffffff; border-color: #0369a1; padding: 2.3px 5px; font-size: 6.8px; }
+    .hdr-emerald th { background-color: #166534; color: #ffffff; border-color: #166534; padding: 2.3px 5px; font-size: 6.8px; }
+    .hdr-amber th { background-color: #c2410c; color: #ffffff; border-color: #c2410c; padding: 2.3px 5px; font-size: 6.8px; }
+    .hdr-gold th { background-color: #d97706; color: #ffffff; border-color: #d97706; padding: 2.3px 5px; font-size: 6.8px; }
+    .hdr-slate th { background-color: #1e293b; color: #ffffff; border-color: #1e293b; padding: 2.3px 5px; font-size: 6.8px; }
+    .subhdr th {
+      background-color: #f1f5f9;
+      color: #334155;
+      font-size: 5.9px;
+      font-weight: 800;
+      border-bottom: 1px solid #cbd5e1;
+      border-right-color: #cbd5e1;
+      padding: 1.6px 4.5px;
+    }
+
+    /* Soft Semantic Row Highlights */
+    .row-diesel td { background-color: #ecfdf5 !important; color: #065f46; font-weight: 700; }
+    .row-petrol td { background-color: #fef2f2 !important; color: #991b1b; font-weight: 700; }
+    .row-total-emerald td { background-color: #dcfce7 !important; color: #166534; font-weight: 800; border-top: 1px solid #86efac; }
+    .row-total-sky td { background-color: #e0f2fe !important; color: #075985; font-weight: 800; border-top: 1px solid #7dd3fc; }
+    .row-total-navy td { background-color: #002046 !important; color: #ffffff; font-weight: 800; border-top: 1px solid #002046; }
+    .row-highlight td { background-color: #eff6ff !important; color: #002046; font-weight: 800; }
+    .row-highlight-amber td { background-color: #fffbeb !important; color: #92400e; font-weight: 800; }
+    .val-positive { background-color: #dcfce7 !important; color: #166534; font-weight: 800; }
+    .val-negative { background-color: #fee2e2 !important; color: #991b1b; font-weight: 800; }
+
+    /* Charts */
+    .chart-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .chart-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 2px;
-      color: #222;
-      padding: 0 2px;
+      padding: 2.5px 6px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 6.6px;
+      font-weight: 800;
+      color: #002046;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
     }
-    .legend-box {
-      border: 0.5px solid #bfbfbf;
-      background-color: #f2f2f2;
-      padding: 3px 4px;
-      margin-top: 2px;
-    }
-    .legend-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 3px;
-    }
-    .legend-item {
+    .chart-legend {
       display: flex;
       align-items: center;
-      gap: 3px;
-      font-weight: bold;
-      font-size: 6.2px;
+      gap: 7px;
+      font-size: 5.8px;
+      font-weight: 700;
+      color: #475569;
+      text-transform: none;
+      letter-spacing: 0;
     }
-    .legend-color {
-      width: 12px;
+    .dot {
+      display: inline-block;
+      width: 6px;
       height: 6px;
-      border: 0.5px solid #333;
-      flex-shrink: 0;
+      border-radius: 99px;
+      margin-right: 2px;
+      vertical-align: middle;
+    }
+
+    /* Official Footer Bar with Compact Facility Legend */
+    .doc-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 10px;
+      background: #f8fafc;
+      border-top: 1.5px solid #cbd5e1;
+      font-size: 6.1px;
+      color: #475569;
+    }
+    .legend-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .leg-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-weight: 700;
+      color: #334155;
+    }
+    .leg-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .footer-meta {
+      font-weight: 700;
+      color: #002046;
+      letter-spacing: 0.02em;
     }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="header-left">
-      <h1>Fuel Services</h1>
-      <p>Velana International Airport</p>
-    </div>
-    <div class="logo-container">
-      <div class="logo-text">MALDIVES <span>AIRPORTS CO.</span></div>
-      <div class="date-badge">DATE: ${dateFormatted}</div>
-    </div>
-  </div>
-
-  <div class="container">
-    <!-- ── COLUMN 1 ── -->
-    <div>
-      <!-- FSS JET A-1 STOCK SUMMARY -->
-      <table>
-        <thead>
-          <tr class="bg-light-blue">
-            <th colspan="2">FSS JET A-1 STOCK SUMMARY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="width: 50%;">OPENING STOCK</td>
-            <td class="right bold font-mono" style="width: 50%; padding-right: 4px;">${openingStock.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td>RECEIPT</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${receiptVol.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td>SALES</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${salesVol.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td>BOOK BALANCE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${bookBalance.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td>PHYSICAL BALANCE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${fssPhysicalBalance.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td class="bold">VARIATION</td>
-            <td class="right bg-summary-green font-mono" style="padding-right: 4px;">${variation.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- FSS JET A-1 SALES SUMMARY -->
-      <table>
-        <thead>
-          <tr class="bg-green">
-            <th colspan="2">FSS JET A-1 SALES SUMMARY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td style="width: 50%;">DAYS SALE</td>
-            <td class="right bold font-mono" style="width: 50%; padding-right: 4px;">${salesVol.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td>Moving average 7 days</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${movingAvg7Day.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- FSS JET A-1 ESTIMATED STOCK AVAILABILITY -->
-      <table>
-        <thead>
-          <tr class="bg-light-blue">
-            <th colspan="2">FSS JET A-1 ESTIMATED STOCK AVAILABILITY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr style="background-color: #F2F2F2;">
-            <td class="bold" style="width: 48%;">STOCK WILL LAST TILL</td>
-            <td class="right bold font-mono" style="color: #0066cc; width: 52%; padding-right: 4px;">${depletionDateStr}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- OFF PHYSICAL BALANCE -->
-      <table>
-        <thead>
-          <tr class="bg-orange">
-            <th colspan="3" class="bold">OFF PHYSICAL BALANCE</th>
-          </tr>
-          <tr class="bg-orange" style="font-size: 5.8px; opacity: 0.9;">
-            <th style="width: 34%;">TANK</th>
-            <th class="center" style="width: 26%;">DIP/MM</th>
-            <th class="right" style="width: 40%; padding-right: 4px;">QUANTITY/LITERS</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${offTanksData.map(t => `
-            <tr>
-              <td>${escapeHtml(t.name)}</td>
-              <td class="center font-mono">${t.dip !== null && t.dip > 0 ? t.dip.toLocaleString() : 'NIL'}</td>
-              <td class="right font-mono" style="padding-right: 4px;">${t.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          ${offRefuellersData.map(r => `
-            <tr>
-              <td>${escapeHtml(r.name)}</td>
-              <td class="center font-mono">NIL</td>
-              <td class="right font-mono" style="padding-right: 4px;">${r.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          <tr>
-            <td>HS-01</td>
-            <td class="center font-mono">NIL</td>
-            <td class="right font-mono" style="padding-right: 4px;">0</td>
-          </tr>
-          <tr>
-            <td>HS-02</td>
-            <td class="center font-mono">NIL</td>
-            <td class="right font-mono" style="padding-right: 4px;">0</td>
-          </tr>
-          <tr class="bg-total-green">
-            <td colspan="2" class="bold">OFF PHYSICAL BALANCE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${offTotalJetVolume.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <!-- ── COLUMN 2 ── -->
-    <div>
-      <!-- Sales over the month -->
-      <div class="chart-box">
-        <div class="chart-header">
-          <span>Sales over the month (${monthNames[monthNum]} ${yearNum})</span>
-          <span style="font-size: 5.5px; opacity: 0.7; margin-left: 8px;">
-            <span style="color:#1F4E79;">■</span> Daily Sales 
-            <span style="color:#D35400; margin-left: 5px;">■</span> 7D Moving Avg
-          </span>
-        </div>
-        <svg width="100%" height="68" viewBox="0 0 380 90" style="background:#fff;">
-          <!-- Grid lines -->
-          <line x1="35" y1="12" x2="370" y2="12" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="34" x2="370" y2="34" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="56" x2="370" y2="56" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="78" x2="370" y2="78" stroke="#ccc" stroke-width="0.75" />
-          
-          <!-- Y-axis labels -->
-          <text x="4" y="15" fill="#666" font-size="5.8" font-family="monospace">${(chart1YMax / 1000).toFixed(0)}k</text>
-          <text x="4" y="37" fill="#666" font-size="5.8" font-family="monospace">${(chart1YMid / 1000).toFixed(0)}k</text>
-          <text x="4" y="59" fill="#666" font-size="5.8" font-family="monospace">${(chart1YLow / 1000).toFixed(0)}k</text>
-          <text x="16" y="80" fill="#666" font-size="5.8" font-family="monospace">0</text>
-          
-          <!-- X-axis Day labels -->
-          <text x="35" y="87" fill="#888" font-size="5.5" text-anchor="middle">1</text>
-          <text x="${c1X(Math.floor(daysInMonth * 0.25))}" y="87" fill="#888" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.25)}</text>
-          <text x="${c1X(Math.floor(daysInMonth * 0.5))}" y="87" fill="#888" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.5)}</text>
-          <text x="${c1X(Math.floor(daysInMonth * 0.75))}" y="87" fill="#888" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.75)}</text>
-          <text x="370" y="87" fill="#888" font-size="5.5" text-anchor="middle">${daysInMonth}</text>
-          
-          <!-- Paths -->
-          <path d="${pathVolC1}" fill="none" stroke="#1F4E79" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="${pathAvgC1}" fill="none" stroke="#D35400" stroke-width="1.3" stroke-linejoin="round" />
-        </svg>
+  <div class="sheet">
+    <!-- Official MACL FMS Header -->
+    <div class="doc-header">
+      <div class="hdr-left">
+        <div class="hdr-dept">Fuel Services</div>
+        <div class="hdr-loc">Velana International Airport (MLE)</div>
       </div>
-
-      <!-- Sales fluctuation: Past 6 months -->
-      <div class="chart-box">
-        <div class="chart-header">
-          <span>Sales fluctuation: Past 6 months (Jet A-1 Total)</span>
-          <span style="font-size: 5.5px; opacity: 0.7; margin-left: 8px;">
-            <span style="color:#1F4E79;">■</span> Monthly Total 
-            <span style="color:#D35400; margin-left: 5px;">┄</span> 6M Avg (${(avg6MonthVol / 1000000).toFixed(2)}M)
-          </span>
+      <div class="hdr-center">
+        <h1 class="hdr-title">Daily Fuel Sales &amp; Stock Report</h1>
+        <div class="hdr-badges">
+          <span class="pill pill-sky">Operational Date: ${escapeHtml(dateFormatted)}</span>
+          <span class="pill">Jet A-1 &middot; Diesel &middot; Petrol</span>
         </div>
-        <svg width="100%" height="68" viewBox="0 0 380 90" style="background:#fff;">
-          <!-- Grid lines -->
-          <line x1="35" y1="12" x2="370" y2="12" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="34" x2="370" y2="34" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="56" x2="370" y2="56" stroke="#e4e4e4" stroke-width="0.5" stroke-dasharray="2,2" />
-          <line x1="35" y1="78" x2="370" y2="78" stroke="#ccc" stroke-width="0.75" />
-          
-          <!-- Y-axis labels -->
-          <text x="4" y="15" fill="#666" font-size="5.8" font-family="monospace">${(chart2YMax / 1000000).toFixed(1)}M</text>
-          <text x="4" y="37" fill="#666" font-size="5.8" font-family="monospace">${(chart2YMid / 1000000).toFixed(1)}M</text>
-          <text x="4" y="59" fill="#666" font-size="5.8" font-family="monospace">${(chart2YLow / 1000000).toFixed(1)}M</text>
-          <text x="16" y="80" fill="#666" font-size="5.8" font-family="monospace">0</text>
-          
-          <!-- 6-Month Average Dashed Line -->
-          <path d="${pathAvgC2}" fill="none" stroke="#D35400" stroke-width="1.2" stroke-dasharray="3,2" />
-
-          <!-- Monthly Total Sales Line -->
-          <path d="${pathVolC2}" fill="none" stroke="#1F4E79" stroke-width="1.6" stroke-linejoin="round" />
-
-          <!-- Points and X Labels -->
-          ${past6MonthsData.map((pt, i) => `
-            <circle cx="${c2X(i)}" cy="${c2Y(pt.total)}" r="2.5" fill="#1F4E79" stroke="#fff" stroke-width="0.75" />
-            <text x="${c2X(i)}" y="${Math.max(10, c2Y(pt.total) - 4)}" fill="#1F4E79" font-size="5.2" font-weight="bold" font-family="monospace" text-anchor="middle">${pt.total >= 1000000 ? (pt.total / 1000000).toFixed(1) + 'M' : (pt.total / 1000).toFixed(0) + 'k'}</text>
-            <text x="${c2X(i)}" y="87" fill="#555" font-size="5.5" font-weight="bold" text-anchor="middle">${pt.label}</text>
-          `).join('')}
-        </svg>
       </div>
-
-      <!-- SPF TANKS STATUS -->
-      <table>
-        <thead>
-          <tr class="bg-yellow">
-            <th colspan="2">SPF TANKS STATUS</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${spfData.map(s => `
-            <tr>
-              <td style="width: 50%;">${escapeHtml(s.name)}</td>
-              <td class="right font-mono" style="width: 50%; padding-right: 4px;">${s.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          <tr class="bg-total-green">
-            <td class="bold">SPF PHYSICAL BALANCE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${spfTotalVolume.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- NFF TANKS STATUS -->
-      <table>
-        <thead>
-          <tr class="bg-cyan">
-            <th colspan="3" class="bold">NFF TANKS STATUS</th>
-          </tr>
-          <tr class="bg-cyan" style="font-size: 5.8px; opacity: 0.9;">
-            <th style="width: 34%;">TANK</th>
-            <th class="center" style="width: 26%;">DIP(MM)</th>
-            <th class="right" style="width: 40%; padding-right: 4px;">QUANTITY/LITERS</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${nffData.map(n => `
-            <tr>
-              <td>${escapeHtml(n.name)}</td>
-              <td class="center font-mono">${n.dip !== null && n.dip > 0 ? n.dip.toLocaleString() : 'NIL'}</td>
-              <td class="right font-mono" style="padding-right: 4px;">${n.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          <tr>
-            <td>HS-01</td>
-            <td class="center font-mono">NIL</td>
-            <td class="right font-mono" style="padding-right: 4px;">0</td>
-          </tr>
-          <tr>
-            <td>HS-02</td>
-            <td class="center font-mono">NIL</td>
-            <td class="right font-mono" style="padding-right: 4px;">0</td>
-          </tr>
-          <tr class="bg-total-green">
-            <td colspan="2" class="bold">TOTAL</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${nffTotalJetVolume.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-total-dark">
-            <td colspan="2" class="bold">FSS PHYSICAL BALANCE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${fssPhysicalBalance.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <!-- Legend Box -->
-      <div class="legend-box">
-        <div class="legend-grid">
-          <div class="legend-item"><div class="legend-color bg-yellow"></div>SPF: Seaplane Fuel</div>
-          <div class="legend-item"><div class="legend-color bg-cyan"></div>NFF: New Fuel Farm</div>
-          <div class="legend-item"><div class="legend-color bg-orange"></div>OFF: Old Fuel Farm</div>
-          <div class="legend-item"><div class="legend-color bg-blue"></div>LFS: Landside Fuel</div>
-          <div class="legend-item"><div class="legend-color bg-green"></div>Diesel</div>
-          <div class="legend-item"><div class="legend-color bg-red"></div>Petrol</div>
-        </div>
+      <div class="hdr-right">
+        <img src="${MACL_LOGO_BASE64}" class="logo-img" alt="MACL" />
       </div>
     </div>
 
-    <!-- ── COLUMN 3 ── -->
-    <div>
-      <!-- LAST 7 DAYS JET A-1 SALE -->
-      <table>
-        <thead>
-          <tr class="bg-blue">
-            <th colspan="3">LAST 7 DAYS JET A-1 SALE</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${last7DaysSalesData.map(s => `
-            <tr>
-              <td style="width: 32%;">${s.day}</td>
-              <td class="center font-mono" style="width: 24%; font-size: 5.8px; color: #555;">${s.date}</td>
-              <td class="right bold font-mono" style="width: 44%; padding-right: 4px;">${s.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          <tr class="bg-total-blue">
-            <td colspan="2" class="bold">AVERAGE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${movingAvg7Day.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+    <!-- Top 4 Executive KPI Summary Strip -->
+    <div class="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">FSS Physical Jet A-1</span>
+        <span class="kpi-value">${fssPhysicalBalance.toLocaleString()}<span class="kpi-unit">L</span></span>
+      </div>
+      <div class="kpi-card kpi-emerald">
+        <span class="kpi-label">Day's Jet A-1 Sales</span>
+        <span class="kpi-value">${salesVol.toLocaleString()}<span class="kpi-unit">L</span></span>
+      </div>
+      <div class="kpi-card kpi-sky">
+        <span class="kpi-label">7-Day Moving Avg</span>
+        <span class="kpi-value">${movingAvg7Day.toLocaleString()}<span class="kpi-unit">L/d</span></span>
+      </div>
+      <div class="kpi-card kpi-amber">
+        <span class="kpi-label">Est. Stock Lasts Till</span>
+        <span class="kpi-value">${escapeHtml(depletionDateStr)}</span>
+      </div>
+    </div>
 
-      <!-- OFF DIESEL/PETROL TANKS STATUS -->
-      <table>
-        <thead>
-          <tr class="bg-total-dark">
-            <th colspan="3">OFF DIESEL/PETROL TANKS STATUS</th>
-          </tr>
-          <tr class="bg-total-dark" style="font-size: 5.8px; opacity: 0.9;">
-            <th style="width: 32%;">EQUIPMENT</th>
-            <th class="center" style="width: 24%;">DIP/MM</th>
-            <th class="right" style="width: 44%; padding-right: 4px;">QUANTITY / LITRES</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr style="background-color: #E2EFDA;">
-            <td>DIESEL TANK (DT-02)</td>
-            <td class="center font-mono">${offDieselDip !== null && offDieselDip > 0 ? offDieselDip.toLocaleString() : 'NIL'}</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${offDieselVol.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-red" style="color: white;">
-            <td>PETROL TANK</td>
-            <td class="center font-mono">${offPetrolDip !== null && offPetrolDip > 0 ? offPetrolDip.toLocaleString() : 'NIL'}</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${offPetrolVol.toLocaleString()}</td>
-          </tr>
-          <tr>
-            <td colspan="2">DIESEL TRUCK/DT-01 (L)</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${offDieselTruck01Vol > 0 ? offDieselTruck01Vol.toLocaleString() : 'NIL'}</td>
-          </tr>
-          <tr>
-            <td colspan="2">DIESEL TRUCK/DT-02 (L)</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${offDieselTruck02Vol.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="grid-body">
+      <!-- ── COLUMN 1 ── -->
+      <div class="col-stack">
+        <!-- FSS JET A-1 STOCK SUMMARY -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-navy">
+                <th colspan="2">FSS Jet A-1 Stock Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="width: 52%;">Opening Stock</td>
+                <td class="right bold font-mono" style="width: 48%;">${openingStock.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td>Receipt</td>
+                <td class="right bold font-mono">${receiptVol.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td>Sales</td>
+                <td class="right bold font-mono">${salesVol.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td>Book Balance</td>
+                <td class="right bold font-mono">${bookBalance.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td>Physical Balance</td>
+                <td class="right bold font-mono">${fssPhysicalBalance.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td class="bold">Variation</td>
+                <td class="right font-mono ${variationClass}">${variationPrefix}${variation.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-      <!-- LFS TANKS STATUS -->
-      <table>
-        <thead>
-          <tr class="bg-blue">
-            <th colspan="3">LFS TANKS STATUS</th>
-          </tr>
-          <tr class="bg-blue" style="font-size: 5.8px; opacity: 0.9;">
-            <th style="width: 32%;">EQUIPMENT</th>
-            <th class="center" style="width: 24%;">DIP/MM</th>
-            <th class="right" style="width: 44%; padding-right: 4px;">QUANTITY / LITRES</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="bg-total-green">
-            <td>DIESEL TANK</td>
-            <td class="center font-mono">${lfsDieselDip !== null && lfsDieselDip > 0 ? lfsDieselDip.toLocaleString() : 'NIL'}</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${lfsDieselVol.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-red" style="color: white;">
-            <td>PETROL TANK</td>
-            <td class="center font-mono">${lfsPetrolDip !== null && lfsPetrolDip > 0 ? lfsPetrolDip.toLocaleString() : 'NIL'}</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${lfsPetrolVol.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+        <!-- FSS JET A-1 SALES SUMMARY -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-emerald">
+                <th colspan="2">FSS Jet A-1 Sales Summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="width: 52%;">Day's Sale</td>
+                <td class="right bold font-mono" style="width: 48%;">${salesVol.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td>7-Day Moving Average</td>
+                <td class="right bold font-mono">${movingAvg7Day.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-      <!-- OFF JET A-1 ESTIMATED STOCK AVAILABILITY -->
-      <table>
-        <thead>
-          <tr class="bg-orange">
-            <th colspan="2">OFF JET A-1 ESTIMATED STOCK AVAILABILITY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr style="background-color: #F2F2F2;">
-            <td class="bold" style="width: 48%;">STOCK WILL LAST TILL</td>
-            <td class="right bold font-mono" style="color: #d35400; width: 52%; padding-right: 4px;">${offDepletionDateStr}</td>
-          </tr>
-        </tbody>
-      </table>
+        <!-- FSS JET A-1 ESTIMATED STOCK AVAILABILITY -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-sky">
+                <th colspan="2">FSS Jet A-1 Est. Stock Availability</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-highlight">
+                <td style="width: 50%;">Stock Will Last Till</td>
+                <td class="right font-mono" style="width: 50%; color: #0369a1;">${escapeHtml(depletionDateStr)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-      <!-- NFF DIESEL & PETROL TANKS STATUS -->
-      <table>
-        <thead>
-          <tr class="bg-dark-blue">
-            <th colspan="3">NFF DIESEL & PETROL TANKS STATUS</th>
-          </tr>
-          <tr class="bg-dark-blue" style="font-size: 5.8px; opacity: 0.9;">
-            <th style="width: 32%;">TANKS</th>
-            <th class="center" style="width: 24%;">DIP/MM</th>
-            <th class="right" style="width: 44%; padding-right: 4px;">QUANTITY / LITRES</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="bg-total-green">
-            <td>TK-201</td>
-            <td class="center font-mono">${nffDiesel01Dip !== null && nffDiesel01Dip > 0 ? nffDiesel01Dip.toLocaleString() : 'NIL'}</td>
-            <td class="right font-mono" style="padding-right: 4px;">${nffDiesel01Vol.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-total-green">
-            <td>TK-202</td>
-            <td class="center font-mono">${nffDiesel02Dip !== null && nffDiesel02Dip > 0 ? nffDiesel02Dip.toLocaleString() : 'NIL'}</td>
-            <td class="right font-mono" style="padding-right: 4px;">${nffDiesel02Vol.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-red" style="color: white;">
-            <td>TK-301</td>
-            <td class="center font-mono">${nffPetrol01Dip !== null && nffPetrol01Dip > 0 ? nffPetrol01Dip.toLocaleString() : 'NIL'}</td>
-            <td class="right font-mono" style="padding-right: 4px;">${nffPetrol01Vol.toLocaleString()}</td>
-          </tr>
-          <tr class="bg-red" style="color: white;">
-            <td>TK-302</td>
-            <td class="center font-mono">${nffPetrol02Dip !== null && nffPetrol02Dip > 0 ? nffPetrol02Dip.toLocaleString() : 'NIL'}</td>
-            <td class="right font-mono" style="padding-right: 4px;">${nffPetrol02Vol.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+        <!-- OFF PHYSICAL BALANCE -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-amber">
+                <th colspan="3">OFF Physical Balance (Jet A-1)</th>
+              </tr>
+              <tr class="subhdr">
+                <th style="width: 34%;">Tank / Unit</th>
+                <th class="center" style="width: 26%;">Dip (mm)</th>
+                <th class="right" style="width: 40%;">Quantity (L)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${offTanksData.map(t => `
+                <tr>
+                  <td>${escapeHtml(t.name)}</td>
+                  <td class="center font-mono muted">${t.dip !== null && t.dip > 0 ? t.dip.toLocaleString() : 'NIL'}</td>
+                  <td class="right font-mono">${t.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              ${offRefuellersData.map(r => `
+                <tr>
+                  <td>${escapeHtml(r.name)}</td>
+                  <td class="center font-mono muted">NIL</td>
+                  <td class="right font-mono">${r.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              <tr>
+                <td>HS-01</td>
+                <td class="center font-mono muted">NIL</td>
+                <td class="right font-mono">0</td>
+              </tr>
+              <tr>
+                <td>HS-02</td>
+                <td class="center font-mono muted">NIL</td>
+                <td class="right font-mono">0</td>
+              </tr>
+              <tr class="row-total-emerald">
+                <td colspan="2">OFF Physical Balance</td>
+                <td class="right font-mono">${offTotalJetVolume.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-      <!-- LAST 7 DAYS JET A-1 TRANSFER (NFF) -->
-      <table>
-        <thead>
-          <tr class="bg-cyan">
-            <th colspan="3">LAST 7 DAYS JET A-1 TRANSFER (NFF)</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${last7DaysTransferData.map(t => `
-            <tr>
-              <td style="width: 32%;">${t.day}</td>
-              <td class="center font-mono" style="width: 24%; font-size: 5.8px; color: #555;">${t.date}</td>
-              <td class="right bold font-mono" style="width: 44%; padding-right: 4px;">${t.volume.toLocaleString()}</td>
-            </tr>
-          `).join('')}
-          <tr class="bg-total-blue">
-            <td colspan="2" class="bold">AVERAGE</td>
-            <td class="right bold font-mono" style="padding-right: 4px;">${avgTransfer.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+      <!-- ── COLUMN 2 ── -->
+      <div class="col-stack">
+        <!-- Sales over the month -->
+        <div class="chart-card">
+          <div class="chart-head">
+            <span>Sales Over the Month (${monthNames[monthNum]} ${yearNum})</span>
+            <span class="chart-legend">
+              <span><span class="dot" style="background:#0369a1;"></span>Daily Sales</span>
+              <span><span class="dot" style="background:#d97706;"></span>7D Moving Avg</span>
+            </span>
+          </div>
+          <svg width="100%" height="72" viewBox="0 0 380 92" style="display:block; background:#fff;">
+            <defs>
+              <linearGradient id="c1AreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0369a1" stop-opacity="0.18" />
+                <stop offset="100%" stop-color="#0369a1" stop-opacity="0.01" />
+              </linearGradient>
+            </defs>
+            <line x1="35" y1="12" x2="370" y2="12" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="34" x2="370" y2="34" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="56" x2="370" y2="56" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="78" x2="370" y2="78" stroke="#cbd5e1" stroke-width="0.8" />
 
-      <!-- FSS JET A-1 ESTIMATED STOCK AVAILABILITY -->
-      <table>
-        <thead>
-          <tr class="bg-cyan">
-            <th colspan="2">FSS JET A-1 ESTIMATED STOCK AVAILABILITY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr style="background-color: #F2F2F2;">
-            <td class="bold" style="width: 48%;">STOCK WILL LAST TILL</td>
-            <td class="right bold font-mono" style="color: #008080; width: 52%; padding-right: 4px;">${depletionDateStr}</td>
-          </tr>
-        </tbody>
-      </table>
+            <text x="31" y="15" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart1YMax / 1000).toFixed(0)}k</text>
+            <text x="31" y="37" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart1YMid / 1000).toFixed(0)}k</text>
+            <text x="31" y="59" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart1YLow / 1000).toFixed(0)}k</text>
+            <text x="31" y="80" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">0</text>
 
-      <!-- NFF TRANSFER SUMMARY -->
-      <table>
-        <thead>
-          <tr class="bg-cyan">
-            <th colspan="2">NFF TRANSFER SUMMARY</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr style="background-color: #F2F2F2;">
-            <td class="bold" style="width: 48%;">MOVING AVERAGE</td>
-            <td class="right bold font-mono" style="width: 52%; padding-right: 4px;">${avgTransfer.toLocaleString()}</td>
-          </tr>
-        </tbody>
-      </table>
+            <text x="35" y="88" fill="#64748b" font-size="5.5" text-anchor="middle">1</text>
+            <text x="${c1X(Math.floor(daysInMonth * 0.25))}" y="88" fill="#64748b" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.25)}</text>
+            <text x="${c1X(Math.floor(daysInMonth * 0.5))}" y="88" fill="#64748b" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.5)}</text>
+            <text x="${c1X(Math.floor(daysInMonth * 0.75))}" y="88" fill="#64748b" font-size="5.5" text-anchor="middle">${Math.floor(daysInMonth * 0.75)}</text>
+            <text x="370" y="88" fill="#64748b" font-size="5.5" text-anchor="middle">${daysInMonth}</text>
+
+            ${areaVolC1 ? `<path d="${areaVolC1}" fill="url(#c1AreaGrad)" />` : ''}
+            <path d="${pathVolC1}" fill="none" stroke="#0369a1" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="${pathAvgC1}" fill="none" stroke="#d97706" stroke-width="1.3" stroke-linejoin="round" stroke-dasharray="3,1.5" />
+          </svg>
+        </div>
+
+        <!-- Sales fluctuation: Past 6 months -->
+        <div class="chart-card">
+          <div class="chart-head">
+            <span>Sales Fluctuation: Past 6 Months (Jet A-1)</span>
+            <span class="chart-legend">
+              <span><span class="dot" style="background:#002046;"></span>Monthly Total</span>
+              <span><span class="dot" style="background:#d97706;"></span>6M Avg (${(avg6MonthVol / 1000000).toFixed(2)}M)</span>
+            </span>
+          </div>
+          <svg width="100%" height="72" viewBox="0 0 380 92" style="display:block; background:#fff;">
+            <defs>
+              <linearGradient id="c2AreaGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#002046" stop-opacity="0.16" />
+                <stop offset="100%" stop-color="#002046" stop-opacity="0.01" />
+              </linearGradient>
+            </defs>
+            <line x1="35" y1="12" x2="370" y2="12" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="34" x2="370" y2="34" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="56" x2="370" y2="56" stroke="#e2e8f0" stroke-width="0.6" stroke-dasharray="2,2" />
+            <line x1="35" y1="78" x2="370" y2="78" stroke="#cbd5e1" stroke-width="0.8" />
+
+            <text x="31" y="15" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart2YMax / 1000000).toFixed(1)}M</text>
+            <text x="31" y="37" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart2YMid / 1000000).toFixed(1)}M</text>
+            <text x="31" y="59" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">${(chart2YLow / 1000000).toFixed(1)}M</text>
+            <text x="31" y="80" fill="#64748b" font-size="5.6" font-family="monospace" text-anchor="end">0</text>
+
+            ${areaVolC2 ? `<path d="${areaVolC2}" fill="url(#c2AreaGrad)" />` : ''}
+            <path d="${pathAvgC2}" fill="none" stroke="#d97706" stroke-width="1.2" stroke-dasharray="3,2" />
+            <path d="${pathVolC2}" fill="none" stroke="#002046" stroke-width="1.7" stroke-linejoin="round" />
+
+            ${past6MonthsData.map((pt, i) => `
+              <circle cx="${c2X(i)}" cy="${c2Y(pt.total)}" r="2.6" fill="#0369a1" stroke="#ffffff" stroke-width="0.9" />
+              <text x="${c2X(i)}" y="${Math.max(10, c2Y(pt.total) - 4.5)}" fill="#002046" font-size="5.3" font-weight="800" font-family="monospace" text-anchor="middle">${pt.total >= 1000000 ? (pt.total / 1000000).toFixed(1) + 'M' : (pt.total / 1000).toFixed(0) + 'k'}</text>
+              <text x="${c2X(i)}" y="88" fill="#475569" font-size="5.5" font-weight="700" text-anchor="middle">${pt.label}</text>
+            `).join('')}
+          </svg>
+        </div>
+
+        <!-- SPF TANKS STATUS -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-gold">
+                <th colspan="2">SPF Tanks Status (Seaplane Fuel)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${spfData.map(s => `
+                <tr>
+                  <td style="width: 52%;">${escapeHtml(s.name)}</td>
+                  <td class="right font-mono" style="width: 48%;">${s.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              <tr class="row-total-emerald">
+                <td>SPF Physical Balance</td>
+                <td class="right font-mono">${spfTotalVolume.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- NFF TANKS STATUS -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-sky">
+                <th colspan="3">NFF Tanks Status (Jet A-1)</th>
+              </tr>
+              <tr class="subhdr">
+                <th style="width: 34%;">Tank</th>
+                <th class="center" style="width: 26%;">Dip (mm)</th>
+                <th class="right" style="width: 40%;">Quantity (L)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${nffData.map(n => `
+                <tr>
+                  <td>${escapeHtml(n.name)}</td>
+                  <td class="center font-mono muted">${n.dip !== null && n.dip > 0 ? n.dip.toLocaleString() : 'NIL'}</td>
+                  <td class="right font-mono">${n.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              <tr>
+                <td>HS-01</td>
+                <td class="center font-mono muted">NIL</td>
+                <td class="right font-mono">0</td>
+              </tr>
+              <tr>
+                <td>HS-02</td>
+                <td class="center font-mono muted">NIL</td>
+                <td class="right font-mono">0</td>
+              </tr>
+              <tr class="row-total-emerald">
+                <td colspan="2">NFF Total Jet A-1</td>
+                <td class="right font-mono">${nffTotalJetVolume.toLocaleString()}</td>
+              </tr>
+              <tr class="row-total-navy">
+                <td colspan="2">FSS Physical Balance (Total)</td>
+                <td class="right font-mono">${fssPhysicalBalance.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── COLUMN 3 ── -->
+      <div class="col-stack">
+        <!-- LAST 7 DAYS JET A-1 SALE -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-navy">
+                <th colspan="3">Last 7 Days Jet A-1 Sale</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${last7DaysSalesData.map(s => `
+                <tr>
+                  <td style="width: 32%;">${s.day}</td>
+                  <td class="center font-mono muted" style="width: 26%;">${s.date}</td>
+                  <td class="right bold font-mono" style="width: 42%;">${s.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              <tr class="row-total-sky">
+                <td colspan="2">7-Day Average</td>
+                <td class="right font-mono">${movingAvg7Day.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- OFF DIESEL/PETROL TANKS STATUS -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-slate">
+                <th colspan="3">OFF Diesel / Petrol Tanks Status</th>
+              </tr>
+              <tr class="subhdr">
+                <th style="width: 36%;">Equipment</th>
+                <th class="center" style="width: 24%;">Dip (mm)</th>
+                <th class="right" style="width: 40%;">Quantity (L)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-diesel">
+                <td>Diesel Tank (DT-02)</td>
+                <td class="center font-mono">${offDieselDip !== null && offDieselDip > 0 ? offDieselDip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${offDieselVol.toLocaleString()}</td>
+              </tr>
+              <tr class="row-petrol">
+                <td>Petrol Tank</td>
+                <td class="center font-mono">${offPetrolDip !== null && offPetrolDip > 0 ? offPetrolDip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${offPetrolVol.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td colspan="2">Diesel Truck / DT-01 (L)</td>
+                <td class="right bold font-mono">${offDieselTruck01Vol > 0 ? offDieselTruck01Vol.toLocaleString() : 'NIL'}</td>
+              </tr>
+              <tr>
+                <td colspan="2">Diesel Truck / DT-02 (L)</td>
+                <td class="right bold font-mono">${offDieselTruck02Vol.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- LFS TANKS STATUS -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-sky">
+                <th colspan="3">LFS Tanks Status (Landside)</th>
+              </tr>
+              <tr class="subhdr">
+                <th style="width: 36%;">Equipment</th>
+                <th class="center" style="width: 24%;">Dip (mm)</th>
+                <th class="right" style="width: 40%;">Quantity (L)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-diesel">
+                <td>Diesel Tank</td>
+                <td class="center font-mono">${lfsDieselDip !== null && lfsDieselDip > 0 ? lfsDieselDip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${lfsDieselVol.toLocaleString()}</td>
+              </tr>
+              <tr class="row-petrol">
+                <td>Petrol Tank</td>
+                <td class="center font-mono">${lfsPetrolDip !== null && lfsPetrolDip > 0 ? lfsPetrolDip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${lfsPetrolVol.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- OFF JET A-1 ESTIMATED STOCK AVAILABILITY -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-amber">
+                <th colspan="2">OFF Jet A-1 Est. Stock Availability</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-highlight-amber">
+                <td style="width: 50%;">Stock Will Last Till</td>
+                <td class="right font-mono" style="width: 50%;">${escapeHtml(offDepletionDateStr)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- NFF DIESEL & PETROL TANKS STATUS -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-navy">
+                <th colspan="3">NFF Diesel &amp; Petrol Tanks Status</th>
+              </tr>
+              <tr class="subhdr">
+                <th style="width: 36%;">Tank</th>
+                <th class="center" style="width: 24%;">Dip (mm)</th>
+                <th class="right" style="width: 40%;">Quantity (L)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="row-diesel">
+                <td>TK-201 (Diesel)</td>
+                <td class="center font-mono">${nffDiesel01Dip !== null && nffDiesel01Dip > 0 ? nffDiesel01Dip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${nffDiesel01Vol.toLocaleString()}</td>
+              </tr>
+              <tr class="row-diesel">
+                <td>TK-202 (Diesel)</td>
+                <td class="center font-mono">${nffDiesel02Dip !== null && nffDiesel02Dip > 0 ? nffDiesel02Dip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${nffDiesel02Vol.toLocaleString()}</td>
+              </tr>
+              <tr class="row-petrol">
+                <td>TK-301 (Petrol)</td>
+                <td class="center font-mono">${nffPetrol01Dip !== null && nffPetrol01Dip > 0 ? nffPetrol01Dip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${nffPetrol01Vol.toLocaleString()}</td>
+              </tr>
+              <tr class="row-petrol">
+                <td>TK-302 (Petrol)</td>
+                <td class="center font-mono">${nffPetrol02Dip !== null && nffPetrol02Dip > 0 ? nffPetrol02Dip.toLocaleString() : 'NIL'}</td>
+                <td class="right font-mono">${nffPetrol02Vol.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- LAST 7 DAYS JET A-1 TRANSFER (NFF) -->
+        <div class="tbl-card">
+          <table>
+            <thead>
+              <tr class="hdr-sky">
+                <th colspan="3">Last 7 Days Jet A-1 Transfer (NFF)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${last7DaysTransferData.map(t => `
+                <tr>
+                  <td style="width: 32%;">${t.day}</td>
+                  <td class="center font-mono muted" style="width: 26%;">${t.date}</td>
+                  <td class="right bold font-mono" style="width: 42%;">${t.volume.toLocaleString()}</td>
+                </tr>
+              `).join('')}
+              <tr class="row-total-sky">
+                <td colspan="2">7-Day Transfer Average</td>
+                <td class="right font-mono">${avgTransfer.toLocaleString()}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Official MACL FMS Footer Bar -->
+    <div class="doc-footer">
+      <div class="legend-inline">
+        <span class="leg-pill"><span class="leg-swatch" style="background:#d97706;"></span>SPF: Seaplane Fuel</span>
+        <span class="leg-pill"><span class="leg-swatch" style="background:#0369a1;"></span>NFF: New Fuel Farm</span>
+        <span class="leg-pill"><span class="leg-swatch" style="background:#c2410c;"></span>OFF: Old Fuel Farm</span>
+        <span class="leg-pill"><span class="leg-swatch" style="background:#002046;"></span>LFS / FSS Summary</span>
+        <span class="leg-pill"><span class="leg-swatch" style="background:#ecfdf5; border:0.75px solid #166534;"></span>Diesel</span>
+        <span class="leg-pill"><span class="leg-swatch" style="background:#fef2f2; border:0.75px solid #991b1b;"></span>Petrol</span>
+      </div>
+      <div class="footer-meta">MACL Fuel Management System &middot; Velana International Airport</div>
     </div>
   </div>
 </body>

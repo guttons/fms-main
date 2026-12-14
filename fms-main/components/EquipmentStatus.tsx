@@ -225,7 +225,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
   };
 
   const getStatusDropdownPillClass = (status: EqStatus) => {
-    const base = "relative flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-wider shrink-0 transition-all duration-300 hover:scale-[1.02] status-dropdown-pill";
+    const base = "relative flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10px] font-black border uppercase tracking-wider shrink-0 transition-all duration-300 hover:scale-[1.02] status-dropdown-pill";
     switch (status) {
       case EqStatus.AVAILABLE:
         return `${base} status-dropdown-pill-available`;

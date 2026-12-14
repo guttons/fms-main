@@ -6,6 +6,7 @@ import type { AirlineMaster, FlightMaster, AircraftMaster, AirlineHierarchyNode 
 import { supabaseService } from '../services/supabaseService';
 import { aircraftLookupService, normalizeRegistration, cleanAircraftTypeName } from '../services/aircraftLookupService';
 import type { NotificationType } from '../context/NotificationContext';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 interface FlightMasterTabProps {
   push: (msg: string, type?: NotificationType) => void;
@@ -30,6 +31,7 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
   const [syncing, setSyncing] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<'INT' | 'DOM'>('INT');
+  const categoryPill = useSlidingPill(categoryFilter, [hierarchy.length]);
   const [expandedAirlines, setExpandedAirlines] = useState<Set<string>>(new Set());
 
   const [modal, setModal] = useState<ModalState>({ type: null, mode: 'add' });
@@ -317,22 +319,33 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
       {/* Category Tabs & Search Bar */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
         {/* INT / DOM Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 p-1.5 bg-surface-container-low border border-outline rounded-2xl w-full sm:w-auto">
+        <div
+          ref={categoryPill.containerRef}
+          className="relative flex items-center gap-1.5 p-1.5 bg-surface-dim border border-outline rounded-2xl shadow-inner w-full sm:w-auto"
+        >
+          <div
+            className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+            style={{ left: categoryPill.style.left, width: categoryPill.style.width, opacity: categoryPill.style.opacity }}
+          />
           <button
+            ref={categoryPill.setItemRef('INT')}
+            type="button"
             onClick={() => setCategoryFilter('INT')}
-            className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
               categoryFilter === 'INT'
-                ? 'kinetic-gradient text-white shadow-premium'
+                ? 'text-white'
                 : 'text-on-surface-dim hover:text-on-surface'
             }`}
           >
             INT ({intCount})
           </button>
           <button
+            ref={categoryPill.setItemRef('DOM')}
+            type="button"
             onClick={() => setCategoryFilter('DOM')}
-            className={`flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
               categoryFilter === 'DOM'
-                ? 'kinetic-gradient text-white shadow-premium'
+                ? 'text-white'
                 : 'text-on-surface-dim hover:text-on-surface'
             }`}
           >

@@ -943,13 +943,13 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
         </div>
       </div>
 
-      {/* Log Type Filter Tabs (dynamic sliding pill supporting Shipments) */}
+      {/* Log Type Filter Tabs (squircle dynamic sliding indicator supporting Shipments) */}
       <div
         ref={tabPill.containerRef}
-        className="bg-surface-dim p-1.5 rounded-[22px] border border-outline relative flex items-center gap-0.5 w-full overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0"
+        className="bg-surface-dim p-1.5 rounded-2xl border border-outline relative flex items-center gap-0.5 w-full overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0"
       >
         <div
-          className="absolute top-1.5 bottom-1.5 rounded-[18px] kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
+          className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
           style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
         />
         {[
@@ -975,7 +975,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 setFilterStation('ALL');
                 setActiveTooltip(tab.label);
               }}
-              className={`w-[46px] md:w-auto md:px-4 flex-shrink-0 flex items-center justify-center py-2.5 md:py-3 rounded-[18px] text-[11px] lg:text-xs font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 active:scale-95 whitespace-nowrap cursor-pointer ${
+              className={`w-[46px] md:w-auto md:px-4 flex-shrink-0 flex items-center justify-center py-2.5 md:py-3 rounded-xl text-[11px] lg:text-xs font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 active:scale-95 whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'text-white'
                   : 'text-on-surface-dim opacity-80 hover:text-on-surface hover:opacity-100'

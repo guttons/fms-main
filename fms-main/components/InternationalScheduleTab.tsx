@@ -681,11 +681,11 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
           </div>
         </div>
 
-        {/* Sub Navigation Bar with Animated Kinetic Gradient Sliding Pill */}
+        {/* Sub Navigation Bar with Animated Kinetic Gradient Sliding Squircle */}
         <div className="mt-6 pt-6 border-t border-outline">
-          <div className="bg-surface-dim/80 p-1.5 rounded-2xl sm:rounded-full border border-outline shadow-inner relative grid grid-cols-3 w-full xl:w-[860px] overflow-hidden">
+          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner relative grid grid-cols-3 w-full xl:w-[860px] overflow-hidden">
             <div
-              className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(33.333%-4px)] rounded-xl sm:rounded-full kinetic-gradient transition-transform duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
+              className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(33.333%-4px)] rounded-xl kinetic-gradient-no-glow transition-transform duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
                 activeSubTab === 'master'
                   ? 'translate-x-0'
                   : activeSubTab === 'crosscheck'
@@ -699,7 +699,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 setActiveSubTab('master');
                 triggerSubTabTooltip('master');
               }}
-              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
                 activeSubTab === 'master' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
@@ -720,7 +720,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 setActiveSubTab('crosscheck');
                 triggerSubTabTooltip('crosscheck');
               }}
-              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
                 activeSubTab === 'crosscheck' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
@@ -749,7 +749,7 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                 setActiveSubTab('projections');
                 triggerSubTabTooltip('projections');
               }}
-              className={`py-2.5 px-2.5 sm:px-4 rounded-xl sm:rounded-full text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
+              className={`py-2.5 px-2.5 sm:px-4 rounded-xl text-xs font-black uppercase tracking-wider relative z-10 flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 select-none ${
                 activeSubTab === 'projections' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
@@ -1082,9 +1082,9 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
               </div>
 
               {/* Category Filter Pills (ALL / INT / DOM) with Animated Kinetic Gradient Sliding Pill */}
-              <div className="bg-surface-dim/80 p-1 rounded-2xl border border-outline relative flex items-center self-start sm:self-auto shadow-inner min-w-[280px] overflow-hidden">
+              <div className="bg-surface-dim p-1 rounded-2xl border border-outline relative flex items-center self-start sm:self-auto shadow-inner min-w-[280px] overflow-hidden">
                 <div
-                  className={`absolute top-1 bottom-1 rounded-xl kinetic-gradient transition-all duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
+                  className={`absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow transition-all duration-300 ease-out shadow-premium pointer-events-none will-change-transform ${
                     crossCheckCategoryFilter === 'ALL'
                       ? 'w-[calc(33.333%-2px)] left-1'
                       : crossCheckCategoryFilter === 'INT'
@@ -1256,15 +1256,15 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
                       <div className="text-xs font-black text-on-surface">{ch.title}</div>
                       <div className="text-[10px] text-on-surface-dim">{ch.subtitle}</div>
                     </div>
-                    <div className="flex bg-surface p-0.5 rounded-lg border border-outline shrink-0">
+                    <div className="flex bg-surface-dim p-0.5 rounded-xl border border-outline shadow-inner shrink-0">
                       {(['AUTO', 'MANUAL'] as const).map(m => (
                         <button
                           key={m}
                           type="button"
                           disabled={!isAdmin}
                           onClick={() => handleUpdateRecurringProjection(ch.key, { mode: m })}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                            ch.setting.mode === m ? 'bg-primary text-white' : 'text-on-surface-dim hover:text-on-surface'
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                            ch.setting.mode === m ? 'kinetic-gradient-no-glow text-white' : 'text-on-surface-dim hover:text-on-surface'
                           }`}
                         >
                           {m === 'AUTO' ? 'Auto' : 'Manual'}

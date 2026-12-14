@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { 
-  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, 
-  ResponsiveContainer, Legend, BarChart, Bar, Cell 
+  LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, 
+  ResponsiveContainer, Legend, BarChart, Bar, Cell, ReferenceLine 
 } from 'recharts';
 import { 
   Calendar, FileText, TrendingUp, ShieldCheck, AlertTriangle, 
   ArrowUpRight, Info, Database, Layers, Ship, Plane, Compass, Activity, Clock,
-  Plus, Trash2, Sliders
+  Plus, Trash2, Sliders, RefreshCw, Eye, EyeOff, Droplets
 } from 'lucide-react';
 import { FuelType, User } from '../types';
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -15,9 +15,15 @@ import { supabaseService } from '../services/supabaseService';
 import { useSlidingPill } from '../hooks/useSlidingPill';
 import { ExecutiveMultiYearComparison } from './ExecutiveMultiYearComparison';
 import { getMarineDischargeRecords } from '../utils/marineDischarges';
+import {
+  loadCachedManualProjections,
+  getChannelRecurringDailyLiters,
+} from '../services/forecastProjectionService';
+import { HISTORICAL_CHANNEL_DAILY_DEFAULTS } from '../services/historicalUpliftBaselines';
 
 interface ExecutiveModuleProps {
   user?: User | null;
+  setActiveView?: (view: string) => void;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -62,7 +68,7 @@ const CustomTooltip: React.FC<any> = ({ active, payload, label }) => {
   return null;
 };
 
-export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
+export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiveView }) => {
   const todayIso = useMemo(() => serverTimeService.getServerDate(), []);
   const [selectedDate, setSelectedDate] = useState<string>(() => serverTimeService.getServerDate());
   const [isMobile, setIsMobile] = useState(false);
@@ -267,7 +273,36 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
   const tabPill = useSlidingPill(activeTab);
   const [currentDate, setCurrentDate] = useState<string>(() => serverTimeService.getServerDate());
   const [initialStock, setInitialStock] = useState<number | null>(null);
+  const [showPastDeliveries, setShowPastDeliveries] = useState<boolean>(true);
   const activeInitialStock = initialStock !== null ? initialStock : tanksCurrentLevel;
+
+  // Live Forecast Daily Jet A-1 Burn Rate (Synced directly with Schedule + Seaplane/Marine/Ad-Hoc projections)
+  const liveForecastDailySales = useMemo(() => {
+    try {
+      const manual = loadCachedManualProjections();
+      const sea = getChannelRecurringDailyLiters(manual.seaplane, HISTORICAL_CHANNEL_DAILY_DEFAULTS.SEAPLANE);
+      const mar = getChannelRecurringDailyLiters(manual.marineLoading, HISTORICAL_CHANNEL_DAILY_DEFAULTS.MARINE_LOADING);
+      const adhoc = getChannelRecurringDailyLiters(manual.adhocMovements, HISTORICAL_CHANNEL_DAILY_DEFAULTS.ADHOC);
+      if (getPredictiveUpliftForecast) {
+        const fc = getPredictiveUpliftForecast(currentDate, 14, 'ALL');
+        const activeDays = fc.filter(d => d.blendedEstimateUplift > 0);
+        if (activeDays.length > 0) {
+          const avgSched = activeDays.reduce((s, d) => s + d.blendedEstimateUplift, 0) / activeDays.length;
+          return Math.round(avgSched + sea + mar + adhoc);
+        }
+      }
+    } catch {}
+    return snapshot.sevenDayAvgSales > 0 ? snapshot.sevenDayAvgSales : 850000;
+  }, [getPredictiveUpliftForecast, currentDate, snapshot.sevenDayAvgSales]);
+
+  const handleSyncForecastBurnToShipments = () => {
+    if (!liveForecastDailySales || liveForecastDailySales <= 0) return;
+    shipments.forEach((s, idx) => {
+      if (!s.isCancelled && s.arrivalDate >= currentDate) {
+        handleUpdateShipment(idx, { averageSales: liveForecastDailySales });
+      }
+    });
+  };
 
   const getDaysBetween = (d1Str: string, d2Str: string) => {
     const d1 = new Date(d1Str);
@@ -326,6 +361,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
       
       return {
         ...shipment,
+        isPast,
         isConfirmed: autoConfirmed,
         daysBetween: days,
         openingStock,
@@ -333,17 +369,48 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
         estimatedSales,
         availableUllageAtArrival,
         closingStock,
+        closingStockChartVal: Math.max(0, closingStock),
         remainingUllageAfterReceipt,
-        remainingUllageDisplay: Math.max(0, remainingUllageAfterReceipt),
+        remainingUllageDisplay: Math.max(0, maxCapacity - Math.max(0, closingStock)),
         stockAvailableAtVesselArrival,
-        stockDaysAtArrival
+        stockDaysAtArrival,
+        fillPercentAfterReceipt: maxCapacity > 0 ? Math.round((Math.max(0, closingStock) / maxCapacity) * 100) : 0,
+        netBalanceLiters: receiptQty - estimatedSales,
       };
     });
   }, [shipments, currentDate, activeInitialStock, maxCapacity]);
 
+  const pastDeliveriesCount = useMemo(
+    () => calculatedShipments.filter(s => s.isPast).length,
+    [calculatedShipments]
+  );
+
   const visibleShipments = useMemo(() => {
+    const upcomingOnly = calculatedShipments.filter(s => !s.isPast);
+    if (!showPastDeliveries && upcomingOnly.length > 0) {
+      return upcomingOnly.slice(0, 6);
+    }
     return calculatedShipments.slice(-6);
-  }, [calculatedShipments]);
+  }, [calculatedShipments, showPastDeliveries]);
+
+  const shipmentStrategySummary = useMemo(() => {
+    const upcoming = calculatedShipments.filter(s => !s.isPast && !s.isCancelled);
+    const nextVessel = upcoming[0] || null;
+    const minCoverDays = upcoming.length > 0
+      ? Math.min(...upcoming.map(s => s.stockDaysAtArrival))
+      : null;
+    const totalPlannedMt = upcoming.reduce((acc, s) => acc + (s.orderQtyMt || 0), 0);
+    const nffUllage = Math.max(0, maxCapacity - activeInitialStock);
+    const nffFillPct = maxCapacity > 0 ? Math.round((activeInitialStock / maxCapacity) * 100) : 0;
+    return {
+      upcomingCount: upcoming.length,
+      nextVessel,
+      minCoverDays,
+      totalPlannedMt,
+      nffUllage,
+      nffFillPct,
+    };
+  }, [calculatedShipments, maxCapacity, activeInitialStock]);
 
   const renderCustomTick = (props: any) => {
     const { x, y, payload } = props;
@@ -394,30 +461,43 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
           </div>
         </div>
 
-        {/* Historical Archive Retrieval Calendar Selector */}
-        <div className="flex flex-col space-y-1.5 shrink-0">
-          <label className="text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-70">Archive Snapshot Date</label>
-          <div className="relative flex items-center gap-3 bg-surface-dim border border-outline px-4 py-2.5 rounded-2xl shadow-inner hover:border-primary/50 transition-colors">
-            <Calendar className="w-4 h-4 text-primary shrink-0 opacity-70 pointer-events-none" />
-            <input 
-              type="date" 
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
-              className="bg-transparent border-none outline-none text-xs lg:text-sm font-bold font-mono uppercase text-on-surface cursor-pointer select-none focus:ring-0 w-[148px]"
-            />
+        {/* Historical Archive Retrieval Calendar Selector + Live Fuel Forecast Icon Button */}
+        <div className="flex flex-wrap items-end gap-3 shrink-0">
+          {setActiveView && (
+            <button
+              type="button"
+              onClick={() => setActiveView('forecasting')}
+              aria-label="Open Fuel Forecast"
+              title="Open Real-Time Aviation Fuel Forecast"
+              className="w-[46px] h-[46px] rounded-2xl kinetic-gradient text-white shadow-premium active:scale-95 transition-all inline-flex items-center justify-center cursor-pointer"
+            >
+              <TrendingUp className="w-5 h-5" />
+            </button>
+          )}
+          <div className="flex flex-col space-y-1.5">
+            <label className="text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-70">Archive Snapshot Date</label>
+            <div className="relative flex items-center gap-3 bg-surface-dim border border-outline px-4 py-2.5 rounded-2xl shadow-inner hover:border-primary/50 transition-colors">
+              <Calendar className="w-4 h-4 text-primary shrink-0 opacity-70 pointer-events-none" />
+              <input 
+                type="date" 
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
+                className="bg-transparent border-none outline-none text-xs lg:text-sm font-bold font-mono uppercase text-on-surface cursor-pointer select-none focus:ring-0 w-[148px]"
+              />
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Tab Selector (3 Tabs with Sliding Pill) */}
+      {/* Tab Selector (3 Tabs with Squircle Sliding Indicator) */}
       <div className="mb-2 flex justify-center sm:justify-start">
         <div
           ref={tabPill.containerRef}
-          className="bg-surface-dim p-1.5 rounded-[22px] border border-outline grid grid-cols-3 sm:inline-flex gap-1 relative w-full sm:w-auto shadow-inner overflow-hidden"
+          className="bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-3 sm:inline-flex gap-1 relative w-full sm:w-auto shadow-inner overflow-hidden"
         >
           <div
-            className="absolute top-1.5 bottom-1.5 kinetic-gradient rounded-[18px] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+            className="absolute top-1.5 bottom-1.5 kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
             style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
           />
           {[
@@ -430,7 +510,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
               ref={tabPill.setItemRef(tab.id)}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2.5 sm:py-3 px-2 sm:px-6 rounded-[18px] text-[10px] sm:text-xs font-black uppercase tracking-wider relative z-10 transition-colors duration-300 sm:whitespace-nowrap cursor-pointer ${
+              className={`py-2.5 sm:py-3 px-2 sm:px-6 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider relative z-10 transition-colors duration-300 sm:whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface opacity-75'
               }`}
             >
@@ -745,25 +825,116 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
           getPredictiveUpliftForecast={getPredictiveUpliftForecast}
         />
       ) : (
-        <div className="space-y-6 lg:space-y-10 animate-in fade-in duration-300">
+        <div className="space-y-6 lg:space-y-8 animate-in fade-in duration-300">
+          {/* ── EXECUTIVE SHIPMENT STRATEGY KPI STRIP ── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 lg:gap-5">
+            <div className="card-premium p-5 bg-gradient-to-br from-sky-500/[0.11] via-surface to-surface border border-sky-500/25 border-t-4 border-t-sky-500 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">NFF Starting Stock</span>
+                <Database className="w-4 h-4 text-sky-400 opacity-80" />
+              </div>
+              <div className="text-2xl lg:text-3xl font-black font-mono text-on-surface tracking-tight">
+                {(activeInitialStock / 1_000_000).toFixed(2)}M <span className="text-sm font-bold text-on-surface-dim">L</span>
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono text-on-surface-dim">
+                <span>{Math.round(activeInitialStock / 1270).toLocaleString()} MT</span>
+                <span className="text-sky-400 font-bold">{shipmentStrategySummary.nffFillPct}% of {(maxCapacity / 1_000_000).toFixed(1)}M L</span>
+              </div>
+            </div>
+
+            <div className="card-premium p-5 bg-gradient-to-br from-cyan-500/[0.11] via-surface to-surface border border-cyan-500/25 border-t-4 border-t-cyan-500 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400">NFF Available Ullage</span>
+                <Droplets className="w-4 h-4 text-cyan-400 opacity-80" />
+              </div>
+              <div className="text-2xl lg:text-3xl font-black font-mono text-cyan-400 tracking-tight">
+                {(shipmentStrategySummary.nffUllage / 1_000_000).toFixed(2)}M <span className="text-sm font-bold text-on-surface-dim">L</span>
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono text-on-surface-dim">
+                <span>{Math.round(shipmentStrategySummary.nffUllage / 1270).toLocaleString()} MT free</span>
+                <span className="text-cyan-400 font-bold">{100 - shipmentStrategySummary.nffFillPct}% open</span>
+              </div>
+            </div>
+
+            <div className="card-premium p-5 bg-gradient-to-br from-violet-500/[0.11] via-surface to-surface border border-violet-500/25 border-t-4 border-t-violet-500 flex flex-col justify-between gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-violet-400">Live Forecast Daily Burn</span>
+                <TrendingUp className="w-4 h-4 text-violet-400 opacity-80" />
+              </div>
+              <div className="text-2xl lg:text-3xl font-black font-mono text-on-surface tracking-tight">
+                {(liveForecastDailySales / 1_000_000).toFixed(2)}M <span className="text-sm font-bold text-on-surface-dim">L/d</span>
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono text-on-surface-dim">
+                <span>~{Math.round(liveForecastDailySales / 1270).toLocaleString()} MT/d</span>
+                <span className="text-violet-400 font-bold">Schedule + Live Ops</span>
+              </div>
+            </div>
+
+            <div className={`card-premium p-5 bg-gradient-to-br via-surface to-surface border border-t-4 flex flex-col justify-between gap-2 ${
+              shipmentStrategySummary.minCoverDays !== null && shipmentStrategySummary.minCoverDays < 14
+                ? 'from-rose-500/[0.13] border-rose-500/35 border-t-rose-500'
+                : shipmentStrategySummary.minCoverDays !== null && shipmentStrategySummary.minCoverDays < 22
+                ? 'from-amber-500/[0.13] border-amber-500/30 border-t-amber-500'
+                : 'from-emerald-500/[0.12] border-emerald-500/30 border-t-emerald-500'
+            }`}>
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim">Upcoming Pipeline</span>
+                <Ship className="w-4 h-4 text-primary opacity-80" />
+              </div>
+              <div className="text-2xl lg:text-3xl font-black font-mono text-on-surface tracking-tight">
+                {shipmentStrategySummary.nextVessel ? `ETA ${shipmentStrategySummary.nextVessel.daysBetween}d` : 'None'}
+              </div>
+              <div className="flex items-center justify-between text-xs font-mono text-on-surface-dim">
+                <span className="truncate">
+                  {shipmentStrategySummary.nextVessel
+                    ? `${shipmentStrategySummary.nextVessel.vessel} (${shipmentStrategySummary.nextVessel.orderQtyMt.toLocaleString()} MT)`
+                    : 'Add upcoming vessel'}
+                </span>
+                {shipmentStrategySummary.minCoverDays !== null && (
+                  <span className={`font-black shrink-0 ml-1 ${
+                    shipmentStrategySummary.minCoverDays < 14 ? 'text-rose-400' : shipmentStrategySummary.minCoverDays < 22 ? 'text-amber-400' : 'text-emerald-400'
+                  }`}>
+                    Min {Math.round(shipmentStrategySummary.minCoverDays)}d
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* ── SHIPMENT FORECAST STRATEGY BOARD ── */}
-          <div className="card-premium p-2.5 sm:p-5 lg:p-8 overflow-hidden">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6 mb-5 sm:mb-8 border-b border-outline/30 pb-5 sm:pb-6 px-1.5 sm:px-0">
+          <div className="card-premium p-3 sm:p-6 lg:p-8 overflow-hidden">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5 mb-6 border-b border-outline/30 pb-5 px-1 sm:px-0">
               <div>
-                <h3 className="text-base lg:text-lg font-black uppercase text-on-surface flex items-center">
-                  <Ship className="w-4 h-4 mr-2.5 text-primary opacity-75" /> Shipment Forecast Strategy Board
-                </h3>
-                <p className="text-xs font-semibold text-on-surface-dim opacity-75 mt-1.5 uppercase tracking-wider">
-                  Max Capacity: {maxCapacity.toLocaleString()} L ({nffTanks.length || 3} Tanks at NFF)
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h3 className="text-base lg:text-xl font-black uppercase text-on-surface flex items-center">
+                    <Ship className="w-5 h-5 mr-2.5 text-primary" /> Shipment Forecast Strategy Board
+                  </h3>
+                  {pastDeliveriesCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPastDeliveries(v => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-bold transition-colors cursor-pointer ${
+                        showPastDeliveries
+                          ? 'bg-primary/15 text-primary border-primary/35'
+                          : 'bg-surface-dim text-on-surface-dim border-outline hover:text-on-surface'
+                      }`}
+                    >
+                      {showPastDeliveries ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {showPastDeliveries ? `Hide Completed (${pastDeliveriesCount})` : `Show Completed (${pastDeliveriesCount})`}
+                    </button>
+                  )}
+                </div>
+                <p className="text-xs font-semibold text-on-surface-dim opacity-80 mt-1.5 uppercase tracking-wider">
+                  NFF Max Capacity: {maxCapacity.toLocaleString()} L ({nffTanks.length || 3} Main Tanks) · ASTM 1,270 L/MT · Target Cover ≥ 22 Days
                 </p>
               </div>
               
               {/* Controls */}
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-4 bg-surface-dim/40 border border-outline/50 p-4 rounded-2xl w-full sm:w-auto">
+              <div className="flex flex-wrap items-end gap-3 bg-surface-dim/40 border border-outline/50 p-3.5 rounded-2xl w-full xl:w-auto">
                 {/* Current Date Control */}
-                <div className="flex flex-col items-center space-y-1.5 text-center w-full sm:w-auto">
-                  <label className="text-[11px] font-bold text-on-surface-dim uppercase tracking-wider opacity-70">Forecast Base Date</label>
-                  <div className="relative flex items-center bg-surface-lowest border border-outline rounded-xl focus-within:ring-1 focus-within:ring-primary transition-all w-full max-w-[180px]">
+                <div className="flex flex-col space-y-1 flex-1 sm:flex-initial">
+                  <label className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider opacity-75">Forecast Base Date</label>
+                  <div className="relative flex items-center bg-surface-lowest border border-outline rounded-xl focus-within:ring-1 focus-within:ring-primary transition-all min-w-[155px]">
                     <input 
                       type="date" 
                       value={currentDate}
@@ -771,13 +942,13 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
                       className="bg-transparent text-xs lg:text-sm font-black uppercase text-on-surface outline-none cursor-pointer w-full pl-9 pr-3 py-2 text-center"
                     />
-                    <Calendar className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-primary opacity-65 pointer-events-none" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-primary opacity-65 pointer-events-none" />
                   </div>
                 </div>
                 
                 {/* Initial Stock Control */}
-                <div className="flex flex-col items-center space-y-1.5 text-center w-full sm:w-auto">
-                  <label className="text-[11px] font-bold text-on-surface-dim uppercase tracking-wider opacity-70">Starting Inventory [L]</label>
+                <div className="flex flex-col space-y-1 flex-1 sm:flex-initial">
+                  <label className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider opacity-75">Starting NFF Stock [L]</label>
                   <input 
                     type="text" 
                     inputMode="numeric"
@@ -787,22 +958,30 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       const num = clean === '' ? 0 : parseInt(clean, 10);
                       setInitialStock(num);
                     }}
-                    className="bg-surface-lowest border border-outline px-3.5 py-2 rounded-xl text-xs lg:text-sm font-mono text-on-surface font-black focus:ring-1 focus:ring-primary outline-none w-full max-w-[180px] text-center"
+                    className="bg-surface-lowest border border-outline px-3 py-2 rounded-xl text-xs lg:text-sm font-mono text-on-surface font-black focus:ring-1 focus:ring-primary outline-none min-w-[145px] text-center"
                   />
                 </div>
 
-                {/* Add / Remove Delivery Controls */}
-                <div className="flex items-center justify-center gap-2 pt-2 sm:pt-4 w-full sm:w-auto">
+                {/* Sync Forecast Burn + Add/Remove Delivery Controls */}
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handleSyncForecastBurnToShipments}
+                    className="px-3.5 py-2 rounded-xl bg-violet-500/15 text-violet-400 border border-violet-500/30 hover:bg-violet-500/25 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 h-[38px] cursor-pointer"
+                    title={`Apply live Fuel Forecast daily sales rate (${liveForecastDailySales.toLocaleString()} L/d) to upcoming deliveries`}
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" /> Sync Live Burn
+                  </button>
                   <button 
                     onClick={handleAddShipment}
-                    className="btn-add-delivery px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 h-[38px] shadow-premium border-none"
+                    className="btn-add-delivery px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 h-[38px] shadow-premium border-none"
                   >
                     <Plus className="w-4 h-4" /> Add Delivery
                   </button>
                   {shipments.length > 5 && (
                     <button 
                       onClick={handleRemoveShipment}
-                      className="bg-error/15 text-error border border-error/25 hover:bg-red-600 hover:text-white hover:border-transparent px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 h-[38px]"
+                      className="bg-error/15 text-error border border-error/25 hover:bg-red-600 hover:text-white hover:border-transparent px-3.5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-1.5 h-[38px]"
                     >
                       <Trash2 className="w-4 h-4" /> Remove Last
                     </button>
@@ -898,7 +1077,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                             type="text" 
                             value={s.vessel}
                             onChange={(e) => handleUpdateShipment(originalIdx, { vessel: e.target.value })}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs lg:text-sm font-black text-center w-full transition-all ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-xs sm:text-sm lg:text-base font-black text-center w-full transition-all ${
                               s.isCancelled ? 'text-on-surface-dim/40 line-through' : 'text-on-surface'
                             }`}
                           />
@@ -1011,8 +1190,8 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               const num = clean === '' ? 0 : parseInt(clean, 10);
                               handleUpdateShipment(originalIdx, { orderQtyMt: num });
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs lg:text-sm font-mono text-center w-full transition-all font-black ${
-                              s.isCancelled ? 'text-on-surface-dim/40 line-through' : s.isConfirmed ? 'text-success' : 'text-warning'
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-sm sm:text-base lg:text-lg font-mono text-center w-full transition-all font-black ${
+                              s.isCancelled ? 'text-on-surface-dim/40 line-through' : s.isConfirmed ? 'text-emerald-400' : 'text-amber-400'
                             }`}
                           />
                         </td>
@@ -1033,12 +1212,12 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs lg:text-sm font-mono font-black border-r border-outline/20 last:border-r-0 ${
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3.5 text-center text-sm sm:text-base lg:text-lg font-mono font-black border-r border-outline/20 last:border-r-0 ${
                         s.isCancelled 
                           ? 'text-on-surface-dim/40 line-through bg-error/5 opacity-70' 
                           : s.isConfirmed 
-                            ? 'text-success bg-primary/5' 
-                            : 'text-warning'
+                            ? 'text-emerald-400 bg-primary/5' 
+                            : 'text-amber-400'
                       }`}>
                         {s.orderQtyLiters.toLocaleString()}
                       </td>
@@ -1126,10 +1305,19 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs lg:text-sm font-mono font-black text-on-surface border-r border-outline/20 last:border-r-0 ${
-                        s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : ''
-                      } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
-                        {s.closingStock.toLocaleString()}
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3.5 text-center border-r border-outline/20 last:border-r-0 ${
+                        s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : s.closingStock < 0 ? 'bg-rose-500/10' : 'bg-surface-dim/25'
+                      } ${s.isConfirmed && !s.isCancelled && s.closingStock >= 0 ? 'bg-primary/5' : ''}`}>
+                        <div className={`text-sm sm:text-base lg:text-lg font-mono font-black ${
+                          s.isCancelled ? 'text-on-surface-dim/40' : s.closingStock < 0 ? 'text-rose-400' : 'text-on-surface'
+                        }`}>
+                          {s.closingStock.toLocaleString()}
+                        </div>
+                        {!s.isCancelled && (
+                          <div className={`text-[10px] font-mono font-bold mt-0.5 ${s.closingStock < 0 ? 'text-rose-400' : 'text-sky-400'}`}>
+                            {s.closingStock < 0 ? 'DEFICIT' : `${s.fillPercentAfterReceipt}% NFF Fill`}
+                          </div>
+                        )}
                       </td>
                     ))}
                   </tr>
@@ -1151,18 +1339,18 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       return (
                         <td 
                           key={s.id} 
-                          className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs lg:text-sm font-mono border-r border-outline/20 last:border-r-0 ${
+                          className={`px-1.5 sm:px-4 py-3.5 text-center text-sm sm:text-base lg:text-lg font-mono border-r border-outline/20 last:border-r-0 ${
                             isOverfill 
-                              ? 'text-error font-black bg-error/10 animate-pulse' 
+                              ? 'text-error font-black bg-error/15' 
                               : s.isCancelled 
                                 ? 'text-on-surface-dim/45 font-bold bg-error/5 opacity-70' 
-                                : 'text-on-surface-dim font-bold'
+                                : 'text-cyan-400 font-black'
                           } ${s.isConfirmed && !s.isCancelled && !isOverfill ? 'bg-primary/5' : ''}`}
                         >
                           {isOverfill ? (
                             <span className="flex flex-col items-center">
-                              <span>OVERFILL RISK!</span>
-                              <span className="text-[10px] font-black">-{Math.abs(s.remainingUllageAfterReceipt).toLocaleString()}</span>
+                              <span className="text-xs font-black uppercase tracking-wider">OVERFILL RISK</span>
+                              <span className="text-sm font-black">-{Math.abs(s.remainingUllageAfterReceipt).toLocaleString()}</span>
                             </span>
                           ) : (
                             s.remainingUllageAfterReceipt.toLocaleString()
@@ -1221,9 +1409,9 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       </div>
                     </td>
                     {visibleShipments.map((s) => (
-                      <td key={s.id} className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs lg:text-sm font-mono font-bold border-r border-outline/20 last:border-r-0 ${
-                        s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : 'text-on-surface-dim'
-                      } ${s.isConfirmed && !s.isCancelled ? 'bg-primary/5' : ''}`}>
+                      <td key={s.id} className={`px-1.5 sm:px-4 py-3.5 text-center text-sm sm:text-base lg:text-lg font-mono font-black border-r border-outline/20 last:border-r-0 ${
+                        s.isCancelled ? 'bg-error/5 text-on-surface-dim/40 opacity-70' : s.stockAvailableAtVesselArrival < 0 ? 'text-rose-400 bg-rose-500/10' : 'text-on-surface'
+                      } ${s.isConfirmed && !s.isCancelled && s.stockAvailableAtVesselArrival >= 0 ? 'bg-primary/5' : ''}`}>
                         {s.stockAvailableAtVesselArrival.toLocaleString()}
                       </td>
                     ))}
@@ -1256,7 +1444,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                               const num = clean === '' ? 0 : parseInt(clean, 10);
                               handleUpdateShipment(originalIdx, { averageSales: num });
                             }}
-                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-[11px] sm:text-xs lg:text-sm font-mono text-center text-on-surface w-full transition-all font-black ${
+                            className={`bg-transparent border border-transparent hover:border-outline/50 focus:border-primary focus:bg-surface-lowest outline-none rounded-lg px-1 sm:px-2.5 py-1.5 text-sm sm:text-base lg:text-lg font-mono text-center text-on-surface w-full transition-all font-black ${
                               s.isCancelled ? 'text-on-surface-dim/40' : 'text-on-surface'
                             }`}
                           />
@@ -1278,29 +1466,37 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
                       </div>
                     </td>
                     {visibleShipments.map((s) => {
-                      const isRedAlert = s.stockDaysAtArrival < 22;
+                      const isCritical = s.stockDaysAtArrival < 14;
+                      const isWatch = !isCritical && s.stockDaysAtArrival < 22;
                       return (
                         <td 
                           key={s.id} 
-                          className={`px-1.5 sm:px-4 py-3 text-center text-[11px] sm:text-xs lg:text-sm font-mono font-black border-r border-outline/20 last:border-r-0 ${
-                            isRedAlert 
-                              ? 'text-error bg-error/15 text-sm animate-pulse' 
-                              : s.isCancelled 
-                                ? 'text-success/50 bg-error/5 opacity-70' 
-                                : 'text-success bg-success/5'
-                          } ${s.isConfirmed && !s.isCancelled && !isRedAlert ? 'bg-primary/5' : ''}`}
+                          className={`px-1.5 sm:px-4 py-4 text-center font-mono font-black border-r border-outline/20 last:border-r-0 ${
+                            s.isCancelled
+                              ? 'text-on-surface-dim/45 bg-error/5 opacity-70'
+                              : isCritical
+                              ? 'text-rose-400 bg-rose-500/15'
+                              : isWatch
+                              ? 'text-amber-400 bg-amber-500/15'
+                              : 'text-emerald-400 bg-emerald-500/10'
+                          }`}
                         >
-                          {isRedAlert ? (
-                            <span className="flex items-center justify-center gap-1">
-                              <AlertTriangle className="w-3.5 h-3.5 text-error shrink-0 animate-bounce" />
-                              <span>{Math.round(s.stockDaysAtArrival)} Days</span>
-                            </span>
-                          ) : (
-                            <span className="flex items-center justify-center gap-1">
-                              <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
-                              <span>{Math.round(s.stockDaysAtArrival)} Days</span>
-                            </span>
-                          )}
+                          <span className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-sm sm:text-base lg:text-xl font-black ${
+                            s.isCancelled
+                              ? 'border-outline/40 bg-surface-dim/40'
+                              : isCritical
+                              ? 'border-rose-500/35 bg-rose-500/15 text-rose-400'
+                              : isWatch
+                              ? 'border-amber-500/35 bg-amber-500/15 text-amber-400'
+                              : 'border-emerald-500/35 bg-emerald-500/15 text-emerald-400'
+                          }`}>
+                            {isCritical || isWatch ? (
+                              <AlertTriangle className="w-4 h-4 shrink-0" />
+                            ) : (
+                              <ShieldCheck className="w-4 h-4 shrink-0" />
+                            )}
+                            <span>{Math.round(s.stockDaysAtArrival)}d</span>
+                          </span>
                         </td>
                       );
                     })}
@@ -1311,59 +1507,210 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user }) => {
             </div>
           </div>
 
-          {/* Forecast Visual Charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-10 mt-10">
-            {/* Chart 1: Stock Levels */}
-            <div className="card-premium p-6 lg:p-7">
-              <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.15em] mb-6 flex items-center">
-                <Activity className="w-4 h-4 mr-2.5 text-primary opacity-75" /> Closing Inventory vs Capacity
-              </h4>
-              <div className="h-[260px]">
+          {/* ── UPGRADED SHIPMENT FORECAST VISUAL ANALYTICS (3 CHARTS + READINESS TABLE) ── */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Chart 1: Closing Stock vs NFF Max Tank Capacity (43.5M L) */}
+            <div className="card-premium p-6 lg:p-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.12em] flex items-center">
+                    <Activity className="w-4 h-4 mr-2 text-primary" /> Closing Stock vs NFF Capacity
+                  </h4>
+                  <p className="text-xs text-on-surface-dim mt-0.5">
+                    Post-discharge stock vs available ullage against {(maxCapacity / 1_000_000).toFixed(1)}M L NFF ceiling
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/25">
+                  Max {(maxCapacity / 1_000_000).toFixed(1)}M L
+                </span>
+              </div>
+              <div className="h-[280px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={visibleShipments} margin={{ top: 10, right: 10, left: 10, bottom: 5 }}>
+                  <BarChart data={visibleShipments} margin={{ top: 14, right: 16, left: 4, bottom: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-dim)" />
                     <XAxis dataKey="shipmentNumber" tick={renderCustomTick} axisLine={false} tickLine={false} interval={0} />
-                    <YAxis tickFormatter={(val) => `${(val / 1000000).toFixed(1)}M`} tick={{fontSize: 11, fill: 'var(--color-on-surface-dim)'}} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} cursor={false} />
-                    <Bar dataKey="closingStock" name="Closing Stock" stackId="a" fill="var(--color-primary)" radius={[0, 0, 0, 0]}>
+                    <YAxis
+                      domain={[0, Math.ceil(maxCapacity / 5_000_000) * 5_000_000]}
+                      tickFormatter={(val) => `${(val / 1_000_000).toFixed(0)}M`}
+                      tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)', fontWeight: 700 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(148,163,184,0.06)' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 700 }} />
+                    <ReferenceLine y={maxCapacity} stroke="#ef4444" strokeDasharray="5 4" strokeWidth={1.5} label={{ value: 'Max NFF Cap', position: 'insideTopRight', fill: '#ef4444', fontSize: 10, fontWeight: 800 }} />
+                    <ReferenceLine y={2500000} stroke="#f59e0b" strokeDasharray="4 4" strokeWidth={1.2} label={{ value: 'Dead Stock 2.5M', position: 'insideBottomRight', fill: '#f59e0b', fontSize: 10, fontWeight: 700 }} />
+                    <Bar dataKey="closingStockChartVal" name="Closing Stock" stackId="a" fill="#0ea5e9" radius={[0, 0, 0, 0]} maxBarSize={68}>
                       {visibleShipments.map((entry, index) => (
                         <Cell 
                           key={`cell-${index}`} 
-                          fill={entry.isCancelled ? '#4b5563' : entry.remainingUllageAfterReceipt < 0 ? '#ef4444' : 'var(--color-primary)'} 
-                          opacity={entry.isCancelled ? 0.4 : 1}
+                          fill={entry.isCancelled ? '#4b5563' : entry.remainingUllageAfterReceipt < 0 || entry.closingStock < 0 ? '#ef4444' : '#0ea5e9'} 
+                          opacity={entry.isCancelled ? 0.4 : 0.92}
                         />
                       ))}
                     </Bar>
-                    <Bar dataKey="remainingUllageDisplay" name="Available Ullage" stackId="a" fill="var(--color-surface-container-highest)" stroke="var(--color-outline)" radius={[8, 8, 0, 0]} />
+                    <Bar dataKey="remainingUllageDisplay" name="Available Ullage" stackId="a" fill="#1e293b" stroke="var(--color-outline)" radius={[8, 8, 0, 0]} maxBarSize={68} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            {/* Chart 2: Days Coverage */}
-            <div className="card-premium p-6 lg:p-7">
-              <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.15em] mb-6 flex items-center">
-                <TrendingUp className="w-4 h-4 mr-2.5 text-primary opacity-75" /> Coverage Days at Vessel Arrival
-              </h4>
-              <div className="h-[260px]">
+            {/* Chart 2: Stock Coverage Days at Vessel Arrival */}
+            <div className="card-premium p-6 lg:p-7 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.12em] flex items-center">
+                    <TrendingUp className="w-4 h-4 mr-2 text-primary" /> Coverage Days at Vessel Arrival
+                  </h4>
+                  <p className="text-xs text-on-surface-dim mt-0.5">
+                    Remaining usable days upon tanker arrival vs VIA 22-day target &amp; 14-day critical limit
+                  </p>
+                </div>
+                <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                  Target ≥ 22d
+                </span>
+              </div>
+              <div className="h-[280px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={visibleShipments} margin={{ top: 10, right: 10, left: 10, bottom: 5 }}>
+                  <AreaChart data={visibleShipments} margin={{ top: 14, right: 16, left: 4, bottom: 8 }}>
+                    <defs>
+                      <linearGradient id="execCoverFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#0ea5e9" stopOpacity={0.32} />
+                        <stop offset="95%" stopColor="#0ea5e9" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-dim)" />
                     <XAxis dataKey="shipmentNumber" tick={renderCustomTick} axisLine={false} tickLine={false} interval={0} />
-                    <YAxis tick={{fontSize: 11, fill: 'var(--color-on-surface-dim)'}} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)', fontWeight: 700 }} axisLine={false} tickLine={false} tickFormatter={v => `${v}d`} />
                     <Tooltip 
-                      formatter={(value: any) => [`${Math.round(value)} Days`, 'Stock Coverage']}
-                      contentStyle={{ backgroundColor: 'var(--color-surface-dim)', border: '1px solid var(--color-outline)', borderRadius: '12px', fontSize: '13px' }} 
+                      formatter={(value: any) => [`${Math.round(Number(value || 0))} Days`, 'Stock Coverage at Arrival']}
+                      contentStyle={{ backgroundColor: 'var(--color-surface-dim)', border: '1px solid var(--color-outline)', borderRadius: '12px', fontSize: '12px' }} 
                     />
-                    <Line type="monotone" dataKey="stockDaysAtArrival" name="Stock Days" stroke="var(--color-primary)" strokeWidth={3} activeDot={{ r: 6 }} dot={(props) => {
-                      const { cx, cy, payload } = props;
-                      const isAlert = payload.stockDaysAtArrival < 22;
-                      return (
-                        <circle key={`dot-${payload.id}`} cx={cx} cy={cy} r={isAlert ? 6 : 4} fill={isAlert ? '#ef4444' : 'var(--color-success)'} stroke="white" strokeWidth={1.5} />
-                      );
-                    }} />
-                  </LineChart>
+                    <ReferenceLine y={22} stroke="#10b981" strokeDasharray="5 4" strokeWidth={1.5} label={{ value: '22d Target', position: 'insideTopRight', fill: '#10b981', fontSize: 10, fontWeight: 800 }} />
+                    <ReferenceLine y={14} stroke="#f59e0b" strokeDasharray="4 4" strokeWidth={1.3} label={{ value: '14d Reorder', position: 'insideTopRight', fill: '#f59e0b', fontSize: 10, fontWeight: 700 }} />
+                    <ReferenceLine y={0} stroke="#ef4444" strokeWidth={1.2} />
+                    <Area
+                      type="monotone"
+                      dataKey="stockDaysAtArrival"
+                      name="Stock Days at Arrival"
+                      stroke="#0ea5e9"
+                      strokeWidth={3}
+                      fill="url(#execCoverFill)"
+                      activeDot={{ r: 7 }}
+                      dot={(props: any) => {
+                        const { cx, cy, payload } = props;
+                        const isCrit = payload.stockDaysAtArrival < 14;
+                        const isWarn = !isCrit && payload.stockDaysAtArrival < 22;
+                        const fill = isCrit ? '#ef4444' : isWarn ? '#f59e0b' : '#10b981';
+                        return (
+                          <circle key={`dot-${payload.id}`} cx={cx} cy={cy} r={6} fill={fill} stroke="#ffffff" strokeWidth={2} />
+                        );
+                      }}
+                    />
+                  </AreaChart>
                 </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* ── CHART 3 + DELIVERY PARCEL VS DEMAND READINESS SUMMARY ── */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+            <div className="xl:col-span-6 card-premium p-6 lg:p-7 space-y-4">
+              <div>
+                <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.12em] flex items-center">
+                  <Layers className="w-4 h-4 mr-2 text-emerald-400" /> Parcel Supply vs Cycle Sales Demand
+                </h4>
+                <p className="text-xs text-on-surface-dim mt-0.5">
+                  Compares each vessel&apos;s cargo volume against projected sales burn between arrivals
+                </p>
+              </div>
+              <div className="h-[260px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={visibleShipments} margin={{ top: 10, right: 12, left: 4, bottom: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-dim)" />
+                    <XAxis dataKey="shipmentNumber" tick={renderCustomTick} axisLine={false} tickLine={false} interval={0} />
+                    <YAxis tickFormatter={(val) => `${(val / 1_000_000).toFixed(0)}M`} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)', fontWeight: 700 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{ backgroundColor: 'var(--color-surface-dim)', border: '1px solid var(--color-outline)', borderRadius: '12px', fontSize: '12px' }}
+                      formatter={(value: any, name: any) => [`${Number(value || 0).toLocaleString()} L`, name]}
+                    />
+                    <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 700 }} />
+                    <Bar dataKey="orderQtyLiters" name="Order Parcel (L)" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                    <Bar dataKey="estimatedSales" name="Cycle Sales Burn (L)" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            {/* Executive Delivery Readiness Summary Table */}
+            <div className="xl:col-span-6 card-premium p-6 lg:p-7 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm lg:text-base font-black text-on-surface uppercase tracking-[0.12em] flex items-center">
+                    <ShieldCheck className="w-4 h-4 mr-2 text-sky-400" /> Delivery Readiness &amp; Net Balance
+                  </h4>
+                  <p className="text-xs text-on-surface-dim mt-0.5">
+                    Executive snapshot of parcel sizing, ullage clearance, and cycle surplus/deficit
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto -mx-2 sm:mx-0">
+                <table className="w-full text-left border-collapse min-w-[520px]">
+                  <thead>
+                    <tr className="border-b border-outline text-[10.5px] font-extrabold uppercase tracking-wider text-on-surface-dim bg-surface-dim/50">
+                      <th className="py-2.5 px-3">Delivery / Vessel</th>
+                      <th className="py-2.5 px-2.5">ETA</th>
+                      <th className="py-2.5 px-2.5 text-right">Parcel</th>
+                      <th className="py-2.5 px-2.5 text-right">Net Cycle Balance</th>
+                      <th className="py-2.5 px-3 text-right">Ullage / Cover</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline/40 text-xs font-mono">
+                    {visibleShipments.map(s => {
+                      const isOverfill = s.remainingUllageAfterReceipt < 0;
+                      const isCrit = s.stockDaysAtArrival < 14;
+                      const isWatch = !isCrit && s.stockDaysAtArrival < 22;
+                      return (
+                        <tr key={s.id} className={`hover:bg-surface-dim/40 transition-colors ${s.isCancelled ? 'opacity-50' : ''}`}>
+                          <td className="py-3 px-3 font-sans">
+                            <div className="font-black text-on-surface text-xs lg:text-sm">{s.shipmentNumber}</div>
+                            <div className="text-[11px] text-on-surface-dim font-semibold">{s.vessel}</div>
+                          </td>
+                          <td className="py-3 px-2.5">
+                            <div className="font-bold text-on-surface">{s.arrivalDate}</div>
+                            <div className="text-[10.5px] text-sky-400 font-bold">{s.isPast ? 'Completed' : `${s.daysBetween}d cycle`}</div>
+                          </td>
+                          <td className="py-3 px-2.5 text-right">
+                            <div className="font-black text-emerald-400 text-sm">{s.orderQtyMt.toLocaleString()} MT</div>
+                            <div className="text-[10.5px] text-on-surface-dim">{(s.orderQtyLiters / 1_000_000).toFixed(2)}M L</div>
+                          </td>
+                          <td className="py-3 px-2.5 text-right">
+                            <div className={`font-black text-sm ${s.netBalanceLiters >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                              {s.netBalanceLiters >= 0 ? '+' : ''}{(s.netBalanceLiters / 1_000_000).toFixed(2)}M L
+                            </div>
+                            <div className="text-[10.5px] text-on-surface-dim">
+                              Burn {(s.estimatedSales / 1_000_000).toFixed(2)}M L
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-right">
+                            <span className={`inline-block px-2 py-0.5 rounded-lg text-[10px] font-sans font-black uppercase border ${
+                              isOverfill
+                                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                : isCrit
+                                ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                                : isWatch
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            }`}>
+                              {isOverfill ? 'OVERFILL' : `${Math.round(s.stockDaysAtArrival)}d Cover`}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>

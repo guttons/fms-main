@@ -195,7 +195,7 @@ export const SignatureEnrollmentModal: React.FC<Props> = ({ staffId, staffName, 
               {mode === 'enroll' ? 'Remind Me Later' : 'Cancel'}
             </button>
             <button type="button" onClick={save} disabled={!hasInk || !consent || saving}
-              className="px-6 py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-900 text-[11px] font-black uppercase tracking-wider disabled:opacity-40 flex items-center gap-2 cursor-pointer">
+              className="px-6 py-3 rounded-xl kinetic-gradient text-white shadow-premium text-[11px] font-black uppercase tracking-wider disabled:opacity-40 flex items-center gap-2 transition-all active:scale-95 cursor-pointer">
               {saving && <Loader2 className="w-4 h-4 animate-spin" />} Save Signature
             </button>
           </div>

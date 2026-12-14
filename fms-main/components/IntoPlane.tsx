@@ -1397,7 +1397,7 @@ const ScreenDashboard: React.FC<{
                                                     ? 'bg-success/10 text-success border-success/20 hover:bg-success hover:text-white'
                                                     : displayStatus === 'IN_PROGRESS'
                                                     ? 'bg-amber-500/10 text-amber-400 border-amber-500/25 hover:bg-amber-500/20'
-                                                    : 'bg-sky-500/10 text-sky-400 hover:bg-sky-500/20 border-sky-500/25'
+                                                    : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/25'
                                             }`}
                                             title={job.status === 'COMPLETED' ? 'View / Print Invoice (PDF)' : displayStatus === 'IN_PROGRESS' ? 'Resume Fueling' : 'Start Job'}
                                         >
@@ -1660,30 +1660,30 @@ const ScreenDashboard: React.FC<{
 
       {/* Category Toggle */}
       <div className="flex justify-center items-center mt-2 mb-4">
-          <div className="bg-surface-container-low p-1 rounded-[22px] border-transparent flex relative w-full max-w-[370px] sm:max-w-[440px] h-[38px]">
+          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner flex relative w-full max-w-[370px] sm:max-w-[440px] h-[44px]">
               <div 
-                  className={`absolute top-1 bottom-1 w-[calc(33.333%-2.6px)] kinetic-gradient rounded-[18px] transition-all duration-300 ${
+                  className={`absolute top-1.5 bottom-1.5 w-[calc(33.333%-4px)] kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium ${
                     viewMode === 'INT' ? 'translate-x-0' : 
                     viewMode === 'DOM' ? 'translate-x-[100%] ml-[1px]' : 'translate-x-[200%] ml-[2px]'
                   }`}
               />
               <button 
                   onClick={() => setViewMode('INT')}
-                  className={`flex-1 flex items-center justify-center rounded-[18px] text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 ${viewMode === 'INT' ? 'text-white' : 'text-on-surface-dim opacity-60'}`}
+                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'INT' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
               >
                   <span className="hidden sm:inline">International</span>
                   <span className="sm:hidden">INT</span>
               </button>
               <button 
                   onClick={() => setViewMode('DOM')}
-                  className={`flex-1 flex items-center justify-center rounded-[18px] text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 ${viewMode === 'DOM' ? 'text-white' : 'text-on-surface-dim opacity-60'}`}
+                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DOM' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
               >
                   <span className="hidden sm:inline">Domestic</span>
                   <span className="sm:hidden">DOM</span>
               </button>
               <button 
                   onClick={() => setViewMode('ADHOC')}
-                  className={`flex-1 flex items-center justify-center rounded-[18px] text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 ${viewMode === 'ADHOC' ? 'text-white' : 'text-on-surface-dim opacity-60'}`}
+                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ADHOC' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
               >
                   <span className="hidden sm:inline">Ad-Hoc</span>
                   <span className="sm:hidden">ADHOC</span>
@@ -1692,10 +1692,10 @@ const ScreenDashboard: React.FC<{
 
           <button 
               onClick={() => setFilterMyTasks(!filterMyTasks)}
-              className={`ml-3 px-4 h-[38px] rounded-[22px] border transition-all flex items-center gap-2 justify-center sm:justify-start
+              className={`ml-3 px-4 h-[44px] rounded-2xl border transition-all flex items-center gap-2 justify-center sm:justify-start cursor-pointer
                   ${filterMyTasks 
-                      ? 'kinetic-gradient text-white border-transparent shadow-premium' 
-                      : 'bg-surface-container-low text-on-surface-dim border-outline opacity-70 hover:opacity-100'}
+                      ? 'kinetic-gradient-no-glow text-white border-transparent shadow-premium' 
+                      : 'bg-surface-dim text-on-surface-dim border-outline opacity-80 hover:opacity-100'}
               `}
               title={filterMyTasks ? 'Showing My Tasks' : 'Showing All Tasks'}
           >
@@ -2475,7 +2475,7 @@ const ScreenTimestamps: React.FC<{
 
       <button 
           onClick={handleProceed}
-          className={`mt-6 w-full text-white p-4 lg:p-6 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center active:scale-95 transition-all shadow-premium cursor-pointer ${
+          className={`mt-6 w-full text-white p-4 lg:p-6 rounded-2xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center active:scale-95 transition-all shadow-premium cursor-pointer ${
             isFormValid 
               ? 'kinetic-gradient hover:opacity-95' 
               : 'bg-slate-700 opacity-90 hover:opacity-100 border border-outline'
@@ -2646,7 +2646,7 @@ const ScreenMetering: React.FC<{
                            </span>
                        </div>
                    </div>
-                   <div className={`px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
+                   <div className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all shrink-0 ${
                      showTopUp
                        ? 'bg-surface border-outline text-on-surface-dim hover:text-on-surface'
                        : 'kinetic-gradient text-white border-transparent shadow-premium group-hover:scale-105 active:scale-95'
@@ -2782,7 +2782,7 @@ const ScreenMetering: React.FC<{
            <button 
               onClick={onNext}
               disabled={!canProceedToCompliance}
-              className="w-full kinetic-gradient p-4 lg:p-6 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
+              className="w-full kinetic-gradient p-4 lg:p-6 rounded-2xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
            >
               Final Compliance <ChevronRight className="ml-3 w-5 h-5" />
           </button>
@@ -2947,7 +2947,7 @@ const ScreenQC: React.FC<{
             {isReadOnly(user.role) ? (
                <button 
                   onClick={onClose}
-                  className="w-full bg-surface-lowest text-on-surface-dim border border-outline font-[900] text-[14px] lg:text-[15px] uppercase tracking-[0.3em] flex items-center justify-center p-5 lg:p-7 rounded-3xl shadow-premium hover:bg-surface-container hover:text-primary transition-all active:scale-95"
+                  className="w-full bg-surface-lowest text-on-surface-dim border border-outline font-[900] text-[14px] lg:text-[15px] uppercase tracking-[0.3em] flex items-center justify-center p-5 lg:p-7 rounded-2xl shadow-premium hover:bg-surface-container hover:text-primary transition-all active:scale-95"
                >
                   Return to Dashboard
                </button>
@@ -2956,7 +2956,7 @@ const ScreenQC: React.FC<{
                  <button 
                     onClick={onSubmit}
                     disabled={loading || !isQcValid || !activeFlight?.timestampClearance}
-                    className="w-full kinetic-gradient p-5 lg:p-7 rounded-2xl sm:rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full kinetic-gradient p-5 lg:p-7 rounded-2xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center disabled:opacity-40 disabled:grayscale shadow-premium active:scale-95 transition-all text-white cursor-pointer disabled:cursor-not-allowed"
                  >
                     {loading ? 'ENCRYPTING & SYNCING...' : (
                         <>
@@ -5147,7 +5147,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                             setInvoiceModalEmail(allJoined);
                             setCompletedInvoiceLog(prev => (prev ? { ...prev, signerEmail: allJoined } : prev));
                           }}
-                          className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-500/25 cursor-pointer"
+                          className="px-2 py-0.5 rounded-md text-[9px] font-black uppercase bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20 transition-all cursor-pointer"
                         >
                           All ({completedAccountResolution.emails.length})
                         </button>

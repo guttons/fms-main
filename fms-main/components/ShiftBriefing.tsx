@@ -1875,7 +1875,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       return (
         <button
           onClick={handleAddOptionalDomesticTeam}
-          className="px-3 py-1.5 bg-sky-500/10 text-sky-400 hover:bg-sky-500 hover:text-white border border-sky-500/30 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center space-x-1.5 cursor-pointer shadow-none shrink-0"
+          className="px-3 py-1.5 bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center space-x-1.5 cursor-pointer shadow-none shrink-0"
           title="Add Team to Morning Domestic Squadron"
         >
           <Plus className="w-3 h-3" />
@@ -4589,7 +4589,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     {frozenFlights && canEdit && (
                       <button
                         onClick={handleResetFlights}
-                        className="p-1.5 bg-error/10 text-error border border-error rounded-full hover:bg-error hover:text-white transition-all shrink-0 flex items-center justify-center cursor-pointer"
+                        className="p-1.5 bg-error/10 text-error border border-error rounded-xl hover:bg-error hover:text-white transition-all shrink-0 flex items-center justify-center cursor-pointer"
                         title="Reset frozen flights to live feed"
                       >
                         <Snowflake className="w-3.5 h-3.5" />
@@ -4647,7 +4647,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     {frozenFlights && canEdit && (
                       <button
                         onClick={handleResetFlights}
-                        className="p-1.5 bg-error/10 text-error border border-error rounded-full hover:bg-error hover:text-white transition-all shrink-0 flex items-center justify-center cursor-pointer"
+                        className="p-1.5 bg-error/10 text-error border border-error rounded-xl hover:bg-error hover:text-white transition-all shrink-0 flex items-center justify-center cursor-pointer"
                         title="Reset frozen flights to live feed"
                       >
                         <Snowflake className="w-3.5 h-3.5" />
@@ -5079,7 +5079,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
           <button 
             onClick={handleSave}
             disabled={isSaving}
-            className="btn-command px-12 py-5 rounded-3xl shadow-premium group hover:scale-[1.02] active:scale-95 bg-primary text-white transition-all font-black uppercase tracking-widest text-[11px] flex items-center justify-center space-x-3 w-full sm:w-auto"
+            className="btn-command px-12 py-5 rounded-2xl shadow-premium group hover:scale-[1.02] active:scale-95 text-white transition-all font-black uppercase tracking-widest text-[11px] flex items-center justify-center space-x-3 w-full sm:w-auto"
           >
             <Save className="w-5 h-5 mr-3 group-hover:rotate-12 transition-transform" />
             {isSaving ? 'ARCHIVING OPS DATA...' : 'AUTHORIZE & COMMIT'}
@@ -5227,7 +5227,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   notify('Attendance log updated successfully!', 'success');
                   setIsAttendanceModalOpen(false);
                 }}
-                className="btn-command px-6 py-3 rounded-xl bg-primary text-white text-[10px] font-black uppercase tracking-wider flex items-center space-x-2"
+                className="btn-command px-6 py-3 rounded-xl text-white text-[10px] font-black uppercase tracking-wider flex items-center space-x-2"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Save Attendance Log</span>

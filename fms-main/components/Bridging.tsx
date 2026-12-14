@@ -380,7 +380,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
              <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Jet A-1 Bridging Protocol</span>
           </div>
         </div>
-        <div className="px-6 py-3 bg-surface-container-low p-1.5 rounded-[22px] border-transparent flex relative w-full max-w-[320px] text-on-surface-dim items-center">
+        <div className="px-6 py-3 bg-surface-container-low p-1.5 rounded-2xl border-transparent flex relative w-full max-w-[320px] text-on-surface-dim items-center">
            <Droplet className="w-4 h-4 mr-3 text-primary" />
            RESOURCE: JET A-1
         </div>
@@ -612,7 +612,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('startTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
                                         title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />
@@ -633,7 +633,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                                     <button 
                                         type="button"
                                         onClick={() => setNow('endTime')}
-                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover:bg-primary hover:text-white transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
+                                        className="px-5 bg-surface-dim border border-outline rounded-2xl hover-kinetic-gradient transition-all text-on-surface-dim group active:scale-95 min-h-[48px] min-w-[52px] flex items-center justify-center cursor-pointer"
                                         title="Set current time"
                                     >
                                         <Clock className="w-4 h-4" />
@@ -695,7 +695,7 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                 <button 
                     type="submit" 
                     disabled={loading || !formData.visualCheckPassed || !formData.cwdCheckPassed}
-                    className="w-full py-6 kinetic-gradient text-white rounded-[32px] font-[900] text-sm uppercase tracking-[0.4em] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-20 disabled:scale-100 disabled:grayscale flex items-center justify-center shadow-premium"
+                    className="w-full py-6 kinetic-gradient text-white rounded-2xl font-[900] text-sm uppercase tracking-[0.4em] hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-20 disabled:scale-100 disabled:grayscale flex items-center justify-center shadow-premium"
                 >
                     {loading ? 'SYNCHRONIZING...' : (
                     <>

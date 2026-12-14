@@ -1126,7 +1126,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
 
               <button 
                 onClick={() => setSelectedStaff(null)}
-                className="w-11 h-11 rounded-full bg-surface-dim border border-outline flex items-center justify-center text-on-surface-dim hover:text-on-surface transition-colors"
+                className="w-11 h-11 rounded-xl bg-surface-dim border border-outline flex items-center justify-center text-on-surface-dim hover:text-on-surface transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>

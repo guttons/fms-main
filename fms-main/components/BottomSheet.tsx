@@ -207,7 +207,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 haptic('TAP');
                 onClose();
               }}
-              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-full text-on-surface-dim hover:text-on-surface hover:bg-surface-dim active:scale-95 transition-all duration-150"
+              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center rounded-xl text-on-surface-dim hover:text-on-surface hover:bg-surface-dim active:scale-95 transition-all duration-150"
               aria-label="Close"
             >
               <X className="w-5 h-5" />
@@ -287,7 +287,7 @@ export const SheetAction: React.FC<SheetActionProps> = ({
       <div className="w-1.5 h-1.5 rounded-full bg-primary shadow-glow mr-1" />
     )}
     {badge !== undefined && badge > 0 && (
-      <span className="ml-2 bg-primary text-white dark:text-slate-900 text-[10px] font-black rounded-full px-1.5 py-0.5 min-w-4 text-center shadow-sm">
+      <span className="ml-2 kinetic-gradient-no-glow text-white text-[10px] font-black rounded-full px-1.5 py-0.5 min-w-4 text-center shadow-sm">
         {badge > 9 ? '9+' : badge}
       </span>
     )}

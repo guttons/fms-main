@@ -250,7 +250,7 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
                       onClick={() => toggleEmailChip(email)}
                       className={`px-2 py-0.5 rounded-md text-[9px] font-mono font-bold border transition-all cursor-pointer ${
                         isSelected
-                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-sm'
+                          ? 'kinetic-gradient-no-glow text-white border-transparent shadow-sm'
                           : 'bg-surface-dim border-outline/40 text-on-surface-dim hover:text-on-surface hover:border-outline'
                       }`}
                     >
@@ -322,12 +322,12 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
             <button
               type="button"
               onClick={handleOpenOutlookWeb}
-              className="p-3.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-blue-500/40 text-left transition-all group cursor-pointer flex items-center justify-between"
+              className="p-3.5 rounded-xl bg-primary/10 hover:bg-primary/20 border border-primary/30 text-left transition-all group cursor-pointer flex items-center justify-between"
             >
               <div>
                 <div className="flex items-center gap-1.5">
-                  <ExternalLink className="w-4 h-4 text-cyan-400 group-hover:scale-110 transition-transform" />
-                  <span className="text-[11px] font-[900] text-cyan-300 uppercase tracking-wider">
+                  <ExternalLink className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
+                  <span className="text-[11px] font-[900] text-primary uppercase tracking-wider">
                     Outlook Web (M365)
                   </span>
                 </div>
@@ -335,7 +335,7 @@ export const EmailDispatchModal: React.FC<EmailDispatchModalProps> = ({
                   Opens compose tab (@macl.aero)
                 </span>
               </div>
-              <span className="px-1.5 py-0.5 rounded text-[8px] font-black bg-blue-500/20 text-blue-300 uppercase shrink-0">
+              <span className="px-1.5 py-0.5 rounded text-[8px] font-black bg-primary/15 text-primary uppercase shrink-0">
                 Instant
               </span>
             </button>

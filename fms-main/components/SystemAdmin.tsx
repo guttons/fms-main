@@ -497,7 +497,7 @@ const StaffTab: React.FC<{
           <button onClick={handleSyncStaff} disabled={syncing} title="Refresh staff list from database" className="flex items-center gap-2 px-4 py-2.5 bg-surface-container-low hover:bg-surface-container border border-outline rounded-xl text-[10px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 whitespace-nowrap cursor-pointer">
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} /> Refresh Staff
           </button>
-          <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
+          <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
             <Plus className="w-4 h-4" /> Add Staff
           </button>
         </div>
@@ -702,7 +702,7 @@ const StaffTab: React.FC<{
 
             <div className="flex gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm">Cancel</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium">
+              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium">
                 {saving && <Logo className="w-4 h-4 animate-pulse" />}
                 {editing ? 'Save Changes' : 'Add Staff'}
               </button>
@@ -742,7 +742,7 @@ const StaffTab: React.FC<{
                   type="button"
                   onClick={handleConfirmReset}
                   disabled={isResetting}
-                  className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium"
+                  className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest text-white transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium"
                 >
                   {isResetting ? <Logo className="w-4 h-4 animate-pulse" /> : <Check className="w-4 h-4" />}
                   {isResetting ? 'Resetting...' : 'Confirm Reset'}
@@ -903,7 +903,7 @@ const EquipmentTab: React.FC<{ push: (msg: string, type?: NotificationType) => v
           </select>
           <ChevronDown className="w-3 h-3 text-on-surface-dim absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
-        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap">
+        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
           <Plus className="w-4 h-4" /> Add Equipment
         </button>
       </div>
@@ -1001,7 +1001,7 @@ const EquipmentTab: React.FC<{ push: (msg: string, type?: NotificationType) => v
             )}
             <div className="flex gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm">Cancel</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
+              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-white text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium">
                 {saving && <Logo className="w-4 h-4 animate-pulse" />}
                 {editing ? 'Save Changes' : 'Add Equipment'}
               </button>
@@ -1125,7 +1125,7 @@ const TanksTab: React.FC<{ push: (msg: string, type?: NotificationType) => void;
           </select>
           <ChevronDown className="w-3 h-3 text-on-surface-dim absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
-        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap">
+        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
           <Plus className="w-4 h-4" /> Add Tank
         </button>
       </div>
@@ -1234,7 +1234,7 @@ const TanksTab: React.FC<{ push: (msg: string, type?: NotificationType) => void;
             </Field>
             <div className="flex gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm">Cancel</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
+              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-white text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium">
                 {saving && <Logo className="w-4 h-4 animate-pulse" />}
                 {editing ? 'Save Changes' : 'Add Tank'}
               </button>
@@ -1360,7 +1360,7 @@ const VesselsTab: React.FC<{ push: (msg: string, type?: NotificationType) => voi
           </select>
           <ChevronDown className="w-3 h-3 text-on-surface-dim absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
-        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-primary/90 active:scale-95 transition-all shadow-premium whitespace-nowrap">
+        <button onClick={openAdd} className="flex items-center gap-2 px-5 py-2.5 kinetic-gradient text-white rounded-xl text-[10px] font-black uppercase tracking-widest active:scale-95 transition-all shadow-premium whitespace-nowrap cursor-pointer">
           <Plus className="w-4 h-4" /> Add Vessel
         </button>
       </div>
@@ -1455,7 +1455,7 @@ const VesselsTab: React.FC<{ push: (msg: string, type?: NotificationType) => voi
             </Field>
             <div className="flex gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm">Cancel</button>
-              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-[11px] font-black uppercase tracking-widest hover:bg-primary/90 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
+              <button onClick={handleSave} disabled={saving} className="flex-1 px-4 py-3 rounded-xl kinetic-gradient text-white text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-premium">
                 {saving && <Logo className="w-4 h-4 animate-pulse" />}
                 {editing ? 'Save Changes' : 'Add Vessel'}
               </button>

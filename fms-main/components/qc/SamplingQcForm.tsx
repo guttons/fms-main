@@ -768,7 +768,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover:bg-sky-600 hover:text-white hover:border-transparent text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-primary/10 text-primary border border-primary/30 hover-kinetic-gradient text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5" />
                 <span>{isOfficerForm ? 'O-003-I PDF' : 'O-003 PDF'}</span>

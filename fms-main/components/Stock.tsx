@@ -6,6 +6,7 @@ import { useNotification } from '../context/NotificationContext';
 import { CALIBRATED_TANK_IDS, lookupVolumeSync, preloadCalibrationData } from '../services/calibrationService';
 import { serverTimeService } from '../services/serverTimeService';
 import { haptic } from '../utils/haptics';
+import { useSlidingPill } from '../hooks/useSlidingPill';
 
 interface StockProps {
   user?: User | null;
@@ -23,6 +24,7 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
   const [layoutMode, setLayoutMode] = useState<'cards' | 'table'>(() => {
     return typeof window !== 'undefined' && window.innerWidth < 1024 ? 'cards' : 'table';
   });
+  const layoutPill = useSlidingPill(layoutMode);
   const [serviceTankDropdownOpen, setServiceTankDropdownOpen] = useState(false);
 
   // Preload calibration data on mount
@@ -163,17 +165,23 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
 
         <div className="flex items-center gap-2 sm:gap-4 w-full md:w-auto justify-between md:justify-end">
           {/* Layout Toggle switcher */}
-          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline flex items-center shadow-inner shrink-0">
+          <div ref={layoutPill.containerRef} className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline flex items-center shadow-inner shrink-0">
+            <div
+              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              style={{ left: layoutPill.style.left, width: layoutPill.style.width, opacity: layoutPill.style.opacity }}
+            />
             <button 
+              ref={layoutPill.setItemRef('table')}
               onClick={() => { haptic('TAP'); setLayoutMode('table'); }}
-              className={`p-2.5 rounded-xl transition-all cursor-pointer ${layoutMode === 'table' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
+              className={`relative z-10 p-2.5 rounded-xl transition-colors cursor-pointer ${layoutMode === 'table' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Table View"
             >
               <List className="w-4 h-4" />
             </button>
             <button 
+              ref={layoutPill.setItemRef('cards')}
               onClick={() => { haptic('TAP'); setLayoutMode('cards'); }}
-              className={`p-2.5 rounded-xl transition-all cursor-pointer ${layoutMode === 'cards' ? 'kinetic-gradient text-white shadow-premium' : 'text-on-surface-dim hover:text-on-surface'}`}
+              className={`relative z-10 p-2.5 rounded-xl transition-colors cursor-pointer ${layoutMode === 'cards' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Card Grid View"
             >
               <LayoutGrid className="w-4 h-4" />
@@ -591,7 +599,7 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
       <div className="mt-8 pt-8 border-t border-outline flex flex-col items-center">
           <button 
              onClick={handleSave}
-             className="w-full lg:w-auto kinetic-gradient text-white p-4 lg:p-6 lg:px-16 rounded-3xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center shadow-premium active:scale-95 transition-all hover:scale-[1.02]"
+             className="w-full lg:w-auto kinetic-gradient text-white p-4 lg:p-6 lg:px-16 rounded-2xl font-black text-[13px] uppercase tracking-[0.2em] flex items-center justify-center shadow-premium active:scale-95 transition-all hover:scale-[1.02]"
              title="Finalize Reconciliation"
            >
               <Save className="w-5 h-5 mr-3" />

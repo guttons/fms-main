@@ -1367,7 +1367,7 @@ const AppContextContent: React.FC<any> = ({
       case 'commercial-reports':
         return <CommercialReports />;
       case 'executive':
-        return <ExecutiveModule user={currentUser} />;
+        return <ExecutiveModule user={currentUser} setActiveView={setActiveView} />;
       case 'equipment':
         return <EquipmentStatus user={currentUser!} onOpenQcForm={handleOpenQcForm} />;
       case 'seaplane':
@@ -1846,7 +1846,7 @@ const AppContextContent: React.FC<any> = ({
                                             handleOpenQcForm(qcVehicle, qcForm);
                                             setShowAlertsPanel(false);
                                           }}
-                                          className="mt-2.5 px-4 py-2 bg-primary text-white rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all hover:scale-105 active:scale-95 shadow-sm block w-fit kinetic-gradient cursor-pointer"
+                                          className="mt-2.5 px-4 py-2 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all hover:scale-105 active:scale-95 shadow-sm block w-fit kinetic-gradient cursor-pointer"
                                         >
                                           {alert.alertType === 'QC_REVIEW_REQUIRED' || alert.alertType === 'QC_DEFECT_ALERT'
                                             ? `Open QC Review${qcVehicle ? ` (${qcVehicle})` : ''}`
@@ -1876,7 +1876,7 @@ const AppContextContent: React.FC<any> = ({
                                               setShowAlertsPanel(false);
                                               notify(`Redirecting to Refueler Loading for unit ${vehicleId}`, 'success');
                                             }}
-                                            className="mt-2.5 px-4 py-2 bg-primary text-white rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all hover:scale-105 active:scale-95 shadow-sm block w-fit kinetic-gradient"
+                                            className="mt-2.5 px-4 py-2 text-white rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all hover:scale-105 active:scale-95 shadow-sm block w-fit kinetic-gradient"
                                           >
                                             Initiate Loading
                                           </button>
@@ -2105,7 +2105,7 @@ const AppContextContent: React.FC<any> = ({
                             {!isInstalled && (
                               <button
                                 onClick={handleInstallApp}
-                                className="w-full p-4 bg-primary/10 hover:bg-primary/20 text-primary border border-outline hover:border-primary rounded-[32px] flex items-center justify-between transition-all active:scale-[0.98] group"
+                                className="w-full p-4 bg-primary/10 hover:bg-primary/20 text-primary border border-outline hover:border-primary rounded-2xl flex items-center justify-between transition-all active:scale-[0.98] group"
                               >
                                 <div className="flex items-center space-x-3 text-left">
                                   <div className="p-2.5 rounded-lg bg-primary/20 text-primary">
@@ -2468,7 +2468,7 @@ const AppContextContent: React.FC<any> = ({
         {/* Floating ASK AI Assistant Button (Desktop Only - Matched to Alert/Header button style) */}
         <button
           onClick={() => setIsAIChatOpen(true)}
-          className="hidden lg:flex fixed bottom-6 right-6 z-[120] items-center space-x-2.5 px-4 py-3 bg-surface-dim/90 hover:bg-surface-container border border-outline hover:border-primary/40 rounded-full shadow-premium backdrop-blur-xl text-on-surface-dim hover:text-primary hover:scale-105 active:scale-95 transition-all duration-200 group"
+          className="hidden lg:flex fixed bottom-6 right-6 z-[120] items-center space-x-2.5 px-4 py-3 bg-surface-dim/90 hover:bg-surface-container border border-outline hover:border-primary/40 rounded-2xl shadow-premium backdrop-blur-xl text-on-surface-dim hover:text-primary hover:scale-105 active:scale-95 transition-all duration-200 group"
           title="Open FMS Assistant"
         >
           <div className="relative flex items-center justify-center">
