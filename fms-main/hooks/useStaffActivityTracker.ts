@@ -3,46 +3,15 @@ import { supabase } from '../supabase';
 import { User } from '../types';
 import { activityLogService, LogModule, LogAction } from '../services/activityLogService';
 import { serverTimeService } from '../services/serverTimeService';
-import { isInsideVelana, haversineMeters, MAX_TRUSTED_ACCURACY_M } from '../services/geofenceService';
+import { isInsideVelana, haversineMeters, MAX_TRUSTED_ACCURACY_M, detectAirportZone } from '../services/geofenceService';
+
+export { detectAirportZone };
 
 interface UseStaffActivityTrackerParams {
   user: User | null;
   isAuthenticated: boolean;
   skipLifecycle?: boolean;
 }
-
-/**
- * Approximate apron / stand zone detection for Velana International Airport (MLE)
- */
-export const detectAirportZone = (lat: number, lng: number): string => {
-  // MLE roughly spans lat: 4.183 to 4.205, lng: 73.523 to 73.538
-  if (!isInsideVelana(lat, lng)) {
-    return 'Outside Velana Airport';
-  }
-
-  // Seaplane / TMA Terminal North
-  if (lat >= 4.1960) {
-    return 'Seaplane Terminal / Waterdrome';
-  }
-  // North Apron (Stands 1 - 5)
-  if (lat >= 4.1920 && lat < 4.1960) {
-    return 'North Apron (Stands 1–5)';
-  }
-  // Main Terminal International Apron (Stands 6 - 11)
-  if (lat >= 4.1890 && lat < 4.1920 && lng <= 73.5310) {
-    return 'Main Apron (Stands 6–11)';
-  }
-  // Fuel Depot & Bowser Loading Station (East side)
-  if (lat >= 4.1870 && lat < 4.1920 && lng > 73.5310) {
-    return 'Depot / Refueller Loading Station';
-  }
-  // South Apron (Stands 12 - 20)
-  if (lat < 4.1890) {
-    return 'South Apron (Stands 12–20)';
-  }
-
-  return 'MLE Apron Area';
-};
 
 // Remote staff tracking enabled now that migrations are applied in Supabase
 export const ENABLE_REMOTE_STAFF_TRACKING = true;
@@ -314,8 +283,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           : Infinity;
 
         if (!gotFirst) {
-          // Show something fast, but keep refining until accuracy is good or 20s elapsed
-          if (!good && now - startedAt < 20000) return;
+          // Show something fast, but keep refining until accuracy is good or 40s elapsed
+          if (!good && now - startedAt < 40000) return;
           gotFirst = true;
         } else if (!(good && (movedM > 8 || now - lastSent >= 15000)) && !stale) {
           return;

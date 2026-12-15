@@ -14,6 +14,8 @@ import { useStaffActivityTracker, ENABLE_REMOTE_STAFF_TRACKING } from '../hooks/
 import { haptic } from '../utils/haptics';
 import { serverTimeService } from '../services/serverTimeService';
 import { AirfieldMiniMap } from './AirfieldMiniMap';
+import { LiveStaffMap } from './LiveStaffMap';
+import { detectAirportZone, isInsideVelana } from '../services/geofenceService';
 
 interface StaffTrackerProps {
   user: User;
@@ -372,9 +374,17 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       }
 
       // Read real location (from presence, Supabase, or local state if current user)
-      const loc = (s.id === user.id && currentLocation) 
-        ? currentLocation 
+      // and recompute zone & geofence from coordinates so stale cached labels update immediately.
+      const rawLoc = (s.id === user.id && currentLocation)
+        ? currentLocation
         : presence?.location || s.current_location || s.currentLocation || null;
+      const loc = rawLoc && typeof rawLoc.lat === 'number' && typeof rawLoc.lng === 'number'
+        ? {
+            ...rawLoc,
+            zone: detectAirportZone(rawLoc.lat, rawLoc.lng),
+            inside_airport: isInsideVelana(rawLoc.lat, rawLoc.lng),
+          }
+        : rawLoc;
 
       // Determine latest active timestamp across presence, DB fields, and today's completed flight logs
       let latestActiveTimestamp = lastActive || s.last_login_at || s.lastLoginAt || null;
@@ -858,7 +868,15 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                   <>
                     <span>•</span>
                     <span className="text-primary font-bold flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-primary" /> {currentLocation.zone}
+                      <MapPin className="w-3 h-3 text-primary" />{' '}
+                      {typeof currentLocation.lat === 'number' && typeof currentLocation.lng === 'number'
+                        ? detectAirportZone(currentLocation.lat, currentLocation.lng)
+                        : currentLocation.zone}
+                      {typeof currentLocation.accuracy === 'number' && (
+                        <span className={currentLocation.accuracy <= 20 ? 'text-emerald-500' : currentLocation.accuracy <= 50 ? 'text-amber-500' : 'text-red-500'}>
+                          {' '}±{currentLocation.accuracy}m{currentLocation.accuracy > 50 ? ' – weak: turn on Precise Location / go outdoors' : ''}
+                        </span>
+                      )}
                     </span>
                   </>
                 )}
@@ -978,6 +996,11 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
           STAFF GRID
          ───────────────────────────────────────────────────────────────── */}
       <div className="flex-1 min-h-0">
+        {isSupervisorOrAdmin && (
+          <div className="mb-4">
+            <LiveStaffMap staff={filteredStaff} selectedId={selectedStaff?.id} onSelect={(s) => setSelectedStaff(s)} />
+          </div>
+        )}
         {filteredStaff.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-64 text-on-surface-dim border border-dashed border-outline rounded-3xl p-6 text-center">
             <Users className="w-12 h-12 mb-3 opacity-20 text-primary" />
@@ -1119,7 +1142,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                   <div className="flex items-center gap-2 mt-0.5">
                     <span className="text-xs text-on-surface-dim font-mono">{selectedStaff.employeeId}</span>
                     <span className="text-[9px] px-2 py-0.5 rounded bg-surface border border-outline uppercase font-bold text-on-surface-dim">
-                      {selectedStaff.role.replace(/_/g, ' ')}
+                      {selectedStaff.designation || selectedStaff.role.replace(/_/g, ' ')}
                     </span>
                   </div>
                 </div>
