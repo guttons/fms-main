@@ -146,10 +146,13 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
     setTimeout(onClose, 300);
   };
 
+  const baseToastShadow =
+    'shadow-[0_10px_28px_-6px_rgba(0,0,0,0.28),0_4px_12px_-2px_rgba(0,0,0,0.18)] dark:shadow-[0_14px_34px_-6px_rgba(0,0,0,0.68),0_4px_14px_-2px_rgba(0,0,0,0.45)] ring-1 ring-black/[0.04] dark:ring-white/[0.06] backdrop-blur-md';
+
   const config = {
     critical: {
       icon: <BellRing className="w-4 h-4 text-rose-500 animate-bounce" />,
-      containerClasses: 'bg-surface-container-lowest text-on-surface border-rose-500/50 ring-1 ring-rose-500/20 shadow-lg',
+      containerClasses: `bg-surface-container-lowest/95 text-on-surface border-rose-500/50 ring-1 ring-rose-500/25 shadow-[0_12px_32px_-6px_rgba(244,63,94,0.28),0_4px_14px_-2px_rgba(0,0,0,0.45)] backdrop-blur-md`,
       iconClasses: 'bg-rose-500/15 text-rose-500',
       labelColor: 'text-rose-500',
       progressBar: 'bg-rose-500',
@@ -158,7 +161,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
     },
     error: {
       icon: <AlertOctagon className="w-4 h-4 text-rose-500" />,
-      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      containerClasses: `bg-surface-container-lowest/95 text-on-surface border-outline ${baseToastShadow}`,
       iconClasses: 'bg-rose-500/12 text-rose-500',
       labelColor: 'text-rose-500',
       progressBar: 'bg-rose-500',
@@ -167,7 +170,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
     },
     warning: {
       icon: <AlertTriangle className="w-4 h-4 text-amber-500" />,
-      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      containerClasses: `bg-surface-container-lowest/95 text-on-surface border-outline ${baseToastShadow}`,
       iconClasses: 'bg-amber-500/12 text-amber-500',
       labelColor: 'text-amber-500',
       progressBar: 'bg-amber-500',
@@ -176,7 +179,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
     },
     success: {
       icon: <CheckCircle className="w-4 h-4 text-emerald-500" />,
-      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      containerClasses: `bg-surface-container-lowest/95 text-on-surface border-outline ${baseToastShadow}`,
       iconClasses: 'bg-emerald-500/12 text-emerald-500',
       labelColor: 'text-emerald-500',
       progressBar: 'bg-emerald-500',
@@ -185,7 +188,7 @@ const Toast: React.FC<{ notification: Notification; onClose: () => void }> = ({ 
     },
     info: {
       icon: <Info className="w-4 h-4 text-sky-500" />,
-      containerClasses: 'bg-surface-container-lowest text-on-surface border-outline shadow-lg',
+      containerClasses: `bg-surface-container-lowest/95 text-on-surface border-outline ${baseToastShadow}`,
       iconClasses: 'bg-sky-500/12 text-sky-500',
       labelColor: 'text-sky-500',
       progressBar: 'bg-sky-500',

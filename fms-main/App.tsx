@@ -462,8 +462,9 @@ const AppContextContent: React.FC<any> = ({
     stopLocationTracking,
     isTrackingLocation,
     dismissLocationPrompt,
-    isRequestingLocation
-  } = useStaffActivityTracker({ user: currentUser, isAuthenticated: !!currentUser });
+    isRequestingLocation,
+  permissionState: locPermissionState,
+  locationError  } = useStaffActivityTracker({ user: currentUser, isAuthenticated: !!currentUser });
 
   const logoutPushCleanupRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
   const [forcedFullScreenAlert, setForcedFullScreenAlert] = useState<Alert | null>(null);
@@ -2538,6 +2539,8 @@ const AppContextContent: React.FC<any> = ({
           onAllow={startLocationTracking}
           onDismiss={dismissLocationPrompt}
           isLoading={isRequestingLocation}
+          permissionState={locPermissionState}
+          errorMessage={locationError}
         />
 
       </div>

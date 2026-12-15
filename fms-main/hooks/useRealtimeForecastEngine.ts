@@ -527,7 +527,16 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   } = useOperationalData();
 
   // ── 1. Real BigQuery Historical Baseline + Persistent Non-Scheduled Projections ──
-  const [analyticsBaseline, setAnalyticsBaseline] = useState<ForecastAnalyticsBaseline | null>(null);
+  const [analyticsBaseline, setAnalyticsBaseline] = useState<ForecastAnalyticsBaseline | null>(() => {
+    try {
+      const cached = localStorage.getItem('fms_forecast_analytics_baseline_v1');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && parsed.jetA1) return parsed;
+      }
+    } catch {}
+    return null;
+  });
   const [manualProjections, setManualProjections] = useState<ForecastManualProjections>(() => loadCachedManualProjections());
 
   const loadAnalyticsBaseline = useCallback(async (force = false) => {
@@ -535,6 +544,9 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       const data = await api.analytics.getForecastBaseline(30, force);
       if (data && data.jetA1) {
         setAnalyticsBaseline(data);
+        try {
+          localStorage.setItem('fms_forecast_analytics_baseline_v1', JSON.stringify(data));
+        } catch {}
       }
     } catch (err) {
       console.warn('[RealtimeForecastEngine] BigQuery baseline fetch skipped:', err);
@@ -687,11 +699,32 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       ? Math.round(Math.sqrt(jetVals.reduce((acc, v) => acc + Math.pow(v - jetMean, 2), 0) / jetVals.length))
       : 0;
 
+    // Day-of-week (0=Mon .. 6=Sun) historical Seaplane averages for realistic daily variation
+    const seaDowSums = [0, 0, 0, 0, 0, 0, 0];
+    const seaDowCounts = [0, 0, 0, 0, 0, 0, 0];
+    Object.entries(byDaySeaplane).forEach(([dStr, vol]) => {
+      if (vol <= 0 || dStr.length < 10) return;
+      const jsDay = new Date(`${dStr}T12:00:00Z`).getUTCDay();
+      const dowIdx = jsDay === 0 ? 6 : jsDay - 1;
+      seaDowSums[dowIdx] += vol;
+      seaDowCounts[dowIdx] += 1;
+    });
+    const seaOverallMean = avgOf(byDaySeaplane);
+    const seaObservedDows = seaDowCounts.filter(c => c > 0).length;
+    const seaplaneDowFactors = seaOverallMean > 0 && seaObservedDows >= 4
+      ? seaDowSums.map((sum, idx) => {
+          if (seaDowCounts[idx] === 0) return 1;
+          const rawRatio = (sum / seaDowCounts[idx]) / seaOverallMean;
+          return Math.max(0.75, Math.min(1.30, rawRatio));
+        })
+      : null;
+
     return {
       jetA1: jetMean,
       jetDays: jetVals.length,
       jetStdDev,
-      seaplane: avgOf(byDaySeaplane),
+      seaplane: seaOverallMean,
+      seaplaneDowFactors,
       marine: avgOf(byDayMarine),
       adhoc: avgOf(byDayAdhoc),
       diesel: avgOf(byDayDiesel),
@@ -752,7 +785,70 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       'ALL',
       analyticsBaseline?.flightAverages180d
     );
-  }, [selectedFuelType, getPredictiveUpliftForecast, todayStr, horizonDays, forecastDaysCount, analyticsBaseline?.flightAverages180d]);
+  }, [
+    selectedFuelType,
+    getPredictiveUpliftForecast,
+    internationalSchedules,
+    flightLogs,
+    todayStr,
+    horizonDays,
+    forecastDaysCount,
+    analyticsBaseline?.flightAverages180d,
+  ]);
+
+  // Day-of-week Seaplane baseline calculator:
+  // Uses historical Seaplane DOW profile when available, otherwise BigQuery airport DOW seasonality
+  // or scheduled INT arrival-wave correlation (normalized to mean 1.00 so weekly/monthly totals stay exact).
+  const seaplaneDowMultipliers = useMemo((): number[] => {
+    const normalize = (arr: number[]) => {
+      const mean = arr.reduce((s, v) => s + v, 0) / 7;
+      if (mean <= 0) return [1, 1, 1, 1, 1, 1, 1];
+      return arr.map(v => Math.max(0.80, Math.min(1.25, v / mean)));
+    };
+
+    if (localLogAverages.seaplaneDowFactors && localLogAverages.seaplaneDowFactors.length === 7) {
+      return normalize(localLogAverages.seaplaneDowFactors);
+    }
+
+    const bqDow = analyticsBaseline?.jetA1?.dowFactors;
+    if (bqDow && bqDow.length === 7 && bqDow.some(f => Math.abs(f - 1) > 0.02)) {
+      return normalize(bqDow.map(f => 0.5 + 0.5 * f));
+    }
+
+    // Derive normalized DOW transfer wave from 14-day scheduled INT traffic (resort transfers mirror INT waves)
+    const sample14 = rawPredictiveScheduleAll.slice(0, 14);
+    if (sample14.length >= 7) {
+      const sums = [0, 0, 0, 0, 0, 0, 0];
+      const cnts = [0, 0, 0, 0, 0, 0, 0];
+      sample14.forEach(row => {
+        const jsDay = new Date(`${row.date}T12:00:00Z`).getUTCDay();
+        const idx = jsDay === 0 ? 6 : jsDay - 1;
+        const intVal = row.intBlendedUplift ?? row.blendedEstimateUplift ?? 0;
+        if (intVal > 0) {
+          sums[idx] += intVal;
+          cnts[idx] += 1;
+        }
+      });
+      const avgs = sums.map((s, i) => (cnts[i] > 0 ? s / cnts[i] : 0));
+      const positive = avgs.filter(v => v > 0);
+      if (positive.length >= 4) {
+        const overall = positive.reduce((a, b) => a + b, 0) / positive.length;
+        const raw = avgs.map(v => (v > 0 && overall > 0 ? 0.55 + 0.45 * (v / overall) : 1));
+        return normalize(raw);
+      }
+    }
+
+    // Maldives resort changeover standard fallback (Fri/Sat/Sun busier, Tue/Wed lighter; mean = 1.00)
+    return [0.98, 0.92, 0.93, 0.99, 1.08, 1.11, 0.99];
+  }, [localLogAverages.seaplaneDowFactors, analyticsBaseline?.jetA1?.dowFactors, rawPredictiveScheduleAll]);
+
+  const getSeaplaneBaselineForDate = useCallback((dateStr: string): number => {
+    if (selectedFuelType !== FuelType.JET_A1 || effectiveSeaplaneDailyAvg <= 0) return 0;
+    const jsDay = new Date(`${dateStr}T12:00:00Z`).getUTCDay();
+    const dowIdx = jsDay === 0 ? 6 : jsDay - 1;
+    const mult = seaplaneDowMultipliers[dowIdx] ?? 1;
+    return Math.round(effectiveSeaplaneDailyAvg * mult);
+  }, [selectedFuelType, effectiveSeaplaneDailyAvg, seaplaneDowMultipliers]);
 
   const scheduleAverageDailyJet = useMemo(() => {
     if (selectedFuelType !== FuelType.JET_A1 || rawPredictiveScheduleAll.length === 0) return 0;
@@ -760,7 +856,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     const activeSample = sample.filter(d => d.blendedEstimateUplift > 0);
     if (activeSample.length === 0) return 0;
     const total14d = activeSample.reduce((sum, d) => {
-      const sea = resolveChannelLitersForDate(manualProjections, d.date, 'seaplane', effectiveSeaplaneDailyAvg).liters;
+      const sea = resolveChannelLitersForDate(manualProjections, d.date, 'seaplane', getSeaplaneBaselineForDate(d.date)).liters;
       const mar = resolveChannelLitersForDate(manualProjections, d.date, 'marineLoading', effectiveMarineDailyAvg).liters;
       const adhoc = resolveChannelLitersForDate(manualProjections, d.date, 'adhocMovements', effectiveAdhocDailyAvg).liters;
       return sum + d.blendedEstimateUplift + sea + mar + adhoc;
@@ -770,7 +866,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     selectedFuelType,
     rawPredictiveScheduleAll,
     manualProjections,
-    effectiveSeaplaneDailyAvg,
+    getSeaplaneBaselineForDate,
     effectiveMarineDailyAvg,
     effectiveAdhocDailyAvg,
   ]);
@@ -1250,7 +1346,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     } catch {
       return [];
     }
-  }, [crossCheckDailyFlights, todayStr]);
+  }, [crossCheckDailyFlights, internationalSchedules, flightJobs, todayStr]);
 
   const crossCheckByFlightKey = useMemo(() => {
     const map = new Map<string, { status: string; notes: string }>();
@@ -1779,7 +1875,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
 
     return baseList.map(row => {
       const seaRes = includeNonSched
-        ? resolveChannelLitersForDate(manualProjections, row.date, 'seaplane', effectiveSeaplaneDailyAvg)
+        ? resolveChannelLitersForDate(manualProjections, row.date, 'seaplane', getSeaplaneBaselineForDate(row.date))
         : { liters: 0, hasSingleDayEntry: false, entries: [] };
       const marRes = includeNonSched
         ? resolveChannelLitersForDate(manualProjections, row.date, 'marineLoading', effectiveMarineDailyAvg)
@@ -1819,13 +1915,15 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
   }, [
     selectedFuelType,
     getPredictiveUpliftForecast,
+    internationalSchedules,
+    flightLogs,
     rawPredictiveScheduleAll,
     forecastDaysCount,
     forecastCategoryFilter,
     todayStr,
     analyticsBaseline?.flightAverages180d,
     manualProjections,
-    effectiveSeaplaneDailyAvg,
+    getSeaplaneBaselineForDate,
     effectiveMarineDailyAvg,
     effectiveAdhocDailyAvg,
   ]);
@@ -1941,7 +2039,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
       let dayInt = 0;
       let dayDom = 0;
       let daySea = selectedFuelType === FuelType.JET_A1
-        ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'seaplane', effectiveSeaplaneDailyAvg).liters
+        ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'seaplane', getSeaplaneBaselineForDate(dayDateStr)).liters
         : 0;
       let dayMar = selectedFuelType === FuelType.JET_A1
         ? resolveChannelLitersForDate(manualProjections, dayDateStr, 'marineLoading', effectiveMarineDailyAvg).liters
@@ -2131,7 +2229,7 @@ export function useRealtimeForecastEngine(): RealtimeForecastEngineResult {
     upcomingShipments,
     rawPredictiveScheduleAll,
     manualProjections,
-    effectiveSeaplaneDailyAvg,
+    getSeaplaneBaselineForDate,
     effectiveMarineDailyAvg,
     effectiveAdhocDailyAvg,
     predictionModelMode,

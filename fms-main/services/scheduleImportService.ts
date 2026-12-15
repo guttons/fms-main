@@ -1115,7 +1115,7 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
       // Filter valid active schedules for this specific calendar date & weekday
       // Respect single-day slots (effectiveFrom === effectiveTo) & automatically exclude expired rows
       const rawDaySchedules = fuelingSchedules.filter(sch => {
-        if (!sch.isActive) return false;
+        if (sch.isActive === false) return false;
         const normFrom = sch.effectiveFrom ? sch.effectiveFrom.split('T')[0] : '';
         let normTo = sch.effectiveTo ? sch.effectiveTo.split('T')[0] : '';
         if (!normTo || (normFrom && normTo < normFrom)) {
@@ -1123,7 +1123,10 @@ Air India,AI263,14:10,15:25,DEL,MLE,A320,0204060,2026-01-01,2026-10-31`;
         }
         if (normFrom && curDateStr < normFrom) return false;
         if (normTo && curDateStr > normTo) return false;
-        return Array.isArray(sch.daysOfWeek) ? sch.daysOfWeek.includes(dayOfWeek) : true;
+        if (Array.isArray(sch.daysOfWeek) && sch.daysOfWeek.length > 0) {
+          return sch.daysOfWeek.some(d => Number(d) === dayOfWeek);
+        }
+        return true;
       });
 
       // Deduplicate overlapping Excel rows for the same flight number + departure time on the same calendar date

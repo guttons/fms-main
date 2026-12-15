@@ -7,15 +7,22 @@ interface LocationPromptModalProps {
   onAllow: () => void;
   onDismiss: () => void;
   isLoading?: boolean;
+  permissionState?: string;
+  errorMessage?: string | null;
 }
 
 export const LocationPromptModal: React.FC<LocationPromptModalProps> = ({
   isOpen,
   onAllow,
   onDismiss,
-  isLoading = false
+  isLoading = false,
+  permissionState,
+  errorMessage
 }) => {
   if (!isOpen) return null;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isDenied = permissionState === 'denied';
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-300">
@@ -73,6 +80,19 @@ export const LocationPromptModal: React.FC<LocationPromptModalProps> = ({
           </div>
         </div>
 
+        {errorMessage && (
+          <div className="w-full mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-[10px] font-bold text-red-400 text-left">
+            {errorMessage}
+            {isDenied && (
+              <div className="mt-1 opacity-90 font-semibold">
+                {isIOS
+                  ? 'iPhone/iPad: Settings → Privacy & Security → Location Services → turn ON, then Safari Websites (or FMS) → While Using the App + Precise Location ON.'
+                  : 'Android: tap the lock/⋮ icon → Permissions → Location → Allow (or Settings → Apps → FMS → Permissions → Location → Allow, Use precise location ON).'}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Actions */}
         <div className="w-full space-y-2.5">
           <button
@@ -84,7 +104,7 @@ export const LocationPromptModal: React.FC<LocationPromptModalProps> = ({
             className="w-full py-3.5 px-6 kinetic-gradient text-white rounded-xl text-xs font-black uppercase tracking-[0.2em] shadow-premium hover:scale-[1.02] active:scale-[0.98] transition-all flex items-center justify-center space-x-2"
           >
             <Navigation className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>{isLoading ? 'Requesting Permission...' : 'Share Airfield Location'}</span>
+            <span>{isLoading ? 'Requesting Permission...' : isDenied ? 'Retry Location' : 'Share Airfield Location'}</span>
           </button>
 
           <button

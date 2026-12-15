@@ -3,6 +3,7 @@ import { supabase } from '../supabase';
 import { User } from '../types';
 import { activityLogService, LogModule, LogAction } from '../services/activityLogService';
 import { serverTimeService } from '../services/serverTimeService';
+import { isInsideVelana, haversineMeters, MAX_TRUSTED_ACCURACY_M } from '../services/geofenceService';
 
 interface UseStaffActivityTrackerParams {
   user: User | null;
@@ -15,9 +16,8 @@ interface UseStaffActivityTrackerParams {
  */
 export const detectAirportZone = (lat: number, lng: number): string => {
   // MLE roughly spans lat: 4.183 to 4.205, lng: 73.523 to 73.538
-  const isMLE = lat >= 4.180 && lat <= 4.210 && lng >= 73.520 && lng <= 73.545;
-  if (!isMLE) {
-    return `Field Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+  if (!isInsideVelana(lat, lng)) {
+    return 'Outside Velana Airport';
   }
 
   // Seaplane / TMA Terminal North
@@ -52,6 +52,11 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const [isRequestingLocation, setIsRequestingLocation] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<any | null>(null);
+  const [permissionState, setPermissionState] = useState<'granted' | 'prompt' | 'denied' | 'unsupported' | 'unknown'>('unknown');
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const lastGoodRef = useRef<{ lat: number; lng: number; accuracy: number; t: number } | null>(null);
+  const lastHistoryRef = useRef<number>(0);
+  const lastInsideRef = useRef<boolean | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const presenceChannelRef = useRef<any>(null);
@@ -169,9 +174,27 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
    */
   const handlePositionSuccess = useCallback(async (position: GeolocationPosition) => {
     if (!user) return;
-    const lat = position.coords.latitude;
-    const lng = position.coords.longitude;
+    let lat = position.coords.latitude;
+    let lng = position.coords.longitude;
     const accuracy = Math.round(position.coords.accuracy);
+
+    // Accuracy-weighted smoothing against previous good fix (reduces GPS jitter)
+    const prev = lastGoodRef.current;
+    if (prev && accuracy <= MAX_TRUSTED_ACCURACY_M) {
+      const moved = haversineMeters(prev.lat, prev.lng, lat, lng);
+      // Large jumps are real movement; small ones are noise -> blend
+      if (moved < Math.max(prev.accuracy, accuracy) * 1.5) {
+        const w = (1 / (accuracy * accuracy)) / ((1 / (accuracy * accuracy)) + (1 / (prev.accuracy * prev.accuracy)));
+        lat = prev.lat + (lat - prev.lat) * w;
+        lng = prev.lng + (lng - prev.lng) * w;
+      }
+    }
+    if (accuracy <= MAX_TRUSTED_ACCURACY_M) {
+      lastGoodRef.current = { lat, lng, accuracy, t: Date.now() };
+    }
+
+    const insideAirport = isInsideVelana(lat, lng);
+    const trusted = accuracy <= MAX_TRUSTED_ACCURACY_M;
     const zone = detectAirportZone(lat, lng);
 
     const locationData = {
@@ -179,8 +202,19 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
       lng,
       accuracy,
       zone,
+      inside_airport: insideAirport,
+      trusted,
+      heading: position.coords.heading ?? null,
+      speed: position.coords.speed ?? null,
       timestamp: serverTimeService.getServerIso()
     };
+
+    if (trusted && lastInsideRef.current !== null && lastInsideRef.current !== insideAirport) {
+      logActivity(insideAirport ? 'GEOFENCE_ENTER' : 'GEOFENCE_EXIT', { zone, accuracy });
+    }
+    if (trusted) lastInsideRef.current = insideAirport;
+    setLocationError(null);
+    setPermissionState('granted');
 
     setCurrentLocation(locationData);
     currentLocationRef.current = locationData;
@@ -215,6 +249,14 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           console.warn('[Staff Tracker] Failed to sync location to Supabase:', error.message || error);
         } else {
           logActivity('LOCATION_SHARED', { zone, accuracy });
+          // Throttled history trail (max 1/min, trusted fixes only); ignore if table not migrated
+          const nowMs = Date.now();
+          if (trusted && nowMs - lastHistoryRef.current >= 60000) {
+            lastHistoryRef.current = nowMs;
+            supabase.from('staff_location_history').insert([{
+              staff_id: user.id, lat, lng, accuracy_m: accuracy, zone, inside_airport: insideAirport, trusted
+            }]).then(() => {}, () => {});
+          }
         }
       }
     } catch (err) {
@@ -226,52 +268,76 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
    * Starts GPS location tracking using Geolocation API
    */
   const startLocationTracking = useCallback(() => {
-    if (!user || !('geolocation' in navigator)) {
+    if (!user) return;
+    if (!('geolocation' in navigator)) {
+      setPermissionState('unsupported');
+      setLocationError('This device/browser does not support GPS location.');
+      setShowLocationPrompt(false);
+      return;
+    }
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      setLocationError('Location requires a secure (HTTPS) connection.');
       setShowLocationPrompt(false);
       return;
     }
 
     setIsRequestingLocation(true);
+    setLocationError(null);
 
-    // Initial immediate fix
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        handlePositionSuccess(position);
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
 
-        // Then start continuous watch
-        if (watchIdRef.current !== null) {
-          navigator.geolocation.clearWatch(watchIdRef.current);
+    // Single watchPosition call: triggers the permission prompt (must run inside a user
+    // gesture on iOS) and streams fixes. First fix is accepted immediately; afterwards
+    // updates are sent when moved >8m or every 15s, and only if accuracy is usable
+    // (or no good fix was received for 30s).
+    let lastSent = 0;
+    let lastSentPos: { lat: number; lng: number } | null = null;
+    let gotFirst = false;
+    const startedAt = Date.now();
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        const acc = pos.coords.accuracy;
+        const good = acc <= MAX_TRUSTED_ACCURACY_M;
+        const stale = now - lastSent > 30000;
+        const movedM = lastSentPos
+          ? haversineMeters(lastSentPos.lat, lastSentPos.lng, pos.coords.latitude, pos.coords.longitude)
+          : Infinity;
+
+        if (!gotFirst) {
+          // Show something fast, but keep refining until accuracy is good or 20s elapsed
+          if (!good && now - startedAt < 20000) return;
+          gotFirst = true;
+        } else if (!(good && (movedM > 8 || now - lastSent >= 15000)) && !stale) {
+          return;
         }
-
-        let lastUpdate = serverTimeService.getServerEpochMs();
-        watchIdRef.current = navigator.geolocation.watchPosition(
-          (watchPos) => {
-            const now = serverTimeService.getServerEpochMs();
-            // Debounce position updates to every 20 seconds
-            if (now - lastUpdate >= 20000) {
-              lastUpdate = now;
-              handlePositionSuccess(watchPos);
-            }
-          },
-          (error) => {
-            console.warn('[Tracker] Watch position error:', error);
-          },
-          { 
-            enableHighAccuracy: true,
-            maximumAge: 10000,
-            timeout: 20000
-          }
-        );
+        lastSent = now;
+        lastSentPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        handlePositionSuccess(pos);
       },
       (error) => {
-        console.warn('[Tracker] Initial location permission denied or error:', error);
+        console.warn('[Tracker] Location error:', error);
         setIsRequestingLocation(false);
-        setIsTrackingLocation(false);
+        setShowLocationPrompt(true); // surface the error/help in the modal (works from any Enable GPS button)
+        if (error.code === error.PERMISSION_DENIED) {
+          setPermissionState('denied');
+          setIsTrackingLocation(false);
+          setLocationError('Location permission is blocked. Enable it in your device settings, then try again.');
+          if (watchIdRef.current !== null) {
+            navigator.geolocation.clearWatch(watchIdRef.current);
+            watchIdRef.current = null;
+          }
+        } else if (error.code === error.POSITION_UNAVAILABLE) {
+          setLocationError('GPS signal unavailable. Make sure Location Services / GPS is on.');
+        } else {
+          setLocationError('Timed out getting a GPS fix. Move to an open area and retry.');
+        }
       },
-      { 
-        enableHighAccuracy: true,
-        timeout: 15000 
-      }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 }
     );
   }, [user, handlePositionSuccess]);
 
@@ -347,18 +413,25 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
       }
 
       // Check if location permission is already granted or if we should prompt
-      if ('geolocation' in navigator) {
+      if (!('geolocation' in navigator)) {
+        setPermissionState('unsupported');
+      } else {
         if ('permissions' in navigator) {
           navigator.permissions.query({ name: 'geolocation' as PermissionName }).then((result) => {
-            if (result.state === 'granted') {
-              startLocationTracking();
-            } else if (result.state === 'prompt') {
-              const dismissed = sessionStorage.getItem('fms_location_prompt_dismissed');
-              if (!dismissed) {
-                // Prompt user to share location
+            const apply = () => {
+              setPermissionState(result.state as any);
+              if (result.state === 'granted') {
+                setShowLocationPrompt(false);
+                startLocationTracking();
+              } else if (result.state === 'denied') {
+                setIsTrackingLocation(false);
+                setLocationError('Location permission is blocked. Enable it in your device settings, then try again.');
+              } else if (!sessionStorage.getItem('fms_location_prompt_dismissed')) {
                 setShowLocationPrompt(true);
               }
-            }
+            };
+            apply();
+            result.onchange = apply;
           }).catch(() => {
             // Fallback: prompt if not dismissed
             const dismissed = sessionStorage.getItem('fms_location_prompt_dismissed');
@@ -424,6 +497,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
     setShowLocationPrompt,
     dismissLocationPrompt,
     isRequestingLocation,
-    currentLocation
+    currentLocation,
+    permissionState,
+    locationError
   };
 };

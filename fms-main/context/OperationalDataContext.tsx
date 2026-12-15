@@ -444,7 +444,18 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
     return resolvedFidsStatus;
   };
 
-  const [internationalSchedules, setInternationalSchedules] = useState<InternationalSchedule[]>([]);
+  const [internationalSchedules, setInternationalSchedules] = useState<InternationalSchedule[]>(() => {
+    try {
+      const stored = localStorage.getItem('fms_intl_schedules');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return supabaseService.normalizeInternationalSchedulesList(parsed);
+        }
+      }
+    } catch {}
+    return [];
+  });
 
   const [selectedBriefingShift, setSelectedBriefingShiftState] = useState<BriefingShift>(() => {
     try {

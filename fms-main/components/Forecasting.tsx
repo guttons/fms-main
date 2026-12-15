@@ -144,6 +144,26 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
     return { intPct, domPct, seaPct, marAdhocPct };
   }, [engine.dailyDemandBreakdown]);
 
+  // Whole-day (00:00–23:59 MVT) Into-Plane & FIDS flight count breakdown
+  const todayFlightCounts = useMemo(() => {
+    let intCount = 0;
+    let domCount = 0;
+    let adhocCount = 0;
+    engine.liveFlightDemandFeed.forEach(f => {
+      if (f.category === 'DOM') domCount += 1;
+      else if (f.category === 'ADHOC') adhocCount += 1;
+      else intCount += 1;
+    });
+    return {
+      int: intCount,
+      dom: domCount,
+      adhoc: adhocCount,
+      total: engine.liveFlightDemandFeed.length,
+    };
+  }, [engine.liveFlightDemandFeed]);
+
+  const todayScheduledRow = engine.predictiveScheduleData[0] || null;
+
   const chartAxisTick = { fontSize: 12, fill: 'var(--color-on-surface-dim)', fontWeight: 600 };
   const tooltipContentStyle: React.CSSProperties = {
     backgroundColor: 'var(--color-surface)',
@@ -259,7 +279,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
             </span>
           </div>
           <span className="text-[11px] font-mono font-semibold text-on-surface-dim/80 hidden sm:inline">
-            6 real-time operational streams synced
+            6 live fuel supply &amp; demand streams synced
           </span>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2 w-full">
@@ -267,48 +287,57 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
             {
               label: 'Tank Farm Dips',
               value: `${engine.activeTanks.length} tanks · ${fmtCompact(engine.totalUsableStock)} L`,
+              title: `Live physical dips across ${engine.activeTanks.length} tanks (${fmtCompact(engine.totalUsableStock)} L usable stock)`,
               dot: 'bg-sky-400',
               labelColor: 'text-sky-400',
               tone: 'border-sky-500/25 bg-sky-500/[0.08]',
             },
             {
-              label: 'Into-Plane & FIDS',
-              value: `${engine.liveFlightDemandFeed.length} flts · ${fmtCompact(engine.todayDeliveredLiters)} L`,
+              label: 'Into-Plane & FIDS (24h)',
+              value: `${todayFlightCounts.int} INT / ${todayFlightCounts.dom} DOM${todayFlightCounts.adhoc > 0 ? ` · ${todayFlightCounts.adhoc} AH` : ''}`,
+              title: `Full operational day (00:00–23:59 MVT): ${todayFlightCounts.total} total flights (${todayFlightCounts.int} INT, ${todayFlightCounts.dom} DOM${todayFlightCounts.adhoc > 0 ? `, ${todayFlightCounts.adhoc} Ad-Hoc` : ''}) · ${fmtCompact(engine.todayDeliveredLiters)} L fueled so far`,
               dot: 'bg-emerald-400',
               labelColor: 'text-emerald-400',
               tone: 'border-emerald-500/25 bg-emerald-500/[0.08]',
             },
             {
               label: 'Master Schedule',
-              value: `${engine.activeIntSchedulesCount} INT / ${engine.activeDomSchedulesCount} DOM`,
+              value: `${engine.activeIntSchedulesCount} INT / ${engine.activeDomSchedulesCount} DOM rules`,
+              title: `Active seasonal timetable rows (non-expired weekly templates): ${engine.activeIntSchedulesCount} INT & ${engine.activeDomSchedulesCount} DOM.${todayScheduledRow ? ` Operating today: ${todayScheduledRow.intFlightCount} INT / ${todayScheduledRow.domFlightCount} DOM.` : ''}`,
               dot: 'bg-indigo-400',
               labelColor: 'text-indigo-400',
               tone: 'border-indigo-500/25 bg-indigo-500/[0.08]',
             },
             {
-              label: 'Sea · Mar · Ad-Hoc',
-              value: `${fmtCompact(engine.effectiveSeaplaneDailyAvg + engine.effectiveMarineDailyAvg + engine.effectiveAdhocDailyAvg)} L/d`,
+              label: 'Seaplane Ops',
+              value: `~${fmtCompact(engine.effectiveSeaplaneDailyAvg)} L/d`,
+              title: `Seaplane base daily average (~${fmtCompact(engine.effectiveSeaplaneDailyAvg)} L/d) adjusted by day-of-week resort transfer wave`,
               dot: 'bg-amber-400',
               labelColor: 'text-amber-400',
               tone: 'border-amber-500/25 bg-amber-500/[0.08]',
             },
             {
-              label: 'Tanker Pipeline',
-              value: nextConfirmedTanker ? `${nextConfirmedTanker.vessel} (${nextConfirmedTanker.etaDays}d)` : 'No upcoming vessel',
-              dot: nextConfirmedTanker ? 'bg-cyan-400' : 'bg-rose-400',
-              labelColor: nextConfirmedTanker ? 'text-cyan-400' : 'text-rose-400',
-              tone: nextConfirmedTanker ? 'border-cyan-500/25 bg-cyan-500/[0.08]' : 'border-rose-500/25 bg-rose-500/[0.08]',
+              label: 'Marine & Ad-Hoc',
+              value: `${fmtCompact(engine.effectiveMarineDailyAvg + engine.effectiveAdhocDailyAvg)} L/d`,
+              title: `Non-scheduled Marine Loading (${fmtCompact(engine.effectiveMarineDailyAvg)} L/d) + Ad-Hoc charters (${fmtCompact(engine.effectiveAdhocDailyAvg)} L/d)`,
+              dot: 'bg-rose-400',
+              labelColor: 'text-rose-400',
+              tone: 'border-rose-500/25 bg-rose-500/[0.08]',
             },
             {
-              label: 'Fleet & QC',
-              value: `${engine.operationalDispensersCount} HD / ${engine.operationalRefuellersCount} RF${engine.qcHeldUnitIds.length > 0 ? ` · ${engine.qcHeldUnitIds.length} Hold` : ''}`,
-              dot: engine.qcHeldUnitIds.length > 0 ? 'bg-amber-400' : 'bg-teal-400',
-              labelColor: engine.qcHeldUnitIds.length > 0 ? 'text-amber-400' : 'text-teal-400',
-              tone: engine.qcHeldUnitIds.length > 0 ? 'border-amber-500/30 bg-amber-500/[0.10]' : 'border-teal-500/25 bg-teal-500/[0.08]',
+              label: 'Tanker Pipeline',
+              value: nextConfirmedTanker ? `${nextConfirmedTanker.vessel} (${nextConfirmedTanker.etaDays}d)` : 'No upcoming vessel',
+              title: nextConfirmedTanker
+                ? `Next vessel: ${nextConfirmedTanker.vessel} (${nextConfirmedTanker.orderQtyMt.toLocaleString()} MT) arriving ${nextConfirmedTanker.adjustedArrivalDate}`
+                : 'No upcoming tanker scheduled in Executive Shipment Board',
+              dot: nextConfirmedTanker ? 'bg-cyan-400' : 'bg-amber-400',
+              labelColor: nextConfirmedTanker ? 'text-cyan-400' : 'text-amber-400',
+              tone: nextConfirmedTanker ? 'border-cyan-500/25 bg-cyan-500/[0.08]' : 'border-amber-500/25 bg-amber-500/[0.08]',
             },
           ].map(feed => (
             <div
               key={feed.label}
+              title={feed.title}
               className={`flex flex-col justify-center px-3 py-2 rounded-xl border min-w-0 ${feed.tone}`}
             >
               <div className="flex items-center gap-1.5 min-w-0">
@@ -566,11 +595,14 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                   </div>
                 </div>
 
-                <div className="mt-3 pt-2.5 border-t border-outline/40 flex items-center justify-between text-[11px] font-mono text-on-surface-dim">
+                <div className="mt-3 pt-2.5 border-t border-outline/40 flex items-center justify-between gap-2 text-[11px] font-mono text-on-surface-dim">
                   <span>Today: <strong className="text-on-surface">{fmtCompact(engine.todayDeliveredLiters)} L</strong> / {fmtCompact(engine.todayProjectedTotal)} L</span>
                   {engine.activeServiceTank && (
-                    <span className={engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}>
-                      {engine.activeServiceTank.name.split(' ')[0]}: {engine.serviceTankHoursRemaining}h
+                    <span
+                      title={`Estimated remaining operating hours before active service tank ${engine.activeServiceTank.name} reaches dead-stock minimum and requires switchover to a standby tank${engine.projectedSwitchHour ? ` (~${engine.projectedSwitchHour} MVT)` : ''}`}
+                      className={`cursor-help ${engine.serviceTankStatus === 'CRITICAL_SWITCH_DUE' ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold'}`}
+                    >
+                      {engine.activeServiceTank.name.split(' ')[0]} switch: ~{engine.serviceTankHoursRemaining}h
                     </span>
                   )}
                 </div>
@@ -1018,7 +1050,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline/50 text-xs font-mono text-on-surface-dim">
                       <span>
-                        Non-scheduled baseline: Seaplane {fmtCompact(engine.effectiveSeaplaneDailyAvg)}/d · Ad-Hoc {fmtCompact(engine.effectiveAdhocDailyAvg)}/d · Marine {fmtCompact(engine.effectiveMarineDailyAvg)}/d
+                        Daily averages: Seaplane ~{fmtCompact(engine.effectiveSeaplaneDailyAvg)}/d (DOW-adjusted) · Ad-Hoc {fmtCompact(engine.effectiveAdhocDailyAvg)}/d · Marine {fmtCompact(engine.effectiveMarineDailyAvg)}/d
                       </span>
                       {engine.upcomingSingleDayProjections.length > 0 && (
                         <span className="text-primary font-bold">
@@ -1178,8 +1210,8 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     <Plane className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="text-sm lg:text-base font-black text-on-surface flex items-center gap-2">
-                      Today&apos;s Live Flight Fuel Queue ({engine.liveFlightDemandFeed.length} Flights)
+                    <h3 className="text-sm lg:text-base font-black text-on-surface flex flex-wrap items-center gap-2">
+                      Today&apos;s Live Flight Fuel Queue ({todayFlightCounts.total} Flights · {todayFlightCounts.int} INT / {todayFlightCounts.dom} DOM{todayFlightCounts.adhoc > 0 ? ` / ${todayFlightCounts.adhoc} AH` : ''})
                       {showLiveFlightQueue ? <ChevronUp className="w-4 h-4 text-on-surface-dim" /> : <ChevronDown className="w-4 h-4 text-on-surface-dim" />}
                     </h3>
                     <p className="text-xs lg:text-sm text-on-surface-dim">

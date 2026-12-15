@@ -84,6 +84,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
     tanks = [], 
     shipments = [],
     flightLogs = [],
+    internationalSchedules = [],
     getPredictiveUpliftForecast,
     updateShipment: handleUpdateShipment, 
     addShipment: handleAddShipment, 
@@ -293,7 +294,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
       }
     } catch {}
     return snapshot.sevenDayAvgSales > 0 ? snapshot.sevenDayAvgSales : 850000;
-  }, [getPredictiveUpliftForecast, currentDate, snapshot.sevenDayAvgSales]);
+  }, [getPredictiveUpliftForecast, internationalSchedules, currentDate, snapshot.sevenDayAvgSales]);
 
   const handleSyncForecastBurnToShipments = () => {
     if (!liveForecastDailySales || liveForecastDailySales <= 0) return;

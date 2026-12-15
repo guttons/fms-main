@@ -13,6 +13,7 @@ import { supabaseService } from '../services/supabaseService';
 import { useStaffActivityTracker, ENABLE_REMOTE_STAFF_TRACKING } from '../hooks/useStaffActivityTracker';
 import { haptic } from '../utils/haptics';
 import { serverTimeService } from '../services/serverTimeService';
+import { AirfieldMiniMap } from './AirfieldMiniMap';
 
 interface StaffTrackerProps {
   user: User;
@@ -1067,7 +1068,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                   {s.current_location?.zone && (
                     <div className="flex items-center gap-1 text-[9px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-md w-fit max-w-full">
                       <MapPin className="w-3 h-3 text-primary shrink-0" />
-                      <span className="truncate">{s.current_location.zone}</span>
+                      <span className="truncate">{s.current_location.zone}</span>{s.current_location.inside_airport === false && <span className="text-amber-500 shrink-0">⚠</span>}
                     </div>
                   )}
                   
@@ -1177,7 +1178,11 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                     <span className="flex items-center gap-1.5">
                       <Navigation className="w-3.5 h-3.5" /> Live Airfield Location
                     </span>
-                    <span className="bg-emerald-500/20 px-2 py-0.5 rounded text-[8.5px]">GPS Active</span>
+                    {selectedStaff.current_location.inside_airport === false ? (
+                      <span className="bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded text-[8.5px]">Outside Velana</span>
+                    ) : (
+                      <span className="bg-emerald-500/20 px-2 py-0.5 rounded text-[8.5px]">Inside Velana</span>
+                    )}
                   </div>
                   <p className="text-xs font-black text-on-surface uppercase mb-1">
                     {selectedStaff.current_location.zone || 'Velana Airfield'}
@@ -1186,7 +1191,10 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                     <span>
                       {selectedStaff.current_location.lat?.toFixed(4)}, {selectedStaff.current_location.lng?.toFixed(4)}
                     </span>
-                    <span>Accuracy: ±{selectedStaff.current_location.accuracy || 5}m</span>
+                    <span>Accuracy: ±{selectedStaff.current_location.accuracy || 5}m{selectedStaff.current_location.trusted === false ? ' (weak)' : ''}</span>
+                  </div>
+                  <div className="mt-3">
+                    <AirfieldMiniMap staff={filteredStaff} selectedId={selectedStaff.id} />
                   </div>
                 </div>
               ) : (
