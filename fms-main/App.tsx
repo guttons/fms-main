@@ -2030,13 +2030,13 @@ const AppContextContent: React.FC<any> = ({
                                   <div>
                                     <h4 className="text-[11px] font-black text-on-surface uppercase tracking-tight">Location Services</h4>
                                     <p className="text-[9px] font-bold text-on-surface-dim opacity-50">
-                                      {isTrackingLocation ? 'Airfield positioning active' : 'Airfield positioning disabled'}
+                                      {isTrackingLocation ? 'Airfield positioning active' : isRequestingLocation ? 'Waiting for GPS fix...' : locPermissionState === 'denied' ? 'Blocked in device settings - tap to fix' : 'Airfield positioning disabled'}
                                     </p>
                                   </div>
                                 </div>
                                 <button
                                   onClick={() => {
-                                    if (isTrackingLocation) {
+                                    if (isTrackingLocation || isRequestingLocation) {
                                       stopLocationTracking();
                                       haptic('TOGGLE');
                                     } else {
@@ -2044,7 +2044,7 @@ const AppContextContent: React.FC<any> = ({
                                       haptic('TOGGLE');
                                     }
                                   }}
-                                  className={`relative w-11 h-6 rounded-full transition-all duration-300 ${isTrackingLocation ? 'bg-success' : 'bg-outline/40'}`}
+                                  className={`relative w-11 h-6 rounded-full transition-all duration-300 ${isTrackingLocation ? 'bg-success' : isRequestingLocation ? 'bg-warning/60' : 'bg-outline/40'}`}
                                 >
                                   <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-md transition-all duration-300 ${isTrackingLocation ? 'left-[22px]' : 'left-0.5'}`} />
                                 </button>

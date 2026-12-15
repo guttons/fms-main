@@ -56,6 +56,10 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
   const [locationError, setLocationError] = useState<string | null>(null);
   const lastGoodRef = useRef<{ lat: number; lng: number; accuracy: number; t: number } | null>(null);
   const lastHistoryRef = useRef<number>(0);
+  const startTrackingRef = useRef<() => void>(() => {});
+  const userIdRef = useRef<string | null>(null);
+  userIdRef.current = user?.id ?? null;
+  const prefKey = () => `fms_location_pref_${userIdRef.current}`;
   const lastInsideRef = useRef<boolean | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -283,6 +287,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
 
     setIsRequestingLocation(true);
     setLocationError(null);
+    try { localStorage.setItem(prefKey(), 'on'); } catch {}
 
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -341,10 +346,13 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
     );
   }, [user, handlePositionSuccess]);
 
+  startTrackingRef.current = startLocationTracking;
+
   /**
-   * Stops GPS location tracking
+   * Stops GPS location tracking (user opt-out: remembered, no auto-start next time)
    */
   const stopLocationTracking = useCallback(() => {
+    try { localStorage.setItem(prefKey(), 'off'); } catch {}
     if (watchIdRef.current !== null) {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
@@ -420,13 +428,16 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           navigator.permissions.query({ name: 'geolocation' as PermissionName }).then((result) => {
             const apply = () => {
               setPermissionState(result.state as any);
+              const pref = localStorage.getItem(prefKey());
               if (result.state === 'granted') {
                 setShowLocationPrompt(false);
-                startLocationTracking();
+                // Only resume automatically if the user previously opted in
+                if (pref === 'on' && watchIdRef.current === null) startTrackingRef.current();
+                else if (pref === null && !sessionStorage.getItem('fms_location_prompt_dismissed')) setShowLocationPrompt(true);
               } else if (result.state === 'denied') {
                 setIsTrackingLocation(false);
                 setLocationError('Location permission is blocked. Enable it in your device settings, then try again.');
-              } else if (!sessionStorage.getItem('fms_location_prompt_dismissed')) {
+              } else if (pref !== 'off' && !sessionStorage.getItem('fms_location_prompt_dismissed')) {
                 setShowLocationPrompt(true);
               }
             };
@@ -435,12 +446,12 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           }).catch(() => {
             // Fallback: prompt if not dismissed
             const dismissed = sessionStorage.getItem('fms_location_prompt_dismissed');
-            if (!dismissed) setShowLocationPrompt(true);
+            const pref = localStorage.getItem(prefKey()); if (pref === 'on') startTrackingRef.current(); else if (!dismissed && pref !== 'off') setShowLocationPrompt(true);
           });
         } else {
           // Geolocation supported without permissions API
           const dismissed = sessionStorage.getItem('fms_location_prompt_dismissed');
-          if (!dismissed) setShowLocationPrompt(true);
+          const pref = localStorage.getItem(prefKey()); if (pref === 'on') startTrackingRef.current(); else if (!dismissed && pref !== 'off') setShowLocationPrompt(true);
         }
       }
 
@@ -463,6 +474,14 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
         }
       };
       
+      const handleVisible = () => {
+        if (document.visibilityState !== 'visible' || !('geolocation' in navigator)) return;
+        if (localStorage.getItem(prefKey()) !== 'on') return;
+        // Returning from device settings: retry if tracking isn't currently running
+        if (watchIdRef.current === null || !currentLocationRef.current) startTrackingRef.current();
+      };
+      document.addEventListener('visibilitychange', handleVisible);
+
       window.addEventListener('beforeunload', handleBeforeUnload);
 
       // Cleanup on unmount/logout
@@ -472,6 +491,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           navigator.geolocation.clearWatch(watchIdRef.current);
         }
         window.removeEventListener('beforeunload', handleBeforeUnload);
+        document.removeEventListener('visibilitychange', handleVisible);
         
         if (presenceChannelRef.current) {
           presenceChannelRef.current.untrack().catch(() => {});
@@ -485,7 +505,7 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
         }
       };
     }
-  }, [isAuthenticated, user, skipLifecycle, logActivity, updateStatus, startLocationTracking]);
+  }, [isAuthenticated, user, skipLifecycle, logActivity, updateStatus]);
 
   return {
     logActivity,
