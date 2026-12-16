@@ -70,9 +70,38 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
     return cleanAircraftTypeName(type);
   };
 
-  const renderDispatchTimingBadge = (ds?: ReturnType<typeof getDispatchState>) => {
+  const renderDispatchTimingBadge = (ds?: ReturnType<typeof getDispatchState>, compactMobile = false) => {
     if (!ds || !ds.dispatchStatus) return null;
     const { dispatchStatus, isDispatchAcknowledged, dispatchRequestedTime, dispatchAcknowledgedTime, dispatchAcknowledgedBy } = ds;
+
+    if (compactMobile && (dispatchStatus === 'REQUEST_FUELING' || dispatchStatus === 'NO_FUEL')) {
+      const isNoFuel = dispatchStatus === 'NO_FUEL';
+      const label = isNoFuel ? 'NO FUEL' : 'FUEL REQ';
+      const timeText = isDispatchAcknowledged
+        ? (dispatchAcknowledgedTime ? `✓ ${dispatchAcknowledgedTime}` : '✓ ACK')
+        : (dispatchRequestedTime || '--:--');
+      const colorClass = isDispatchAcknowledged
+        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+        : isNoFuel
+          ? 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+          : 'bg-rose-500/15 text-rose-400 border-rose-500/40';
+      const titleText = isNoFuel
+        ? (isDispatchAcknowledged
+            ? `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
+            : `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`)
+        : (isDispatchAcknowledged
+            ? `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
+            : `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`);
+      return (
+        <div
+          className={`flex flex-col items-center justify-center px-2.5 py-1 rounded-xl leading-none uppercase shrink-0 select-none border shadow-sm ${colorClass}`}
+          title={titleText}
+        >
+          <span className="text-[7.5px] font-black tracking-wider opacity-85">{label}</span>
+          <span className="font-mono text-[10px] font-black mt-0.5">{timeText}</span>
+        </div>
+      );
+    }
 
     if (dispatchStatus === 'REQUEST_FUELING') {
       return (
@@ -545,9 +574,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
           : (existing && existing.assignedOfficer !== undefined)
           ? (existing.assignedOfficer || '')
           : (ff.assignedOfficer || '');
-        const isRefueller = eqUsage === 'REFUELLER';
         const isMockOfficer = /^u\d+b?$/i.test(rawOfficer);
-        const sanitizedOfficer = (isRefueller && !isMockOfficer) ? rawOfficer : '';
+        const sanitizedOfficer = !isMockOfficer ? rawOfficer : '';
 
         flightMap.set(cleanNo, {
           ...(existing || {}),
@@ -615,9 +643,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
         : (liveJob && !liveJob.isVirtual && liveJob.assignedOfficer !== undefined)
         ? (liveJob.assignedOfficer || '')
         : (f.assignedOfficer || '');
-      const isRefueller = eqUsage === 'REFUELLER';
       const isMockOfficer = /^u\d+b?$/i.test(rawOfficer);
-      const sanitizedOfficer = (isRefueller && !isMockOfficer) ? rawOfficer : '';
+      const sanitizedOfficer = !isMockOfficer ? rawOfficer : '';
 
       if (liveJob || rawDbJob) {
         return {
@@ -934,6 +961,16 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
     const previousStaffId = (field === 'assignedTo' || field === 'assignedOfficer') ? (meta?.[field] || '') : '';
     const newStaffId = value;
 
+    // Prevent assigning the same staff member to both Operator and Officer / Extra Staff slots
+    if (newStaffId) {
+      if (field === 'assignedTo' && meta?.assignedOfficer && newStaffId === meta.assignedOfficer) {
+        return;
+      }
+      if (field === 'assignedOfficer' && meta?.assignedTo && newStaffId === meta.assignedTo) {
+        return;
+      }
+    }
+
     const updates: any = { 
       [field]: value,
       flightNumber: resolvedFlightNumber,
@@ -953,12 +990,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
       isAdhoc: meta?.isAdhoc !== undefined ? meta.isAdhoc : undefined,
     };
 
-    let removedOfficer = '';
-    if (field === 'equipmentUsage' && value === 'HYDRANT') {
-      removedOfficer = meta?.assignedOfficer || '';
-      updates.assignedOfficer = '';
-    }
-
     updateFlightJob(flightId, updates);
 
     // Notify previous and current crew (or auto-cancel & re-send if already dispatched)
@@ -967,8 +998,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
       if (previousStaffId !== newStaffId) {
         handleCrewReassignment(targetJob, field, previousStaffId, newStaffId);
       }
-    } else if (removedOfficer) {
-      handleCrewReassignment(targetJob, 'assignedOfficer', removedOfficer, '');
     }
   };
 
@@ -1310,7 +1339,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
   };
 
   return (
-    <div className="p-6 lg:p-10 space-y-10">
+    <div className="p-4 md:p-5 lg:p-6 space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-outline pb-10">
         <div>
           <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
@@ -1518,14 +1547,14 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
 
               {/* Desktop View */}
               <div className="hidden md:block overflow-x-auto">
-                <table className="min-w-full divide-y divide-outline">
+                <table className="w-full divide-y divide-outline">
                   <thead className="bg-surface-dim">
                     <tr>
-                      <th className="px-4 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">FLIGHT / TASK</th>
-                      <th className="px-4 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">REG / TYPE / ROUTE</th>
-                      <th className="px-4 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">TIMINGS</th>
-                      <th className="px-4 py-5 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">OPERATOR ASSIGNED</th>
-                      <th className="px-4 py-5 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">STATUS</th>
+                      <th className="px-3 xl:px-4 py-4 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">FLIGHT / TASK</th>
+                      <th className="px-3 xl:px-4 py-4 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">REG / TYPE / ROUTE</th>
+                      <th className="px-3 xl:px-4 py-4 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">TIMINGS</th>
+                      <th className="px-3 xl:px-4 py-4 text-left text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] min-w-[240px] lg:min-w-[290px] xl:min-w-[360px] 2xl:min-w-[440px] w-[30%]">OPERATOR ASSIGNED</th>
+                      <th className="px-3 xl:px-4 py-4 text-right text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em]">STATUS</th>
                     </tr>
                   </thead>
                   <tbody className="bg-surface divide-y divide-outline text-on-surface">
@@ -1536,7 +1565,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                       const isDeparted = (item.status || '').toUpperCase() === 'DEPARTED';
                       return (
                         <tr key={item.id} className={`hover:bg-primary/[0.02] transition-colors group animate-in fade-in slide-in-from-left-4 duration-300 stagger-${Math.min(idx + 1, 5)}`}>
-                          <td className="px-4 py-6 whitespace-nowrap">
+                          <td className="px-3 xl:px-4 py-5 whitespace-nowrap">
                             <div className="flex items-center gap-3">
                               {/* Yellow gradient stand badge */}
                               <div 
@@ -1548,25 +1577,27 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               >
                                 <span>{item.stand}</span>
                               </div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xl font-[900] tracking-tighter italic">{item.flightNumber}</span>
-                                {logoUrl && (
-                                  <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                    <img
-                                      src={logoUrl}
-                                      alt=""
-                                      aria-hidden="true"
-                                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                      className="w-full h-full object-contain select-none flex-shrink-0"
-                                    />
-                                  </div>
-                                )}
+                              <div className="flex flex-col items-start gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xl font-[900] tracking-tighter italic">{item.flightNumber}</span>
+                                  {logoUrl && (
+                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                      <img
+                                        src={logoUrl}
+                                        alt=""
+                                        aria-hidden="true"
+                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                        className="w-full h-full object-contain select-none flex-shrink-0"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
                                 {renderDispatchTimingBadge(getDispatchState(item))}
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-6 whitespace-nowrap">
-                            <div className="flex items-center gap-6">
+                          <td className="px-3 xl:px-4 py-5 whitespace-nowrap">
+                            <div className="flex items-center gap-4 xl:gap-6">
                               <div
                                 onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
                                 className={`group/ac flex flex-col rounded-lg px-2 py-1 -mx-2 -my-1 transition-all ${
@@ -1586,7 +1617,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-6 whitespace-nowrap">
+                          <td className="px-3 xl:px-4 py-5 whitespace-nowrap">
                             <div 
                               onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtFlight(item); } : undefined}
                               className={`flex items-center gap-3 text-[10px] font-black uppercase tracking-widest bg-surface-dim/30 px-3.5 py-2 rounded-full border border-outline w-fit ${
@@ -1623,38 +1654,38 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-6 whitespace-nowrap w-[320px]">
+                          <td className="px-3 xl:px-4 py-5 whitespace-nowrap min-w-[240px] lg:min-w-[290px] xl:min-w-[360px] 2xl:min-w-[440px] w-[30%]">
                             {activeEquipmentUsage === 'REFUELLER' ? (
-                              <div className="flex space-x-2">
-                                <div className="flex-1">
+                              <div className="grid grid-cols-2 gap-2.5 w-full max-w-[560px]">
+                                <div className="min-w-0">
                                   <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
-                                  {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                                  {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted, item.assignedOfficer ? [item.assignedOfficer] : undefined)}
                                 </div>
-                                <div className="flex-1">
+                                <div className="min-w-0">
                                   <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OFFICER</label>
-                                  {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                                  {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted, item.assignedTo ? [item.assignedTo] : undefined)}
                                 </div>
                               </div>
                             ) : (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id)) ? (
-                              <div className="flex space-x-2">
-                                <div className="flex-1">
+                              <div className="grid grid-cols-2 gap-2.5 w-full max-w-[560px]">
+                                <div className="min-w-0">
                                   <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
-                                  {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                                  {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted, item.assignedOfficer ? [item.assignedOfficer] : undefined)}
                                 </div>
-                                <div className="flex-1">
+                                <div className="min-w-0">
                                   <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">EXTRA STAFF</label>
-                                  {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                                  {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted, item.assignedTo ? [item.assignedTo] : undefined)}
                                 </div>
                               </div>
                             ) : (
-                              <div>
+                              <div className="w-full max-w-[560px]">
                                 <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
                                 {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
                               </div>
                             )}
                           </td>
-                          <td className="px-4 py-6 whitespace-nowrap text-right text-sm font-medium">
-                            <div className="flex justify-end items-center gap-3">
+                          <td className="px-3 xl:px-4 py-5 whitespace-nowrap text-right text-sm font-medium">
+                            <div className="flex justify-end items-center gap-2 xl:gap-3">
                               {renderStatusBadge(item.status)}
                               <FuelDispatchControl
                                 job={item}
@@ -1703,62 +1734,55 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                   const activeEquipmentUsage = item.equipmentUsage || 'HYDRANT';
                   const isDeparted = (item.status || '').toUpperCase() === 'DEPARTED';
                   return (
-                    <div key={item.id} className="bg-surface-container-lowest p-5 sm:p-6 rounded-2xl border border-outline group transition-all w-full shadow-sm">
-                      <div className="flex justify-between items-start mb-6">
-                        <div className="flex items-center min-w-0">
-                          <div className="flex items-center gap-3">
-                            {/* Yellow gradient stand badge */}
-                            <div 
+                    <div key={item.id} className="bg-surface-container-lowest p-4 sm:p-6 rounded-2xl border border-outline group transition-all w-full shadow-sm">
+                      <div className="mb-3.5 sm:mb-5">
+                        <div className="flex items-center gap-2 min-w-0 flex-nowrap">
+                          {/* Yellow gradient stand badge (original size) */}
+                          <div 
+                            onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
+                            className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center shrink-0 whitespace-nowrap ${
+                              isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500' : ''
+                            }`}
+                            title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
+                          >
+                            <span>{item.stand}</span>
+                          </div>
+                          <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase shrink-0 whitespace-nowrap leading-none">{item.flightNumber}</h3>
+                          {logoUrl && (
+                            <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                              <img
+                                src={logoUrl}
+                                alt=""
+                                aria-hidden="true"
+                                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                className="w-full h-full object-contain select-none flex-shrink-0"
+                              />
+                            </div>
+                          )}
+                          <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-black text-on-surface-dim uppercase tracking-tight min-w-0 overflow-hidden">
+                            <div
                               onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                              className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
-                                isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500' : ''
+                              className={`group/ac inline-flex items-center gap-1 bg-surface-container-low px-1.5 sm:px-2 py-0.5 rounded-md min-w-0 ${
+                                isItpManagerOrAdmin ? 'cursor-pointer hover:text-primary active:scale-95 transition-all' : ''
                               }`}
                               title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
                             >
-                              <span>{item.stand}</span>
+                              <span className="opacity-85 truncate">{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
+                              {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-60 group-hover/ac:opacity-100 transition-opacity shrink-0" />}
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase shrink-0">{item.flightNumber}</h3>
-                                {logoUrl && (
-                                  <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
-                                    <img
-                                      src={logoUrl}
-                                      alt=""
-                                      aria-hidden="true"
-                                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                      className="w-full h-full object-contain select-none flex-shrink-0"
-                                    />
-                                  </div>
-                                )}
-                                <div className="flex items-center gap-1.5 text-[10px] font-black text-on-surface-dim uppercase tracking-wider ml-0.5">
-                                  <div
-                                    onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                                    className={`group/ac inline-flex items-center gap-1 bg-surface-container-low px-2 py-0.5 rounded-md ${
-                                      isItpManagerOrAdmin ? 'cursor-pointer hover:text-primary active:scale-95 transition-all' : ''
-                                    }`}
-                                    title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
-                                  >
-                                    <span className="opacity-80">{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
-                                    {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-60 group-hover/ac:opacity-100 transition-opacity" />}
-                                  </div>
-                                  {item.route && (
-                                    <>
-                                      <span className="opacity-30">•</span>
-                                      {renderRoute(item.route, "text-xs sm:text-[10px]", true)}
-                                    </>
-                                  )}
-                                </div>
-                                {renderDispatchTimingBadge(getDispatchState(item))}
-                              </div>
-                            </div>
+                            {item.route && (
+                              <>
+                                <span className="opacity-30 shrink-0">•</span>
+                                <span className="shrink-0 whitespace-nowrap">{renderRoute(item.route, "text-[10px]", true)}</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>
 
                       <div 
                         onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtFlight(item); } : undefined}
-                        className={`grid ${item.tobt ? 'grid-cols-4' : 'grid-cols-3'} gap-2 mb-6 p-3 bg-surface-dim rounded-xl border border-outline ${
+                        className={`grid ${item.tobt ? 'grid-cols-4' : 'grid-cols-3'} gap-2 mb-3.5 p-2.5 sm:p-3 bg-surface-dim rounded-xl border border-outline ${
                           isItpManagerOrAdmin ? 'cursor-pointer hover:border-primary/50 transition-colors' : ''
                         }`}
                         title={isItpManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
@@ -1783,51 +1807,27 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         )}
                       </div>
 
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-center gap-2">
-                          <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-40">Assigned Crew</label>
-                          <div className="flex items-center gap-2">
-                            {(() => {
-                              const isHdPlus = activeEquipmentUsage === 'HYDRANT' && (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id));
-                              return (
-                                <button 
-                                  type="button"
-                                  onClick={() => handleCycleEquipmentUsage(item)} 
-                                  title="Cycle equipment mode: HD → RF → HD+"
-                                  className={`min-w-[48px] px-3.5 py-1.5 text-[11px] font-black uppercase tracking-wider rounded-xl border transition-all cursor-pointer active:scale-95 ${
-                                    isHdPlus
-                                      ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border-indigo-500/35'
-                                      : activeEquipmentUsage === 'HYDRANT' 
-                                      ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border-cyan-500/35' 
-                                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/35'
-                                  }`}
-                                >
-                                  {isHdPlus ? 'HD+' : activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
-                                </button>
-                              );
-                            })()}
-                          </div>
-                        </div>
+                      <div>
                         {activeEquipmentUsage === 'REFUELLER' ? (
                           <div className="grid grid-cols-2 gap-2">
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
-                              {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                              {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted, item.assignedOfficer ? [item.assignedOfficer] : undefined)}
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OFFICER</label>
-                              {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                              {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted, item.assignedTo ? [item.assignedTo] : undefined)}
                             </div>
                           </div>
                         ) : (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id)) ? (
                           <div className="grid grid-cols-2 gap-2">
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">OPERATOR</label>
-                              {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted)}
+                              {renderOperatorSelect(item.assignedTo, (val) => handleAssignFlight(item.id, 'assignedTo', val, item), isDeparted, item.assignedOfficer ? [item.assignedOfficer] : undefined)}
                             </div>
-                            <div>
+                            <div className="min-w-0">
                               <label className="block text-[8px] font-black text-on-surface-dim uppercase mb-1 tracking-widest opacity-40">EXTRA STAFF</label>
-                              {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted)}
+                              {renderOperatorSelect(item.assignedOfficer || '', (val) => handleAssignFlight(item.id, 'assignedOfficer', val, item), isDeparted, item.assignedTo ? [item.assignedTo] : undefined)}
                             </div>
                           </div>
                         ) : (
@@ -1837,8 +1837,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                           </div>
                         )}
                       </div>
-                      <div className="flex justify-between items-center mt-4 pt-4 border-t border-outline/30">
-                        <div className="flex items-center gap-2">
+                      <div className="flex justify-between items-center mt-3.5 pt-3.5 border-t border-outline/30 gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <FuelDispatchControl
                             job={item}
                             dispatchState={getDispatchState(item)}
@@ -1850,9 +1850,29 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             onSend={sendFuelAlert}
                             onCancel={cancelFuelAlert}
                           />
+                          {renderDispatchTimingBadge(getDispatchState(item), true)}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           {renderStatusBadge(item.status)}
+                          {(() => {
+                            const isHdPlus = activeEquipmentUsage === 'HYDRANT' && (Boolean(item.assignedOfficer) || expandedHdStaffIds.has(item.id));
+                            return (
+                              <button 
+                                type="button"
+                                onClick={() => handleCycleEquipmentUsage(item)} 
+                                title="Cycle equipment mode: HD → RF → HD+"
+                                className={`min-w-[42px] px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-xl border transition-all cursor-pointer active:scale-95 ${
+                                  isHdPlus
+                                    ? 'bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-400 border-indigo-500/35'
+                                    : activeEquipmentUsage === 'HYDRANT' 
+                                    ? 'bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border-cyan-500/35' 
+                                    : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border-amber-500/35'
+                                }`}
+                              >
+                                {isHdPlus ? 'HD+' : activeEquipmentUsage === 'HYDRANT' ? 'HD' : 'RF'}
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>
@@ -1919,19 +1939,21 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         return (
                           <tr key={flight.id} className={`hover:bg-primary/[0.01] transition-colors group animate-in fade-in slide-in-from-left-4 duration-300 stagger-${Math.min(idx + 1, 5)}`}>
                             <td className="px-4 py-6 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
-                                {logoUrl && (
-                                  <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                    <img
-                                      src={logoUrl}
-                                      alt=""
-                                      aria-hidden="true"
-                                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                      className="w-full h-full object-contain select-none flex-shrink-0"
-                                    />
-                                  </div>
-                                )}
+                              <div className="flex flex-col items-start gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
+                                  {logoUrl && (
+                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                      <img
+                                        src={logoUrl}
+                                        alt=""
+                                        aria-hidden="true"
+                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                        className="w-full h-full object-contain select-none flex-shrink-0"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
                                 {renderDispatchTimingBadge(getDispatchState(flight))}
                               </div>
                             </td>
@@ -2012,7 +2034,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                   />
                                 </div>
                               )}
-                              {renderDispatchTimingBadge(getDispatchState(flight))}
                             </div>
                             <div className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest flex items-center gap-1.5 flex-wrap">
                               <div
@@ -2047,8 +2068,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         </div>
                       </div>
 
-                      <div className="flex justify-between items-center mt-3.5 pt-3.5 border-t border-outline/30">
-                        <div className="flex items-center gap-2">
+                      <div className="flex justify-between items-center mt-3.5 pt-3.5 border-t border-outline/30 gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
                           <FuelDispatchControl
                             job={flight}
                             dispatchState={getDispatchState(flight)}
@@ -2060,8 +2081,9 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             onSend={sendFuelAlert}
                             onCancel={cancelFuelAlert}
                           />
+                          {renderDispatchTimingBadge(getDispatchState(flight), true)}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           {renderStatusBadge(flight.status)}
                         </div>
                       </div>
@@ -2111,22 +2133,24 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         return (
                           <tr key={flight.id} className={`hover:bg-primary/[0.01] transition-colors group animate-in fade-in slide-in-from-left-4 duration-300 stagger-${Math.min(idx + 1, 5)}`}>
                             <td className="px-4 py-6 whitespace-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
-                                {logoUrl && (
-                                  <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                    <img
-                                      src={logoUrl}
-                                      alt=""
-                                      aria-hidden="true"
-                                      onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                      className="w-full h-full object-contain select-none flex-shrink-0"
-                                    />
-                                  </div>
-                                )}
-                                <span className="ml-2 bg-amber-500/10 text-amber-500 text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border border-amber-500/20">
-                                  Ad-Hoc
-                                </span>
+                              <div className="flex flex-col items-start gap-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
+                                  {logoUrl && (
+                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
+                                      <img
+                                        src={logoUrl}
+                                        alt=""
+                                        aria-hidden="true"
+                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                        className="w-full h-full object-contain select-none flex-shrink-0"
+                                      />
+                                    </div>
+                                  )}
+                                  <span className="ml-2 bg-amber-500/10 text-amber-500 text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border border-amber-500/20">
+                                    Ad-Hoc
+                                  </span>
+                                </div>
                                 {renderDispatchTimingBadge(getDispatchState(flight))}
                               </div>
                             </td>
@@ -2214,7 +2238,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               <span className="bg-amber-500/10 text-amber-500 text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border border-amber-500/20">
                                 Ad-Hoc
                               </span>
-                              {renderDispatchTimingBadge(getDispatchState(flight))}
                             </div>
                             <div className="text-[10px] font-black uppercase tracking-widest mt-1 flex items-center gap-1.5 flex-wrap">
                               <div
@@ -2259,8 +2282,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         )}
                       </div>
 
-                      <div className="flex justify-between items-center mt-4 pt-4 border-t border-outline/30">
-                        <div className="flex items-center gap-2">
+                      <div className="flex justify-between items-center mt-4 pt-4 border-t border-outline/30 gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
                           <FuelDispatchControl
                             job={flight}
                             dispatchState={getDispatchState(flight)}
@@ -2272,8 +2295,9 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             onSend={sendFuelAlert}
                             onCancel={cancelFuelAlert}
                           />
+                          {renderDispatchTimingBadge(getDispatchState(flight), true)}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
                           {renderStatusBadge(flight.status)}
                         </div>
                       </div>
@@ -2323,12 +2347,12 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                             <div className="space-y-6">
                               <div>
                                 <label className="block text-[9px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Operator</label>
-                                {renderOperatorSelect(eq.op1, (val) => handleAssignEquipment(eq.id, 1, val))}
+                                {renderOperatorSelect(eq.op1, (val) => handleAssignEquipment(eq.id, 1, val), false, eq.op2 ? [eq.op2] : undefined)}
                               </div>
                               {type === 'Refueller' && (
                                 <div>
                                   <label className="block text-[9px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Officer</label>
-                                  {renderOperatorSelect(eq.op2, (val) => handleAssignEquipment(eq.id, 2, val))}
+                                  {renderOperatorSelect(eq.op2, (val) => handleAssignEquipment(eq.id, 2, val), false, eq.op1 ? [eq.op1] : undefined)}
                                 </div>
                               )}
                             </div>

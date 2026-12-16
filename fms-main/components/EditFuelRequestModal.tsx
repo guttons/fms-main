@@ -51,22 +51,22 @@ export const EditFuelRequestModal: React.FC<{
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-surface border border-outline rounded-3xl p-6 sm:p-8 max-w-lg w-full shadow-premium text-on-surface animate-in zoom-in-95 duration-200 relative">
-        <div className="flex justify-between items-center mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Clock className="w-5 h-5" />
+      <div className="bg-surface border border-outline rounded-3xl p-5 sm:p-8 max-w-lg w-full shadow-premium text-on-surface animate-in zoom-in-95 duration-200 relative">
+        <div className="flex justify-between items-center gap-2 mb-6">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-black tracking-tight uppercase">Departure &amp; Fuel Request Timings</h3>
-              <p className="text-[10px] font-black text-primary uppercase tracking-widest">
+            <div className="min-w-0">
+              <h3 className="text-[11px] sm:text-lg font-black tracking-tight uppercase whitespace-nowrap">Departure &amp; Fuel Request Timings</h3>
+              <p className="text-[10px] font-black text-primary uppercase tracking-widest truncate">
                 {flight.flightNumber} • STAND {flight.stand || '---'} • {flight.aircraftReg || flight.aircraftType || ''}
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-on-surface-dim hover:text-on-surface hover:bg-surface-dim transition-colors cursor-pointer"
+            className="p-1.5 sm:p-2 rounded-xl text-on-surface-dim hover:text-on-surface hover:bg-surface-dim transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -76,7 +76,8 @@ export const EditFuelRequestModal: React.FC<{
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
-                Scheduled Dep (STD)
+                <span className="sm:hidden">STD</span>
+                <span className="hidden sm:inline">Scheduled Dep (STD)</span>
               </label>
               <ManualTimeInput
                 value={std}
@@ -87,7 +88,8 @@ export const EditFuelRequestModal: React.FC<{
 
             <div>
               <label className="block text-[10px] font-black text-amber-500 uppercase tracking-[0.2em] mb-1.5 font-bold">
-                TOBT (DEP STD Change)
+                <span className="sm:hidden">TOBT</span>
+                <span className="hidden sm:inline">TOBT (DEP STD Change)</span>
               </label>
               <ManualTimeInput
                 value={tobt}

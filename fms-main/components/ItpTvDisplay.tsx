@@ -257,18 +257,27 @@ const AirlineTailIcon: React.FC<{ code: string; size?: 'sm' | 'md' | 'lg'; isLig
 );
 
 /**
- * Aviation Standard Status Pill (FIDS / A-CDM color taxonomy)
+ * Aviation Standard Status Pill (FIDS / A-CDM color taxonomy — distinct colors for every state)
  */
-const getStatusBadgeClasses = (status: TvFlightStatus, isLight: boolean): string => {
+const getStatusBadgeClasses = (
+  status: TvFlightStatus,
+  isLight: boolean,
+  dispatchAcked: boolean = false
+): string => {
   switch (status) {
     case 'IN PROGRESS':
       return isLight
         ? 'bg-blue-600 text-white border-blue-700 shadow-sm'
-        : 'bg-blue-500/25 text-blue-300 border-blue-400/50 shadow-[0_0_12px_rgba(59,130,246,0.28)]';
+        : 'bg-blue-500/25 text-blue-300 border-blue-400/55 shadow-[0_0_12px_rgba(59,130,246,0.28)]';
     case 'FUEL REQ':
+      if (dispatchAcked) {
+        return isLight
+          ? 'bg-fuchsia-600 text-white border-fuchsia-700'
+          : 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/55';
+      }
       return isLight
         ? 'bg-rose-600 text-white border-rose-700 animate-pulse'
-        : 'bg-rose-500/25 text-rose-300 border-rose-400/60 animate-pulse';
+        : 'bg-rose-600/30 text-rose-200 border-rose-400/75 shadow-[0_0_12px_rgba(244,63,94,0.3)] animate-pulse';
     case 'COMPLETED':
       return isLight
         ? 'bg-emerald-600 text-white border-emerald-700'
@@ -279,28 +288,28 @@ const getStatusBadgeClasses = (status: TvFlightStatus, isLight: boolean): string
         : 'bg-slate-600/35 text-slate-300 border-slate-500/45';
     case 'LANDED':
       return isLight
-        ? 'bg-teal-600 text-white border-teal-700'
+        ? 'bg-cyan-600 text-white border-cyan-700'
         : 'bg-cyan-500/25 text-cyan-200 border-cyan-400/55 shadow-[0_0_10px_rgba(34,211,238,0.22)]';
     case 'DELAYED':
       return isLight
-        ? 'bg-amber-600 text-white border-amber-700'
-        : 'bg-amber-500/20 text-amber-300 border-amber-400/50';
+        ? 'bg-red-600 text-white border-red-700 shadow-sm'
+        : 'bg-red-500/25 text-red-300 border-red-500/65 shadow-[0_0_10px_rgba(239,68,68,0.2)]';
     case 'NO FUEL':
       return isLight
-        ? 'bg-amber-100 text-amber-800 border-amber-400 border-dashed'
-        : 'bg-amber-500/10 text-amber-300 border-amber-400/45 border-dashed';
+        ? 'bg-zinc-200 text-zinc-800 border-zinc-400 border-dashed'
+        : 'bg-zinc-500/15 text-zinc-300 border-zinc-400/50 border-dashed';
     case 'POSITIONED':
       return isLight
-        ? 'bg-amber-400 text-slate-950 border-amber-500'
+        ? 'bg-indigo-600 text-white border-indigo-700'
         : 'bg-indigo-500/25 text-indigo-300 border-indigo-400/50';
     case 'BOARDING':
       return isLight
-        ? 'bg-amber-500 text-white border-amber-600'
-        : 'bg-amber-500/25 text-amber-300 border-amber-400/50';
+        ? 'bg-amber-400 text-slate-950 border-amber-500'
+        : 'bg-amber-500/20 text-amber-300 border-amber-400/55';
     case 'CHANGED':
       return isLight
-        ? 'bg-sky-200 text-sky-950 border-sky-400'
-        : 'bg-sky-500/20 text-sky-300 border-sky-400/45';
+        ? 'bg-violet-600 text-white border-violet-700'
+        : 'bg-violet-500/20 text-violet-300 border-violet-400/50';
     case 'SCHEDULED':
     default:
       return isLight
@@ -855,6 +864,11 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
         : 'bg-blue-500/[0.12] border-l-[4px] border-l-blue-400';
     }
     if (f.displayStatus === 'FUEL REQ') {
+      if (f.dispatchAcked) {
+        return isLight
+          ? 'bg-fuchsia-50 border-l-[4px] border-l-fuchsia-600'
+          : 'bg-fuchsia-500/[0.09] border-l-[4px] border-l-fuchsia-400';
+      }
       return isLight
         ? 'bg-rose-50 border-l-[4px] border-l-rose-600'
         : 'bg-rose-500/[0.14] border-l-[4px] border-l-rose-500';
@@ -886,6 +900,11 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
         : 'bg-blue-500/[0.12] border-l-[4px] border-l-blue-400';
     }
     if (f.displayStatus === 'FUEL REQ') {
+      if (f.dispatchAcked) {
+        return isLight
+          ? 'bg-fuchsia-50 border-l-[4px] border-l-fuchsia-600'
+          : 'bg-fuchsia-500/[0.09] border-l-[4px] border-l-fuchsia-400';
+      }
       return isLight
         ? 'bg-rose-50 border-l-[4px] border-l-rose-600'
         : 'bg-rose-500/[0.14] border-l-[4px] border-l-rose-500';
@@ -925,7 +944,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
         time: 'text-[11px]',
         team: 'text-[11px]',
         stand: 'text-[11px] px-1.5 py-0.5',
-        status: 'text-[9px] px-2 py-0.5 min-w-[78px]',
+        status: 'text-[9px] px-2 py-0.5 w-[84px]',
         rowPad: 'py-1.5 px-3',
       };
     }
@@ -935,7 +954,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
         time: 'text-xs sm:text-sm',
         team: 'text-xs sm:text-sm',
         stand: 'text-xs sm:text-sm px-2.5 py-1',
-        status: 'text-[10.5px] px-3 py-1.5 min-w-[96px]',
+        status: 'text-[10.5px] px-2.5 py-1.5 w-[108px]',
         rowPad: 'py-2.5 px-3.5',
       };
     }
@@ -944,7 +963,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
       time: 'text-[11.5px] sm:text-xs',
       team: 'text-xs sm:text-[13px]',
       stand: 'text-xs px-2 py-0.5',
-      status: 'text-[10px] px-2.5 py-1 min-w-[88px]',
+      status: 'text-[10px] px-2 py-1 w-[96px]',
       rowPad: 'py-2 px-3.5',
     };
   }, [density]);
@@ -1402,7 +1421,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
 
             {/* Table Column Header */}
             <div
-              className={`${T.colHeader} grid grid-cols-[78px_78px_minmax(130px,1.25fr)_50px_68px_minmax(130px,1.45fr)_98px] sm:grid-cols-[90px_90px_minmax(150px,1.3fr)_56px_78px_minmax(160px,1.5fr)_110px] items-center gap-2 px-3.5 py-1.5 text-[9.5px] sm:text-[10px] font-black uppercase tracking-[0.14em] shrink-0`}
+              className={`${T.colHeader} grid grid-cols-[78px_78px_minmax(130px,1.25fr)_50px_68px_minmax(130px,1.45fr)_104px] sm:grid-cols-[90px_90px_minmax(150px,1.3fr)_56px_78px_minmax(160px,1.5fr)_114px] items-center gap-2 px-3.5 py-1.5 text-[9.5px] sm:text-[10px] font-black uppercase tracking-[0.14em] shrink-0`}
             >
               <div>STA / ETA</div>
               <div>STD / ETD</div>
@@ -1431,7 +1450,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                 displayedIntlFlights.map((f, idx) => (
                   <div
                     key={f.id}
-                    className={`grid grid-cols-[78px_78px_minmax(130px,1.25fr)_50px_68px_minmax(130px,1.45fr)_98px] sm:grid-cols-[90px_90px_minmax(150px,1.3fr)_56px_78px_minmax(160px,1.5fr)_110px] items-center gap-2 ${fontCfg.rowPad} ${getIntlRowBg(
+                    className={`grid grid-cols-[78px_78px_minmax(130px,1.25fr)_50px_68px_minmax(130px,1.45fr)_104px] sm:grid-cols-[90px_90px_minmax(150px,1.3fr)_56px_78px_minmax(160px,1.5fr)_114px] items-center gap-2 ${fontCfg.rowPad} ${getIntlRowBg(
                       f,
                       idx
                     )} transition-colors duration-300`}
@@ -1500,10 +1519,15 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                             </span>
                           )}
                         </div>
-                        {(f.aircraftType || f.volumeUplifted) && (
+                        {(f.aircraftType || f.volumeUplifted || f.frtFor) && (
                           <div className={`text-[9.5px] font-mono font-bold truncate mt-0.5 ${T.textMuted}`}>
                             {f.aircraftType}
                             {f.aircraftReg ? ` • ${f.aircraftReg}` : ''}
+                            {f.frtFor && !f.volumeUplifted && (
+                              <span className="text-sky-400 ml-1.5">
+                                FRT {f.frtFor}
+                              </span>
+                            )}
                             {f.volumeUplifted ? (
                               <span className="text-emerald-400 ml-1.5">
                                 ({fmtCompactL(f.volumeUplifted)} L)
@@ -1569,16 +1593,32 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                       </div>
                     </div>
 
-                    {/* STATUS PILL */}
-                    <div className="flex justify-end">
-                      <span
-                        className={`inline-flex items-center justify-center rounded-md border font-black uppercase tracking-wider text-center leading-none ${fontCfg.status} ${getStatusBadgeClasses(
-                          f.displayStatus,
-                          isLight
-                        )}`}
-                      >
-                        {f.displayStatus === 'FUEL REQ' && f.dispatchAcked ? 'REQ ✓' : f.displayStatus}
-                      </span>
+                    {/* STATUS PILL (uniform fixed size; Fuel Req timing anchored cleanly underneath without shifting badge) */}
+                    <div className="flex justify-end items-center">
+                      <div className="relative inline-flex items-center justify-center">
+                        <span
+                          className={`inline-flex items-center justify-center rounded-md border font-black uppercase tracking-wider text-center leading-none whitespace-nowrap ${fontCfg.status} ${getStatusBadgeClasses(
+                            f.displayStatus,
+                            isLight,
+                            f.dispatchAcked
+                          )}`}
+                        >
+                          {f.displayStatus === 'FUEL REQ' && f.dispatchAcked ? 'REQ ✓' : f.displayStatus}
+                        </span>
+                        {f.displayStatus === 'FUEL REQ' && (f.dispatchTime || f.dispatchAckTime) && (
+                          <span
+                            className={`absolute top-full left-1/2 -translate-x-1/2 mt-[2px] text-[8.5px] font-mono font-bold tabular-nums leading-none whitespace-nowrap pointer-events-none ${
+                              f.dispatchAcked ? 'text-fuchsia-300/90' : 'text-rose-300/90'
+                            }`}
+                          >
+                            {f.dispatchAcked
+                              ? f.dispatchTime && f.dispatchAckTime && f.dispatchTime !== f.dispatchAckTime
+                                ? `${f.dispatchTime} • ✓${f.dispatchAckTime}`
+                                : `✓ ${f.dispatchAckTime || f.dispatchTime}`
+                              : f.dispatchTime}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))
@@ -1678,7 +1718,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
 
             {/* Domestic Column Header */}
             <div
-              className={`${T.colHeader} grid grid-cols-[64px_minmax(115px,1.1fr)_52px_48px_minmax(100px,1.4fr)_98px] sm:grid-cols-[76px_minmax(140px,1.1fr)_58px_56px_minmax(140px,1.5fr)_110px] items-center gap-2 px-3.5 py-1.5 text-[9.5px] sm:text-[10px] font-black uppercase tracking-[0.14em] shrink-0`}
+              className={`${T.colHeader} grid grid-cols-[64px_minmax(115px,1.1fr)_52px_48px_minmax(100px,1.4fr)_104px] sm:grid-cols-[76px_minmax(140px,1.1fr)_58px_56px_minmax(140px,1.5fr)_114px] items-center gap-2 px-3.5 py-1.5 text-[9.5px] sm:text-[10px] font-black uppercase tracking-[0.14em] shrink-0`}
             >
               <div>STD</div>
               <div>FLIGHT</div>
@@ -1706,7 +1746,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                 displayedDomFlights.map((f, idx) => (
                   <div
                     key={f.id}
-                    className={`grid grid-cols-[64px_minmax(115px,1.1fr)_52px_48px_minmax(100px,1.4fr)_98px] sm:grid-cols-[76px_minmax(140px,1.1fr)_58px_56px_minmax(140px,1.5fr)_110px] items-center gap-2 py-1.5 px-3.5 ${getDomRowBg(
+                    className={`grid grid-cols-[64px_minmax(115px,1.1fr)_52px_48px_minmax(100px,1.4fr)_104px] sm:grid-cols-[76px_minmax(140px,1.1fr)_58px_56px_minmax(140px,1.5fr)_114px] items-center gap-2 py-1.5 px-3.5 ${getDomRowBg(
                       f,
                       idx
                     )} transition-colors duration-300`}
@@ -1759,16 +1799,32 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                       </span>
                     </div>
 
-                    {/* STATUS */}
-                    <div className="flex justify-end">
-                      <span
-                        className={`inline-flex items-center justify-center rounded-md border font-black uppercase tracking-wider text-center leading-none ${fontCfg.status} ${getStatusBadgeClasses(
-                          f.displayStatus,
-                          isLight
-                        )}`}
-                      >
-                        {f.displayStatus}
-                      </span>
+                    {/* STATUS (uniform fixed size; Fuel Req timing anchored cleanly underneath without shifting badge) */}
+                    <div className="flex justify-end items-center">
+                      <div className="relative inline-flex items-center justify-center">
+                        <span
+                          className={`inline-flex items-center justify-center rounded-md border font-black uppercase tracking-wider text-center leading-none whitespace-nowrap ${fontCfg.status} ${getStatusBadgeClasses(
+                            f.displayStatus,
+                            isLight,
+                            f.dispatchAcked
+                          )}`}
+                        >
+                          {f.displayStatus === 'FUEL REQ' && f.dispatchAcked ? 'REQ ✓' : f.displayStatus}
+                        </span>
+                        {f.displayStatus === 'FUEL REQ' && (f.dispatchTime || f.dispatchAckTime) && (
+                          <span
+                            className={`absolute top-full left-1/2 -translate-x-1/2 mt-[2px] text-[8.5px] font-mono font-bold tabular-nums leading-none whitespace-nowrap pointer-events-none ${
+                              f.dispatchAcked ? 'text-fuchsia-300/90' : 'text-rose-300/90'
+                            }`}
+                          >
+                            {f.dispatchAcked
+                              ? f.dispatchTime && f.dispatchAckTime && f.dispatchTime !== f.dispatchAckTime
+                                ? `${f.dispatchTime} • ✓${f.dispatchAckTime}`
+                                : `✓ ${f.dispatchAckTime || f.dispatchTime}`
+                              : f.dispatchTime}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))

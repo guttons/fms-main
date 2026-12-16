@@ -609,9 +609,8 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
               ? scheduleImportService.normalizeAircraftType(existingAc)
               : matchedAcType);
 
-        const effectiveUsage = merged[existingJobIdx].equipmentUsage || 'HYDRANT';
         const rawOfficer = merged[existingJobIdx].assignedOfficer || '';
-        const cleanOfficer = effectiveUsage === 'REFUELLER' && rawOfficer && !/^u\d+b?$/i.test(rawOfficer) ? rawOfficer : '';
+        const cleanOfficer = rawOfficer && !/^u\d+b?$/i.test(rawOfficer) ? rawOfficer : '';
 
         merged[existingJobIdx] = {
           ...merged[existingJobIdx],
@@ -1686,9 +1685,7 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
       updates.userEditedAircraftType = true;
     }
 
-    if (updates.equipmentUsage === 'HYDRANT') {
-      updates.assignedOfficer = '';
-    } else if (updates.assignedOfficer && /^u\d+b?$/i.test(updates.assignedOfficer)) {
+    if (updates.assignedOfficer && /^u\d+b?$/i.test(updates.assignedOfficer)) {
       updates.assignedOfficer = '';
     }
 
@@ -1739,9 +1736,9 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         : (id || fallbackId);
 
       const finalEqUsage = updates.equipmentUsage || virtualJob?.equipmentUsage || (isDom ? 'REFUELLER' : 'HYDRANT');
-      const resolvedOfficer = finalEqUsage === 'REFUELLER'
-        ? (updates.assignedOfficer !== undefined ? updates.assignedOfficer : (virtualJob?.assignedOfficer && !/^u\d+b?$/i.test(virtualJob.assignedOfficer) ? virtualJob.assignedOfficer : ''))
-        : '';
+      const resolvedOfficer = updates.assignedOfficer !== undefined
+        ? updates.assignedOfficer
+        : (virtualJob?.assignedOfficer && !/^u\d+b?$/i.test(virtualJob.assignedOfficer) ? virtualJob.assignedOfficer : '');
 
       const fullJob: FlightJob = {
         ...virtualJob,

@@ -190,8 +190,8 @@ export const useFuelDispatch = (user?: any) => {
     if (job?.assignedTo) {
       addMember(job.assignedTo, UserRole.ITP_OPERATOR);
     }
-    if (job?.assignedOfficer && (!job?.equipmentUsage || job.equipmentUsage === 'REFUELLER' || isDomestic || isAdhoc)) {
-      addMember(job.assignedOfficer, UserRole.ITP_OFFICER);
+    if (job?.assignedOfficer) {
+      addMember(job.assignedOfficer, job?.equipmentUsage === 'REFUELLER' ? UserRole.ITP_OFFICER : UserRole.ITP_OPERATOR);
     }
 
     // 2. Domestic Squadron Team Assignments (strictly scoped to the active shift)

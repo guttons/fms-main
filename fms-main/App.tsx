@@ -11,6 +11,7 @@ import { MOCK_USERS } from './constants';
 import { LocationPromptModal } from './components/LocationPromptModal';
 import { EquipmentDeepLinkHandler } from './components/EquipmentClaimButton';
 import { releaseEquipment } from './services/equipmentClaimService';
+import { useKeepAwake, releaseWakeLock } from './services/wakeLockService';
 import { FullScreenAlert } from './components/FullScreenAlert';
 import { supabaseService } from './services/supabaseService';
 import { staffAuthService } from './services/staffAuthService';
@@ -345,6 +346,7 @@ const App: React.FC = () => {
 
   const handleLogout = () => {
     if (currentUser) releaseEquipment({ id: currentUser.id, name: currentUser.name });
+    void releaseWakeLock();
     staffAuthService.logout().catch(() => {});
     setStaffAuthToken(null);
     supabase.auth.signOut().catch(() => {});
@@ -468,6 +470,7 @@ const AppContextContent: React.FC<any> = ({
     isRequestingLocation,
   permissionState: locPermissionState,
   locationError  } = useStaffActivityTracker({ user: currentUser, isAuthenticated: !!currentUser });
+  const keepAwake = useKeepAwake(currentUser?.id);
 
   const logoutPushCleanupRef = React.useRef<() => Promise<void>>(() => Promise.resolve());
   const [forcedFullScreenAlert, setForcedFullScreenAlert] = useState<Alert | null>(null);
@@ -2050,6 +2053,35 @@ const AppContextContent: React.FC<any> = ({
                                   className={`relative w-11 h-6 rounded-full transition-all duration-300 ${isTrackingLocation ? 'bg-success' : isRequestingLocation ? 'bg-warning/60' : 'bg-outline/40'}`}
                                 >
                                   <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-md transition-all duration-300 ${isTrackingLocation ? 'left-[22px]' : 'left-0.5'}`} />
+                                </button>
+                            </div>
+
+                            {/* Keep Screen Awake Toggle (prevents phone lock pausing GPS in cab) */}
+                            <div className="p-4 bg-surface-dim/40 rounded-[32px] flex items-center justify-between hover:scale-[1.02] transition-all duration-300">
+                                <div className="flex items-center space-x-3 text-left">
+                                  <div className={`p-2.5 rounded-lg transition-all ${keepAwake.isEnabled ? 'bg-amber-500/15 text-amber-400' : 'bg-primary/10 text-primary'}`}>
+                                    <Sun className="w-4 h-4" />
+                                  </div>
+                                  <div>
+                                    <h4 className="text-[11px] font-black text-on-surface uppercase tracking-tight">Keep Screen Awake</h4>
+                                    <p className="text-[9px] font-bold text-on-surface-dim opacity-50">
+                                      {!keepAwake.supported
+                                        ? 'Not supported on this browser'
+                                        : keepAwake.isEnabled
+                                          ? 'Screen stays on for continuous GPS'
+                                          : 'Prevent sleep while tracking in cab'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  disabled={!keepAwake.supported}
+                                  onClick={() => {
+                                    keepAwake.toggle();
+                                    haptic('TOGGLE');
+                                  }}
+                                  className={`relative w-11 h-6 rounded-full transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed ${keepAwake.isEnabled ? 'bg-amber-500' : 'bg-outline/40'}`}
+                                >
+                                  <div className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-md transition-all duration-300 ${keepAwake.isEnabled ? 'left-[22px]' : 'left-0.5'}`} />
                                 </button>
                             </div>
 

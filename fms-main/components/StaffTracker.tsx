@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { 
   Users, User as UserIcon, MapPin, Clock, Activity, Search, Filter, 
   Briefcase, ChevronDown, ChevronUp, LogIn, LogOut, Play, CheckCircle, 
@@ -10,12 +10,11 @@ import { useOperationalData } from '../context/OperationalDataContext';
 import { User, UserRole, StaffMember, FlightJob, Equipment, FlightLog } from '../types';
 import { staffAuthService } from '../services/staffAuthService';
 import { supabaseService } from '../services/supabaseService';
-import { useStaffActivityTracker, ENABLE_REMOTE_STAFF_TRACKING } from '../hooks/useStaffActivityTracker';
+import { useStaffActivityTracker, ENABLE_REMOTE_STAFF_TRACKING, subscribeStaffPresence } from '../hooks/useStaffActivityTracker';
 import { haptic } from '../utils/haptics';
 import { serverTimeService } from '../services/serverTimeService';
 import { AirfieldMiniMap } from './AirfieldMiniMap';
 import { LiveStaffMap } from './LiveStaffMap';
-import { EquipmentClaimButton } from './EquipmentClaimButton';
 import { getClaimedAt, useClaimedEquipmentId } from '../services/equipmentClaimService';
 import { detectAirportZone, isInsideVelana } from '../services/geofenceService';
 
@@ -148,6 +147,44 @@ export const getJobStartTime = (job: any, todayStr: string): string => {
   return serverTimeService.getServerIso();
 };
 
+const LAST_LOC_CACHE_KEY = 'fms_tracker_last_locs_v1';
+const SHIFT_LOCATION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // 12h: never plot yesterday's stale DB pin on today's shift map
+const PRESENCE_STALE_MS = 3 * 60 * 1000; // 3 min max age for a live presence heartbeat
+const DB_ONLINE_GRACE_MS = 2 * 60 * 1000; // 2 min grace (down from 15m) for brief Wi-Fi/4G handoffs between 60s heartbeats
+
+const isValidCoordLoc = (loc: any): boolean =>
+  Boolean(loc && typeof loc.lat === 'number' && typeof loc.lng === 'number' && Number.isFinite(loc.lat) && Number.isFinite(loc.lng));
+
+const parseLocEpochMs = (loc: any): number => {
+  if (!loc?.timestamp) return 0;
+  const ms = new Date(loc.timestamp).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+};
+
+const pickNewestLocation = (...candidates: any[]): any | null => {
+  let best: any | null = null;
+  let bestTs = -1;
+  for (const cand of candidates) {
+    if (!isValidCoordLoc(cand)) continue;
+    const ts = parseLocEpochMs(cand);
+    if (!best || ts > bestTs) {
+      best = cand;
+      bestTs = ts;
+    }
+  }
+  return best;
+};
+
+const isLocationFreshForShift = (loc: any, nowMs: number, todayStr: string): boolean => {
+  if (!isValidCoordLoc(loc)) return false;
+  const ts = parseLocEpochMs(loc);
+  if (ts <= 0) return false;
+  const ageMs = nowMs - ts;
+  if (ageMs < -5 * 60 * 1000) return false; // reject corrupt future timestamps
+  if (ageMs <= SHIFT_LOCATION_MAX_AGE_MS) return true;
+  return serverTimeService.formatMaldivesDate(new Date(ts)) === todayStr;
+};
+
 export const SHIFTS = ['Morning', 'Evening', 'Night'] as const;
 export const ROLE_FILTERS = ['ALL', 'ITP', 'DEPOT', 'ON_JOB', 'ON_BREAK'] as const;
 
@@ -156,6 +193,19 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   const [remoteFlightLogs, setRemoteFlightLogs] = useState<FlightLog[]>([]);
   const [remoteStaffList, setRemoteStaffList] = useState<StaffMember[]>([]);
   const [onlinePresenceMap, setOnlinePresenceMap] = useState<Map<string, any>>(new Map());
+  const [nowTick, setNowTick] = useState(0);
+  const lastSeenLocsRef = useRef<Map<string, any>>((() => {
+    const map = new Map<string, any>();
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAST_LOC_CACHE_KEY) || '{}');
+      if (saved && typeof saved === 'object') {
+        Object.entries(saved).forEach(([k, v]) => {
+          if (isValidCoordLoc(v)) map.set(k, v);
+        });
+      }
+    } catch {}
+    return map;
+  })());
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<'ALL' | 'ITP' | 'DEPOT' | 'ON_JOB' | 'ON_BREAK'>('ALL');
   const [selectedStaff, setSelectedStaff] = useState<any | null>(null);
@@ -189,24 +239,71 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   // Access guard: Staff Tracker is visible only to ITP Managers and Admins
   const isAuthorized = user.role === UserRole.ITP_MANAGER || user.role === UserRole.ADMIN;
 
-  // 1. Subscribe to Supabase Realtime Presence channel for instantaneous multi-device tracking
+  // 1. Subscribe to the shared 'fms_staff_presence' channel for instantaneous live GPS/status updates,
+  //    plus a separate channel for postgres_changes on public.staff (so unmounting never kills App's presence channel).
   useEffect(() => {
-    const channel = supabase.channel('fms_staff_presence_monitor');
-    
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const state = channel.presenceState();
-        const newMap = new Map<string, any>();
-        Object.values(state).forEach((presences: any) => {
-          if (Array.isArray(presences)) {
-            presences.forEach((p: any) => {
-              if (p.id) newMap.set(p.id, p);
-              if (p.employeeId) newMap.set(p.employeeId, p);
-            });
-          }
+    const unsubPresence = subscribeStaffPresence((state) => {
+      const newMap = new Map<string, any>();
+      let cacheUpdated = false;
+
+      const setBestPresence = (key: string, p: any) => {
+        const existing = newMap.get(key);
+        if (!existing) {
+          newMap.set(key, p);
+          return;
+        }
+        const existingTs = existing.lastActive ? new Date(existing.lastActive).getTime() : 0;
+        const incomingTs = p.lastActive ? new Date(p.lastActive).getTime() : 0;
+        // Prefer whichever presence entry has a newer timestamp (and preserve newest location across tabs)
+        const bestLoc = pickNewestLocation(p.location, existing.location);
+        newMap.set(key, {
+          ...(incomingTs >= existingTs ? p : existing),
+          location: bestLoc,
         });
-        setOnlinePresenceMap(newMap);
-      })
+      };
+
+      const rememberLoc = (key: string, loc: any) => {
+        if (!key || !isValidCoordLoc(loc)) return;
+        const prev = lastSeenLocsRef.current.get(key);
+        if (!prev || parseLocEpochMs(loc) >= parseLocEpochMs(prev)) {
+          lastSeenLocsRef.current.set(key, loc);
+          cacheUpdated = true;
+        }
+      };
+
+      Object.values(state).forEach((presences: any) => {
+        if (Array.isArray(presences)) {
+          presences.forEach((p: any) => {
+            if (p.id) {
+              setBestPresence(p.id, p);
+              if (p.location) rememberLoc(p.id, p.location);
+            }
+            if (p.employeeId) {
+              setBestPresence(p.employeeId, p);
+              if (p.location) rememberLoc(p.employeeId, p.location);
+            }
+          });
+        }
+      });
+
+      if (cacheUpdated) {
+        try {
+          const obj: Record<string, any> = {};
+          const nowMs = serverTimeService.getServerEpochMs();
+          lastSeenLocsRef.current.forEach((val, key) => {
+            if (nowMs - parseLocEpochMs(val) <= SHIFT_LOCATION_MAX_AGE_MS) {
+              obj[key] = val;
+            }
+          });
+          localStorage.setItem(LAST_LOC_CACHE_KEY, JSON.stringify(obj));
+        } catch {}
+      }
+
+      setOnlinePresenceMap(newMap);
+    });
+
+    const dbChannel = supabase
+      .channel('fms_staff_db_changes')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'staff' },
@@ -222,7 +319,8 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      unsubPresence();
+      supabase.removeChannel(dbChannel);
     };
   }, []);
 
@@ -243,7 +341,8 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       fetchFreshStaff();
-    }, 30000);
+      setNowTick(t => t + 1);
+    }, 15000);
     return () => clearInterval(interval);
   }, [fetchFreshStaff]);
 
@@ -292,6 +391,61 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
 
   // Compute enriched staff data with real-time multi-device sync and today-only metrics
   const myClaimedEq = useClaimedEquipmentId(user.id);
+  const [updatingBreakId, setUpdatingBreakId] = useState<string | null>(null);
+
+  const handleToggleStaffBreak = useCallback(async (target: any) => {
+    if (!target || target.liveStatus === 'ON_JOB') return;
+    // When ending Break, return to ONLINE only if the staff member actually has live presence (or is self);
+    // otherwise return to OFFLINE so toggling Break never fakes an offline staff member as ONLINE.
+    const targetHasPresence = Boolean(
+      target.id === user.id ||
+      onlinePresenceMap.get(target.id) ||
+      (target.employeeId ? onlinePresenceMap.get(target.employeeId) : null)
+    );
+    const nextStatus = target.liveStatus === 'ON_BREAK'
+      ? (targetHasPresence ? 'ONLINE' : 'OFFLINE')
+      : 'ON_BREAK';
+    haptic('TAP');
+    setUpdatingBreakId(target.id);
+
+    // Optimistic local state update for instant UI & map feedback
+    setRemoteStaffList(prev =>
+      prev.map((row: any) =>
+        row.id === target.id
+          ? { ...row, current_status: nextStatus, currentStatus: nextStatus }
+          : row
+      )
+    );
+    setSelectedStaff((prev: any) =>
+      prev && prev.id === target.id
+        ? { ...prev, liveStatus: nextStatus, current_status: nextStatus, currentStatus: nextStatus }
+        : prev
+    );
+
+    if (target.id === user.id) {
+      setCurrentUserStatus(nextStatus);
+      updateStatus(nextStatus);
+    }
+
+    try {
+      if (ENABLE_REMOTE_STAFF_TRACKING) {
+        // IMPORTANT: Do NOT overwrite target's last_active_at when a manager toggles their Break status!
+        await supabase
+          .from('staff')
+          .update({ current_status: nextStatus })
+          .eq('id', target.id);
+        await supabase.from('staff_activity_log').insert([{
+          staff_id: target.id,
+          activity_type: 'STATUS_CHANGE',
+          activity_data: { status: nextStatus, setBy: user.name, setById: user.id }
+        }]);
+      }
+    } catch (err) {
+      console.warn('[StaffTracker] Failed to update staff break status:', err);
+    } finally {
+      setUpdatingBreakId(null);
+    }
+  }, [user.id, user.name, updateStatus, onlinePresenceMap]);
   const enrichedStaff = useMemo(() => {
     const effectiveStaff = remoteStaffList.length > 0 ? remoteStaffList : staff;
     const todayStr = serverTimeService.getServerDate();
@@ -349,45 +503,72 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
 
       const completedJobsTodayCount = completedFlightNumbers.size;
 
-      // Real-time presence from other devices
+      // Real-time presence from other devices (verify freshness so zombie connections expire cleanly)
+      const nowMs = serverTimeService.getServerEpochMs();
       const presence = onlinePresenceMap.get(s.id) || (s.employeeId ? onlinePresenceMap.get(s.employeeId) : null);
-      const dbStatus = s.current_status || s.currentStatus || 'OFFLINE';
-      const lastActive = presence?.lastActive || s.last_active_at || s.lastActiveAt;
+      const presenceAgeMs = presence?.lastActive ? nowMs - new Date(presence.lastActive).getTime() : 0;
+      const hasLivePresence = Boolean(presence && presenceAgeMs >= -60_000 && presenceAgeMs <= PRESENCE_STALE_MS);
 
-      let isRecentlyActive = false;
-      if (lastActive) {
-        const diffMs = serverTimeService.getServerEpochMs() - new Date(lastActive).getTime();
-        isRecentlyActive = diffMs < 15 * 60 * 1000; // Active within past 15 mins
+      const dbStatus = s.current_status || s.currentStatus || 'OFFLINE';
+      const dbLastActive = s.last_active_at || s.lastActiveAt || null;
+      const lastActive = (hasLivePresence && presence?.lastActive) ? presence.lastActive : dbLastActive;
+
+      // Short 2-min DB grace window (covers Wi-Fi/4G handoffs between 60s heartbeats, never 15 min!)
+      let isRecentlyActiveDb = false;
+      if (dbLastActive) {
+        const diffMs = nowMs - new Date(dbLastActive).getTime();
+        isRecentlyActiveDb = diffMs >= -60_000 && diffMs <= DB_ONLINE_GRACE_MS;
       }
 
-      const isUserActive = Boolean(presence || s.id === user.id || isRecentlyActive);
+      const isUserActive = Boolean(
+        hasLivePresence ||
+        s.id === user.id ||
+        (isRecentlyActiveDb && ['ONLINE', 'IDLE'].includes(dbStatus))
+      );
 
-      // Determine live duty status accurately
+      // Determine live duty status accurately:
+      // 1. Active in-progress flight job today for an actually active user -> ON_JOB
+      // 2. Manager-set ON_BREAK in Supabase -> ON_BREAK (persists even if phone is locked)
+      // 3. Live Realtime Presence -> ONLINE / presence.status
+      // 4. Logged-in self -> currentUserStatus
+      // 5. Recent DB heartbeat (<2 min) with ONLINE/IDLE -> dbStatus
+      // 6. Otherwise -> OFFLINE
       let liveStatus = 'OFFLINE';
       if (activeJob && isUserActive) {
         liveStatus = 'ON_JOB';
-      } else if (presence) {
+      } else if (dbStatus === 'ON_BREAK') {
+        liveStatus = 'ON_BREAK';
+      } else if (hasLivePresence) {
         liveStatus = presence.status || 'ONLINE';
       } else if (s.id === user.id) {
         liveStatus = currentUserStatus;
-      } else if (isRecentlyActive && ['ONLINE', 'IDLE', 'ON_BREAK'].includes(dbStatus)) {
+      } else if (isRecentlyActiveDb && ['ONLINE', 'IDLE'].includes(dbStatus)) {
         liveStatus = dbStatus;
       } else {
         liveStatus = 'OFFLINE';
       }
 
-      // Read real location (from presence, Supabase, or local state if current user)
-      // and recompute zone & geofence from coordinates so stale cached labels update immediately.
-      const rawLoc = (s.id === user.id && currentLocation)
-        ? currentLocation
-        : presence?.location || s.current_location || s.currentLocation || null;
-      const loc = rawLoc && typeof rawLoc.lat === 'number' && typeof rawLoc.lng === 'number'
+      // Pick the NEWEST location across self live GPS, active Presence, cached today Presence, and DB.
+      // Never revert backward to yesterday's DB location when a phone locks and Presence drops!
+      const cachedLoc = lastSeenLocsRef.current.get(s.id) || (s.employeeId ? lastSeenLocsRef.current.get(s.employeeId) : null);
+      const dbLoc = s.current_location || s.currentLocation || null;
+      const newestRawLoc = pickNewestLocation(
+        s.id === user.id ? currentLocation : null,
+        presence?.location,
+        cachedLoc,
+        dbLoc
+      );
+
+      // Only show locations from today's shift (within 12h or today's Maldives date) on the live map & cards;
+      // yesterday's stale DB location (e.g. from home) is excluded so it never misleads supervisors.
+      const isFreshLoc = newestRawLoc && (hasLivePresence || s.id === user.id || isLocationFreshForShift(newestRawLoc, nowMs, todayStr));
+      const loc = isFreshLoc
         ? {
-            ...rawLoc,
-            zone: detectAirportZone(rawLoc.lat, rawLoc.lng),
-            inside_airport: isInsideVelana(rawLoc.lat, rawLoc.lng),
+            ...newestRawLoc,
+            zone: detectAirportZone(newestRawLoc.lat, newestRawLoc.lng),
+            inside_airport: isInsideVelana(newestRawLoc.lat, newestRawLoc.lng),
           }
-        : rawLoc;
+        : null;
 
       // Determine latest active timestamp across presence, DB fields, and today's completed flight logs
       let latestActiveTimestamp = lastActive || s.last_login_at || s.lastLoginAt || null;
@@ -405,18 +586,14 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       let timeSince = '';
       let lastOnlineText = '';
 
-      if (presence) {
-        timeSince = 'Active now';
-        lastOnlineText = 'Active now';
-      } else if (s.id === user.id) {
+      if (hasLivePresence || s.id === user.id) {
         timeSince = 'Active now';
         lastOnlineText = 'Active now';
       } else if (latestActiveTimestamp) {
-        const diffMs = serverTimeService.getServerEpochMs() - new Date(latestActiveTimestamp).getTime();
+        const diffMs = Math.max(0, nowMs - new Date(latestActiveTimestamp).getTime());
         const diffMins = Math.floor(diffMs / 60000);
-        if (diffMins < 2) {
-          timeSince = 'Active now';
-          lastOnlineText = 'Active now';
+        if (diffMins < 1) {
+          timeSince = 'Just now';
         } else if (diffMins < 60) {
           timeSince = `${diffMins}m ago`;
         } else {
@@ -431,20 +608,28 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       return {
         ...s,
         liveStatus,
+        hasLivePresence,
         activeJob,
         activeVehicle,
-        // Equipment the person is operating: live scan claim (presence) > own claim > current job's unit
+        // Equipment the person is operating: live scan claim (presence) > own claim > DB vehicle > active job
+        // Keeping the DB fallback ensures the unit stays visible at its last known spot (marked stale after 3 min)
+        // if the operator locks their phone and Realtime Presence momentarily drops.
         claimedVehicleId:
-          (presence ? (presence.vehicleId || null) : null) ||
+          (hasLivePresence ? (presence.vehicleId || null) : null) ||
           (s.id === user.id ? myClaimedEq : null) ||
+          (s.currentVehicleId || s.current_vehicle_id || null) ||
           (liveStatus === 'ON_JOB' ? (activeJob?.vehicleId || null) : null),
         claimedVehicleAt:
-          (presence?.vehicleId ? (presence.vehicleClaimedAt || presence.lastActive || null) : null) ||
+          (hasLivePresence && presence?.vehicleId ? (presence.vehicleClaimedAt || presence.lastActive || null) : null) ||
           (s.id === user.id && myClaimedEq ? getClaimedAt(user.id) : null) ||
+          s.last_active_at ||
+          s.lastActiveAt ||
           null,
         claimedFromScan: Boolean(
-          (presence && presence.vehicleId) ||
-          (s.id === user.id && myClaimedEq)
+          (hasLivePresence && presence.vehicleId) ||
+          (s.id === user.id && myClaimedEq) ||
+          s.currentVehicleId ||
+          s.current_vehicle_id
         ),
         completedJobsTodayCount,
         totalVolumeToday: totalVolumeLitersToday,
@@ -453,7 +638,13 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
         lastOnlineText
       };
     });
-  }, [remoteStaffList, staff, flightJobs, equipment, allFlightLogs, onlinePresenceMap, user.id, currentLocation, currentUserStatus, myClaimedEq]);
+  }, [remoteStaffList, staff, flightJobs, equipment, allFlightLogs, onlinePresenceMap, user.id, currentLocation, currentUserStatus, myClaimedEq, nowTick]);
+
+  // Keep the open dossier modal synced with live status & location updates
+  const activeSelectedStaff = useMemo(() => {
+    if (!selectedStaff) return null;
+    return enrichedStaff.find((x: any) => x.id === selectedStaff.id) || selectedStaff;
+  }, [enrichedStaff, selectedStaff]);
 
   // Load shift briefing data for selected shift (Morning, Evening, Night)
   useEffect(() => {
@@ -900,9 +1091,8 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
             </div>
           </div>
 
-          {/* Quick status actions with clear active distinguishability */}
+          {/* Quick status actions */}
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <EquipmentClaimButton user={user} />
             <button
               type="button"
               onClick={() => handleSelfStatusChange('ONLINE')}
@@ -914,18 +1104,6 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
             >
               <div className={`w-2 h-2 rounded-full ${currentUserStatus !== 'ON_BREAK' ? 'bg-white animate-pulse' : 'bg-emerald-500/50'}`}></div>
               Available
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelfStatusChange('ON_BREAK')}
-              className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
-                currentUserStatus === 'ON_BREAK'
-                  ? 'bg-amber-500 text-slate-950 font-black shadow-md ring-2 ring-amber-400/40 hover:bg-amber-400'
-                  : 'bg-surface-container-high/40 hover:bg-surface-container text-on-surface-dim hover:text-on-surface border border-outline font-bold'
-              }`}
-            >
-              <Coffee className={`w-3.5 h-3.5 ${currentUserStatus === 'ON_BREAK' ? 'text-slate-950' : 'opacity-60'}`} />
-              Break
             </button>
             <button
               type="button"
@@ -947,7 +1125,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
               }`}
             >
               <Navigation className={`w-3.5 h-3.5 ${justEnabledGps ? 'animate-spin' : ''}`} />
-              {isTrackingLocation ? 'GPS Tracking Active' : 'Enable GPS'}
+              {isTrackingLocation ? 'GPS Active' : 'Enable GPS'}
             </button>
           </div>
         </div>
@@ -1074,6 +1252,25 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                       </div>
                     </div>
                   </div>
+                  {isSupervisorOrAdmin && s.liveStatus !== 'ON_JOB' && (
+                    <button
+                      type="button"
+                      disabled={updatingBreakId === s.id}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleStaffBreak(s);
+                      }}
+                      title={s.liveStatus === 'ON_BREAK' ? 'End break (return to Available)' : 'Set staff status to On Break'}
+                      className={`shrink-0 px-2 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider border transition-all flex items-center gap-1 cursor-pointer active:scale-95 disabled:opacity-50 ${
+                        s.liveStatus === 'ON_BREAK'
+                          ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm hover:bg-amber-400'
+                          : 'bg-surface-dim text-on-surface-dim border-outline hover:border-amber-500/50 hover:text-amber-500'
+                      }`}
+                    >
+                      <Coffee className="w-3 h-3" />
+                      <span>{s.liveStatus === 'ON_BREAK' ? 'On Break' : 'Break'}</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Status Specific Content */}
@@ -1115,9 +1312,9 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                   <div className="flex items-center justify-between text-[9px] text-on-surface-dim pt-2 border-t border-outline">
                     <span className="flex items-center gap-1.5 truncate pr-2">
                       <Clock className="w-3 h-3 text-on-surface-dim/70 shrink-0" />
-                      {s.liveStatus === 'ONLINE' || s.liveStatus === 'ON_JOB' ? (
+                      {(s.hasLivePresence || s.id === user.id) && (s.liveStatus === 'ONLINE' || s.liveStatus === 'ON_JOB') ? (
                         <span className="text-emerald-500 font-bold">Active now</span>
-                      ) : s.lastOnlineText && s.lastOnlineText !== 'Offline' ? (
+                      ) : s.lastOnlineText && s.lastOnlineText !== 'Offline' && s.lastOnlineText !== 'Active now' ? (
                         <span className="truncate">Last online: <strong className="text-on-surface font-mono font-bold">{s.lastOnlineText}</strong></span>
                       ) : (
                         <span>{s.timeSince || 'Offline'}</span>
@@ -1135,31 +1332,34 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       {/* ─────────────────────────────────────────────────────────────────
           INDIVIDUAL STAFF DOSSIER & TRACKING INSPECTOR MODAL
          ───────────────────────────────────────────────────────────────── */}
-      {selectedStaff && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200" onClick={() => setSelectedStaff(null)}>
+      {activeSelectedStaff && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setSelectedStaff(null); }}
+        >
           <div className="bg-surface border border-outline rounded-[32px] w-full max-w-lg overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]" onClick={e => e.stopPropagation()}>
             
             {/* Modal Header */}
             <div className="p-5 border-b border-outline bg-surface-dim/40 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="relative">
-                  {selectedStaff.avatar ? (
-                    <img src={selectedStaff.avatar} alt="" className="w-12 h-12 rounded-2xl border border-outline object-cover" />
+                  {activeSelectedStaff.avatar ? (
+                    <img src={activeSelectedStaff.avatar} alt="" className="w-12 h-12 rounded-2xl border border-outline object-cover" />
                   ) : (
                     <div className="w-12 h-12 rounded-2xl bg-primary/10 flex items-center justify-center text-primary font-black text-sm border border-primary/20">
-                      {selectedStaff.employeeId?.replace('A-', '') || 'ST'}
+                      {activeSelectedStaff.employeeId?.replace('A-', '') || 'ST'}
                     </div>
                   )}
-                  <div className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-surface ${getStatusColor(selectedStaff.liveStatus)}`}></div>
+                  <div className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-surface ${getStatusColor(activeSelectedStaff.liveStatus)}`}></div>
                 </div>
                 <div>
                   <h3 className="font-black text-base uppercase text-on-surface tracking-tight leading-tight">
-                    {selectedStaff.name}
+                    {activeSelectedStaff.name}
                   </h3>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-xs text-on-surface-dim font-mono">{selectedStaff.employeeId}</span>
+                    <span className="text-xs text-on-surface-dim font-mono">{activeSelectedStaff.employeeId}</span>
                     <span className="text-[9px] px-2 py-0.5 rounded bg-surface border border-outline uppercase font-bold text-on-surface-dim">
-                      {selectedStaff.designation || selectedStaff.role.replace(/_/g, ' ')}
+                      {activeSelectedStaff.designation || activeSelectedStaff.role.replace(/_/g, ' ')}
                     </span>
                   </div>
                 </div>
@@ -1183,18 +1383,33 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                     Live Duty Status
                   </span>
                   <div className="flex items-center gap-2">
-                    <div className={`w-2.5 h-2.5 rounded-full ${getStatusColor(selectedStaff.liveStatus)}`}></div>
+                    <div className={`w-2.5 h-2.5 rounded-full ${getStatusColor(activeSelectedStaff.liveStatus)}`}></div>
                     <span className="text-xs font-black text-on-surface uppercase">
-                      {selectedStaff.liveStatus.replace('_', ' ')}
+                      {activeSelectedStaff.liveStatus.replace('_', ' ')}
                     </span>
                   </div>
                   <span className="text-[9px] text-on-surface-dim block mt-1">
-                    {selectedStaff.liveStatus === 'ONLINE' || selectedStaff.liveStatus === 'ON_JOB' 
-                      ? 'Active now' 
-                      : selectedStaff.lastOnlineText && selectedStaff.lastOnlineText !== 'Offline'
-                        ? `Last online: ${selectedStaff.lastOnlineText}` 
-                        : (selectedStaff.timeSince || 'Offline')}
+                    {(activeSelectedStaff.hasLivePresence || activeSelectedStaff.id === user.id) && (activeSelectedStaff.liveStatus === 'ONLINE' || activeSelectedStaff.liveStatus === 'ON_JOB')
+                      ? 'Active now'
+                      : activeSelectedStaff.lastOnlineText && activeSelectedStaff.lastOnlineText !== 'Offline' && activeSelectedStaff.lastOnlineText !== 'Active now'
+                        ? `Last online: ${activeSelectedStaff.lastOnlineText}`
+                        : (activeSelectedStaff.timeSince || 'Offline')}
                   </span>
+                  {isSupervisorOrAdmin && activeSelectedStaff.liveStatus !== 'ON_JOB' && (
+                    <button
+                      type="button"
+                      disabled={updatingBreakId === activeSelectedStaff.id}
+                      onClick={() => handleToggleStaffBreak(activeSelectedStaff)}
+                      className={`mt-2 w-full py-1.5 px-2.5 rounded-xl text-[9px] font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50 ${
+                        activeSelectedStaff.liveStatus === 'ON_BREAK'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/25'
+                          : 'bg-amber-500/15 text-amber-400 border-amber-500/35 hover:bg-amber-500/25'
+                      }`}
+                    >
+                      <Coffee className="w-3 h-3" />
+                      <span>{activeSelectedStaff.liveStatus === 'ON_BREAK' ? 'End Break' : 'Set On Break'}</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="p-3 bg-surface-dim rounded-2xl border border-outline">
@@ -1202,76 +1417,80 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
                     Shift Activity Today
                   </span>
                   <div className="flex items-baseline gap-1">
-                    <span className="text-lg font-black text-on-surface">{selectedStaff.completedJobsTodayCount}</span>
+                    <span className="text-lg font-black text-on-surface">{activeSelectedStaff.completedJobsTodayCount}</span>
                     <span className="text-[10px] text-on-surface-dim font-bold">flights completed</span>
                   </div>
                   <span className="text-[9px] text-primary font-mono font-bold block mt-0.5">
-                    {selectedStaff.totalVolumeToday.toLocaleString()} LITRES dispensed
+                    {activeSelectedStaff.totalVolumeToday.toLocaleString()} LITRES dispensed
                   </span>
                 </div>
               </div>
 
               {/* Airfield Positioning Section */}
-              {selectedStaff.current_location ? (
+              {activeSelectedStaff.current_location ? (
                 <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl">
                   <div className="flex items-center justify-between text-emerald-500 text-[10px] font-black uppercase tracking-wider mb-2">
                     <span className="flex items-center gap-1.5">
-                      <Navigation className="w-3.5 h-3.5" /> Live Airfield Location
+                      <Navigation className="w-3.5 h-3.5" /> {activeSelectedStaff.hasLivePresence || activeSelectedStaff.id === user.id ? 'Live Airfield Location' : 'Last Known Shift Location'}
                     </span>
-                    {selectedStaff.current_location.inside_airport === false ? (
+                    {activeSelectedStaff.current_location.inside_airport === false ? (
                       <span className="bg-amber-500/20 text-amber-500 px-2 py-0.5 rounded text-[8.5px]">Outside Velana</span>
                     ) : (
                       <span className="bg-emerald-500/20 px-2 py-0.5 rounded text-[8.5px]">Inside Velana</span>
                     )}
                   </div>
                   <p className="text-xs font-black text-on-surface uppercase mb-1">
-                    {selectedStaff.current_location.zone || 'Velana Airfield'}
+                    {activeSelectedStaff.current_location.zone || 'Velana Airfield'}
                   </p>
                   <div className="flex items-center justify-between text-[9px] text-on-surface-dim font-mono">
                     <span>
-                      {selectedStaff.current_location.lat?.toFixed(4)}, {selectedStaff.current_location.lng?.toFixed(4)}
+                      {activeSelectedStaff.current_location.lat?.toFixed(4)}, {activeSelectedStaff.current_location.lng?.toFixed(4)}
                     </span>
-                    <span>Accuracy: ±{selectedStaff.current_location.accuracy || 5}m{selectedStaff.current_location.trusted === false ? ' (weak)' : ''}</span>
+                    <span>Accuracy: ±{activeSelectedStaff.current_location.accuracy || 5}m{activeSelectedStaff.current_location.trusted === false ? ' (weak)' : ''}</span>
                   </div>
                   <div className="mt-3">
-                    <AirfieldMiniMap staff={filteredStaff} selectedId={selectedStaff.id} />
+                    <AirfieldMiniMap staff={filteredStaff} selectedId={activeSelectedStaff.id} />
                   </div>
                 </div>
               ) : (
                 <div className="p-3 bg-surface-dim/40 border border-dashed border-outline rounded-2xl text-center text-[10px] font-bold text-on-surface-dim opacity-60">
-                  Airfield location not shared by staff member yet
+                  Airfield location not shared for today's shift yet
                 </div>
               )}
 
               {/* Current Active Assignment */}
-              {selectedStaff.activeJob && selectedStaff.liveStatus === 'ON_JOB' ? (
+              {activeSelectedStaff.activeJob && activeSelectedStaff.liveStatus === 'ON_JOB' ? (
                 <div className="p-4 bg-blue-500/10 border border-blue-500/30 rounded-2xl">
                   <div className="flex items-center justify-between text-blue-500 text-[10px] font-black uppercase tracking-wider mb-2">
                     <span className="flex items-center gap-1.5"><Radio className="w-3.5 h-3.5 animate-pulse" /> Active Refueling Job</span>
-                    <span>Status: {selectedStaff.activeJob.status}</span>
+                    <span>Status: {activeSelectedStaff.activeJob.status}</span>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
                       <span className="text-[9px] text-on-surface-dim block uppercase">Flight</span>
-                      <span className="font-black text-on-surface">{selectedStaff.activeJob.flightNumber}</span>
+                      <span className="font-black text-on-surface">{activeSelectedStaff.activeJob.flightNumber}</span>
                     </div>
                     <div>
                       <span className="text-[9px] text-on-surface-dim block uppercase">Stand / Bay</span>
-                      <span className="font-black text-on-surface">{selectedStaff.activeJob.stand || 'Stand ?'}</span>
+                      <span className="font-black text-on-surface">{activeSelectedStaff.activeJob.stand || 'Stand ?'}</span>
                     </div>
                     <div>
                       <span className="text-[9px] text-on-surface-dim block uppercase">Aircraft Reg</span>
-                      <span className="font-mono font-bold text-on-surface">{selectedStaff.activeJob.aircraftReg || 'N/A'}</span>
+                      <span className="font-mono font-bold text-on-surface">{activeSelectedStaff.activeJob.aircraftReg || 'N/A'}</span>
                     </div>
                     <div>
                       <span className="text-[9px] text-on-surface-dim block uppercase">Vehicle Assigned</span>
-                      <span className="font-bold text-blue-500">{selectedStaff.activeVehicle?.name || selectedStaff.activeJob.vehicleId || 'N/A'}</span>
+                      <span className="font-bold text-blue-500">{activeSelectedStaff.activeVehicle?.name || activeSelectedStaff.activeJob.vehicleId || 'N/A'}</span>
                     </div>
                   </div>
                 </div>
               ) : (
                 <div className="p-3 bg-surface-dim/60 border border-dashed border-outline rounded-2xl text-center text-xs text-on-surface-dim">
-                  Currently available — no active flight refueling assignment
+                  {activeSelectedStaff.liveStatus === 'OFFLINE'
+                    ? 'Currently offline — no active flight refueling assignment'
+                    : activeSelectedStaff.liveStatus === 'ON_BREAK'
+                      ? 'Currently on break — no active flight refueling assignment'
+                      : 'Currently available — no active flight refueling assignment'}
                 </div>
               )}
 

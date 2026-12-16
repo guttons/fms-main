@@ -38,7 +38,9 @@ export const EquipmentQrLabels: React.FC<Props> = ({ isOpen, onClose, equipment 
   const [lib, setLib] = useState<{ fn: any } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const units = useMemo(
-    () => (equipment || []).filter(e => /^(RF|HD|DT|HS)/i.test(e.id)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
+    () => (equipment || [])
+      .filter(e => /^(RF|HD)/i.test(e.id))
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })),
     [equipment]
   );
 

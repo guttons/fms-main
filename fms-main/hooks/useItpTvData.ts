@@ -51,6 +51,8 @@ export interface TvIntlFlight {
   dispatchStatus: 'REQUEST_FUELING' | 'NO_FUEL' | null;
   dispatchAcked: boolean;
   dispatchTime: string;
+  dispatchAckTime: string;
+  frtFor?: string;
   isAdhoc: boolean;
   volumeUplifted?: number;
   remarks: string;
@@ -75,6 +77,8 @@ export interface TvDomFlight {
   fidsStatus: string;
   dispatchStatus: 'REQUEST_FUELING' | 'NO_FUEL' | null;
   dispatchAcked: boolean;
+  dispatchTime: string;
+  dispatchAckTime: string;
   volumeUplifted?: number;
 }
 
@@ -418,6 +422,7 @@ export function useItpTvData(
         vehicleId: rawJ?.vehicleId || liveJ?.vehicleId || item.vehicleId || prev.vehicleId || '',
         fidsStatus: extDep?.status || item.fidsStatus || liveJ?.fidsStatus || prev.fidsStatus || '',
         jobStatus: rawJ?.status || liveJ?.status || item.status || prev.jobStatus || 'PENDING',
+        frtFor: formatTimeHHMM(rawJ?.frtFor || liveJ?.frtFor || item.frtFor || prev.frtFor || rawJ?.frtAirline || liveJ?.frtAirline || rawJ?.frtAocc || liveJ?.frtAocc),
         remarks: cleanRemarks(rawJ?.remarks || liveJ?.remarks || item.remarks || prev.remarks),
         isAdhoc: isAdhocFlag || isAdhocCheck(item) || prev.isAdhoc || false,
       };
@@ -509,6 +514,8 @@ export function useItpTvData(
           dispatchStatus: ds.dispatchStatus,
           dispatchAcked: ds.isDispatchAcknowledged,
           dispatchTime: ds.dispatchRequestedTime,
+          dispatchAckTime: ds.dispatchAcknowledgedTime,
+          frtFor: f.frtFor || undefined,
           isAdhoc: !!f.isAdhoc,
           volumeUplifted: isLogDone ? log?.volume : undefined,
           remarks: f.remarks || '',
@@ -614,6 +621,8 @@ export function useItpTvData(
           fidsStatus: fidsUp,
           dispatchStatus: ds.dispatchStatus,
           dispatchAcked: ds.isDispatchAcknowledged,
+          dispatchTime: ds.dispatchRequestedTime,
+          dispatchAckTime: ds.dispatchAcknowledgedTime,
           volumeUplifted: isLogDone ? log?.volume : undefined,
         };
       })

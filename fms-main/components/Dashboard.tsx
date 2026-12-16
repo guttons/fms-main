@@ -17,6 +17,7 @@ import { TankStatusGrid } from './TankStatusGrid';
 import { StockIcon } from './StockIcon';
 import { serverTimeService } from '../services/serverTimeService';
 import { getClaimedEquipmentId } from '../services/equipmentClaimService';
+import { EquipmentClaimButton } from './EquipmentClaimButton';
 import { useServerClock } from '../hooks/useServerClock';
 import { cleanAircraftTypeName } from '../services/aircraftLookupService';
 import { useSlidingPill } from '../hooks/useSlidingPill';
@@ -3034,12 +3035,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                 <h3 className="text-lg font-black text-on-surface tracking-tight">{equipPickerJob.flightNumber}</h3>
                 <p className="text-[11px] text-on-surface-dim font-bold mt-0.5">{equipPickerJob.aircraftReg && equipPickerJob.aircraftReg !== '8Q-TBA' && !equipPickerJob.aircraftReg.startsWith('8Q-DOM') ? `${equipPickerJob.aircraftReg} • ` : ''}{equipPickerJob.stand}</p>
               </div>
-              <button
-                onClick={() => setEquipPickerJob(null)}
-                className="w-11 h-11 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                <EquipmentClaimButton
+                  user={user}
+                  iconOnly
+                  className="w-11 h-11"
+                  onClaimed={(eqId) => setEquipPickerSelected(eqId)}
+                />
+                <button
+                  onClick={() => setEquipPickerJob(null)}
+                  className="w-11 h-11 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             {/* Equipment List */}
@@ -3064,11 +3073,30 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                 .map(eq => {
                   const isRfJob = equipPickerJob?.equipmentUsage?.toUpperCase() === 'REFUELLER' || equipPickerJob?.isDomestic || isDomesticFlight(equipPickerJob);
                   const isActuallyInUse = eq.status === EqStatus.IN_USE;
-                  const activeJob = isActuallyInUse 
+                  const isMaint = eq.status === EqStatus.MAINTENANCE;
+                  const isOos = eq.status === EqStatus.OUT_OF_SERVICE;
+                  const activeJob = isActuallyInUse
                     ? (flightJobs || []).find(fj => fj.status === 'IN_PROGRESS' && fj.vehicleId?.toUpperCase() === eq.id.toUpperCase() && fj.flightNumber !== equipPickerJob?.flightNumber)
                     : null;
                   const isSelected = equipPickerSelected === eq.id;
-                  const isDisabled = !isRfJob && eq.status !== EqStatus.AVAILABLE && !!activeJob;
+                  const isDisabled = !isRfJob && (isMaint || isOos || (isActuallyInUse && !!activeJob));
+
+                  const statusLabel = isMaint
+                    ? 'Maintenance'
+                    : isOos
+                      ? 'Out of Service'
+                      : activeJob
+                        ? `In Use: ${activeJob.flightNumber}`
+                        : isActuallyInUse
+                          ? 'In Use'
+                          : 'Available';
+                  const statusClass = isMaint
+                    ? 'text-amber-500'
+                    : isOos
+                      ? 'text-error'
+                      : activeJob || isActuallyInUse
+                        ? 'text-error animate-pulse'
+                        : 'text-success';
 
                   return (
                     <button
@@ -3103,8 +3131,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                         ) : (
                           <>
                             <p className="text-[10px] text-on-surface-dim font-bold opacity-60 uppercase tracking-widest">Status</p>
-                            <p className={`text-sm font-black font-mono ${activeJob ? 'text-error animate-pulse' : 'text-success'}`}>
-                              {activeJob ? `In Use: ${activeJob.flightNumber}` : 'Available'}
+                            <p className={`text-sm font-black font-mono ${statusClass}`}>
+                              {statusLabel}
                             </p>
                           </>
                         )}

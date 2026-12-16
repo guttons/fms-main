@@ -101,14 +101,14 @@ const formatDesignation = (s: any): string => {
   return 'Staff';
 };
 
-const makeStaffIcon = (s: any, stale: boolean, inside: boolean, selected: boolean) =>
+const makeStaffIcon = (s: any, stale: boolean, inside: boolean, selected: boolean, itemKey: string) =>
   L.divIcon({
     className: 'fms-staff-pin',
     iconSize: [selected ? 38 : 30, selected ? 38 : 30],
     iconAnchor: [selected ? 19 : 15, selected ? 19 : 15],
-    html: `<div style="width:100%;height:100%;border-radius:50%;background:${colorFor(s, stale, inside)};border:2px solid #fff;
+    html: `<div data-fms-key="${escapeHtml(itemKey)}" style="width:100%;height:100%;border-radius:50%;background:${colorFor(s, stale, inside)};border:2px solid #fff;
       display:flex;align-items:center;justify-content:center;color:#fff;font:800 ${selected ? 12 : 10}px sans-serif;
-      cursor:pointer;box-shadow:0 0 0 ${selected ? 4 : 0}px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.55)">${escapeHtml(initials(s.name))}</div>`,
+      cursor:pointer;pointer-events:auto;box-shadow:0 0 0 ${selected ? 4 : 0}px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.55)">${escapeHtml(initials(s.name))}</div>`,
   });
 
 const makeZoneLabelIcon = (label: string, compact = false) =>
@@ -165,40 +165,56 @@ const declutter = <T extends { lat: number; lng: number }>(items: T[], minDistM 
   });
 };
 
-const makeEquipmentIcon = (eqId: string, color: string, stale: boolean, outside: boolean, selected: boolean, crewCount: number) =>
-  L.divIcon({
+const makeEquipmentIcon = (eqId: string, color: string, stale: boolean, outside: boolean, selected: boolean, _crewCount: number, itemKey: string) => {
+  const isRf = /^RF/i.test(eqId);
+  return L.divIcon({
     className: 'fms-eq-pin',
     iconSize: [0, 0],
     iconAnchor: [0, 0],
-    html: `<div style="position:relative;display:inline-flex;align-items:center;gap:5px;transform:translate(-50%,-50%);
-      white-space:nowrap;padding:3px 8px 3px 6px;border-radius:7px;cursor:pointer;
+    html: `<div data-fms-key="${escapeHtml(itemKey)}" style="position:relative;display:inline-flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);
+      white-space:nowrap;padding:3px 9px;border-radius:${isRf ? '999px' : '7px'};cursor:pointer;pointer-events:auto;
       background:${stale ? '#475569' : color};color:#fff;
       border:2px ${outside ? 'dashed #ef4444' : 'solid #fff'};
-      font:900 10.5px/1.1 ui-sans-serif,system-ui,sans-serif;letter-spacing:0.06em;
+      font:900 10.5px/1.15 ui-sans-serif,system-ui,sans-serif;letter-spacing:0.06em;
       box-shadow:0 0 0 ${selected ? 4 : 0}px rgba(255,255,255,.4),0 2px 7px rgba(0,0,0,.6);
       text-shadow:0 1px 2px rgba(0,0,0,.55)">
-      <span style="font-size:11px">⛽</span>${escapeHtml(eqId)}
-      ${crewCount > 1 ? `<span style="background:#0f172a;border-radius:9px;padding:0 5px;font-size:9px;border:1px solid rgba(255,255,255,.7)">${crewCount}</span>` : ''}
+      <span>${escapeHtml(eqId)}</span>
     </div>`,
   });
+};
 
 const buildEquipmentTooltipHtml = (unit: any, zone: string, loc: any, ageTxt: string) => {
   const eq = unit.eq;
-  const crewHtml = unit.crew.map((c: any, idx: number) => `
+  const isRf = /^RF/i.test(eq.id);
+  const crewHtml = unit.crew.map((c: any) => `
     <div style="margin-top:2px">
       <span style="font-weight:800;color:#f8fafc;text-transform:uppercase;font-size:10.5px">${escapeHtml(c.name)}</span>
       <span style="color:#38bdf8;font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:0.04em"> · ${escapeHtml(formatDesignation(c))}</span>
-      ${idx > 0 ? `<span style="margin-left:4px;padding:0 4px;border-radius:4px;background:rgba(59,130,246,.22);color:#93c5fd;font-size:8px;font-weight:800;text-transform:uppercase">Job crew</span>` : ''}
     </div>`).join('');
-  const fuel = eq.maxCapacity > 0
-    ? `<div style="color:#cbd5e1;font-size:9.5px;margin-top:2px">Fuel: <b style="color:#f8fafc">${Math.round(eq.currentVolume || 0).toLocaleString()}</b> / ${Math.round(eq.maxCapacity).toLocaleString()} L
-         (${Math.round(((eq.currentVolume || 0) / eq.maxCapacity) * 100)}%)</div>`
+
+  let fuel = '';
+  if (isRf) {
+    const vol = Math.max(0, Math.round(Number(eq.currentVolume || 0)));
+    const cap = Math.max(0, Math.round(Number(eq.maxCapacity || 0)));
+    const pct = cap > 0 ? Math.min(100, Math.round((vol / cap) * 100)) : null;
+    const barColor = pct === null ? '#38bdf8' : pct <= 20 ? '#ef4444' : pct <= 45 ? '#f59e0b' : '#10b981';
+    fuel = `<div style="margin-top:5px;padding:4px 6px;border-radius:6px;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.22)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:9.5px">
+        <span style="color:#94a3b8;font-weight:800;text-transform:uppercase;letter-spacing:0.05em">Balance</span>
+        <span style="color:#f8fafc;font-weight:900">${vol.toLocaleString()} L${cap > 0 ? ` <span style="color:#94a3b8;font-weight:700">/ ${cap.toLocaleString()} L (${pct}%)</span>` : ''}</span>
+      </div>
+      ${pct !== null ? `<div style="margin-top:3px;height:4px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden"><div style="width:${pct}%;height:100%;background:${barColor};border-radius:999px"></div></div>` : ''}
+    </div>`;
+  }
+
+  const cleanStand = unit.job?.stand && !['---', 'TBA', ''].includes(String(unit.job.stand).trim().toUpperCase())
+    ? String(unit.job.stand).trim()
     : '';
   const job = unit.job
     ? `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:rgba(59,130,246,.18);border:1px solid rgba(59,130,246,.45);font-size:9.5px;color:#bfdbfe">
-         ✈ <b>${escapeHtml(unit.job.flightNumber || '')}</b>${unit.job.stand ? ' · Stand ' + escapeHtml(unit.job.stand) : ''}</div>`
+         ✈ <b>${escapeHtml(unit.job.flightNumber || '')}</b>${cleanStand ? ' · Stand ' + escapeHtml(cleanStand) : ''}</div>`
     : '';
-  return `<div style="font-family:ui-sans-serif,system-ui,sans-serif;min-width:190px;line-height:1.35">
+  return `<div style="font-family:ui-sans-serif,system-ui,sans-serif;min-width:195px;line-height:1.35">
     <div style="display:flex;align-items:center;gap:6px">
       <span style="font-weight:900;font-size:12px;letter-spacing:0.05em;color:${unit.color}">${escapeHtml(eq.id)}</span>
       <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:#94a3b8">${escapeHtml(eq.type || '')} · ${escapeHtml(eq.status || '')}</span>
@@ -325,8 +341,41 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJob
 
     setTimeout(() => map.invalidateSize(), 200);
     const t = setInterval(() => setTick(n => n + 1), 30000); // refresh stale state
+
+    // Delegated capture-phase listener on the map container: stops pointerdown/mousedown/touchstart
+    // BEFORE Leaflet's Draggable can start panning the map, and opens the dossier cleanly on click.
+    const container = elRef.current;
+    const onCaptureBlockDrag = (e: Event) => {
+      const target = (e.target as HTMLElement | null)?.closest?.('[data-fms-key]') as HTMLElement | null;
+      if (target) {
+        e.stopPropagation();
+        if (e.type === 'mousedown') e.preventDefault();
+      }
+    };
+    const onCaptureClick = (e: MouseEvent) => {
+      const target = (e.target as HTMLElement | null)?.closest?.('[data-fms-key]') as HTMLElement | null;
+      const key = target?.getAttribute('data-fms-key');
+      if (!key) return;
+      const entry = markerMapRef.current.get(key);
+      if (entry) {
+        e.stopPropagation();
+        e.preventDefault();
+        entry.marker.closeTooltip?.();
+        // Defer to next tick so the browser's click cycle completes cleanly before modal mounts
+        setTimeout(() => entry.openDossier(), 0);
+      }
+    };
+    container.addEventListener('pointerdown', onCaptureBlockDrag, true);
+    container.addEventListener('mousedown', onCaptureBlockDrag, true);
+    container.addEventListener('touchstart', onCaptureBlockDrag, true);
+    container.addEventListener('click', onCaptureClick, true);
+
     return () => {
       clearInterval(t);
+      container.removeEventListener('pointerdown', onCaptureBlockDrag, true);
+      container.removeEventListener('mousedown', onCaptureBlockDrag, true);
+      container.removeEventListener('touchstart', onCaptureBlockDrag, true);
+      container.removeEventListener('click', onCaptureClick, true);
       markerMapRef.current.clear();
       map.remove();
       mapRef.current = null;
@@ -476,17 +525,14 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJob
       const el = item.marker.getElement?.();
       if (!el || el.dataset.fmsBound === '1') return;
       el.dataset.fmsBound = '1';
-      let downX = 0, downY = 0;
-      el.addEventListener('pointerdown', (e: PointerEvent) => {
-        downX = e.clientX;
-        downY = e.clientY;
+      // Prevent Leaflet map drag / leaflet-rotate from swallowing clicks on the pin,
+      // and open the dossier on the actual 'click' event (NOT 'pointerup', which would
+      // mount the modal backdrop before the browser's 'click' fires and immediately close it!).
+      L.DomEvent.disableClickPropagation(el);
+      el.addEventListener('click', (e: MouseEvent) => {
         e.stopPropagation();
-      });
-      el.addEventListener('pointerup', (e: PointerEvent) => {
-        if (Math.hypot(e.clientX - downX, e.clientY - downY) <= 10) {
-          e.stopPropagation();
-          item.openDossier();
-        }
+        item.marker.closeTooltip?.();
+        item.openDossier();
       });
     };
 
@@ -512,8 +558,8 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJob
         ? `${color}|${stale ? 1 : 0}|${inside ? 1 : 0}|${selected ? 1 : 0}|${it.crew.length}|${it.eq.id}`
         : `${color}|${selected ? 1 : 0}|${initials(subject.name)}`;
       const makeIcon = () => isUnit
-        ? makeEquipmentIcon(it.eq.id, color, stale, !inside, selected, it.crew.length)
-        : makeStaffIcon(subject, stale, inside, selected);
+        ? makeEquipmentIcon(it.eq.id, color, stale, !inside, selected, it.crew.length, it.key)
+        : makeStaffIcon(subject, stale, inside, selected, it.key);
 
       let entry = existing.get(it.key);
       if (!entry) {
@@ -526,7 +572,11 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJob
           interactive: false,
         }).addTo(group);
 
-        const marker = L.marker(ll, { icon: makeIcon(), zIndexOffset: isUnit ? (selected ? 1200 : 300) : (selected ? 1000 : 100) });
+        const marker = L.marker(ll, {
+          icon: makeIcon(),
+          keyboard: false,
+          zIndexOffset: isUnit ? (selected ? 1200 : 300) : (selected ? 1000 : 100),
+        });
         marker.bindTooltip(tooltipHtml, {
           direction: 'top',
           offset: isUnit ? [0, -14] : [0, -16],
@@ -620,6 +670,7 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJob
           padding: 7px 10px;
           color: #f8fafc;
           box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+          pointer-events: none !important;
         }
         .fms-staff-tooltip.leaflet-tooltip-top::before {
           border-top-color: rgba(10, 18, 32, 0.96);

@@ -8,7 +8,7 @@ import { flightRadarService } from '../services/flightRadarService';
 import { getWatchedFlightIds, saveWatchedFlightIds } from '../services/watchedFlightsService';
 import { equipmentBadgeClass, equipmentDotClass, getEquipmentHexColor } from '../utils/equipmentColors';
 import { EquipmentClaimButton } from './EquipmentClaimButton';
-import { CLAIMED_EVENT, getClaimedEquipmentId } from '../services/equipmentClaimService';
+import { CLAIMED_EVENT, getClaimedEquipmentId, useClaimedEquipmentId } from '../services/equipmentClaimService';
 import { useNotification } from '../context/NotificationContext';
 
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -133,7 +133,9 @@ const MobileHeader: React.FC<{
     fuelRates?: FuelRateRecord[],
     onEditActiveAircraft?: () => void,
     onEditActiveStand?: () => void
-}> = ({ user, isOnline, activeFlight, selectedVehicleId, setSelectedVehicleId, equipment, paymentType, setPaymentType, cashRate, setCashRate, cashCurrency = 'USD', setCashCurrency, fuelRates = [], onEditActiveAircraft, onEditActiveStand }) => (
+}> = ({ user, isOnline, activeFlight, selectedVehicleId, setSelectedVehicleId, equipment, paymentType, setPaymentType, cashRate, setCashRate, cashCurrency = 'USD', setCashCurrency, fuelRates = [], onEditActiveAircraft, onEditActiveStand }) => {
+  const claimedEqId = useClaimedEquipmentId(user.id);
+  return (
   <div className="bg-surface text-on-surface p-4 border-b border-outline sticky top-0 z-30 transition-colors shadow-sm flex items-center justify-between gap-3 overflow-hidden">
       <div className="flex items-center flex-1 min-w-0">
           <Truck className="w-5 h-5 mr-3 text-primary animate-pulse flex-shrink-0" />
@@ -152,6 +154,8 @@ const MobileHeader: React.FC<{
                   </div>
               )}
 
+              {/* Hide manual EQ dropdown when a unit is actively claimed via QR scan (avoids showing it twice) */}
+              {(activeFlight || !claimedEqId) && (
               <div className={`relative ${activeFlight ? 'hidden md:block' : 'block'}`}>
                   <select 
                       value={activeFlight?.vehicleId || selectedVehicleId}
@@ -182,6 +186,7 @@ const MobileHeader: React.FC<{
                   </select>
                   <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim rotate-90 pointer-events-none" />
               </div>
+              )}
 
               {/* QR scan: claims the unit for this operator, selects it here and tracks it on the live map */}
               {!activeFlight && <EquipmentClaimButton user={user} variant="compact" />}
@@ -334,7 +339,8 @@ const MobileHeader: React.FC<{
           )}
       </div>
   </div>
-);
+  );
+};
 
 const ScreenDashboard: React.FC<{ 
     user: User, 
@@ -678,13 +684,12 @@ const ScreenDashboard: React.FC<{
         ? (liveJob.assignedTo || '')
         : (f.assignedTo || existing?.assignedTo || ''),
       assignedOfficer: (() => {
-        const usage = dbJob?.equipmentUsage || liveJob?.equipmentUsage || f.equipmentUsage || existing?.equipmentUsage || 'HYDRANT';
         const raw = (dbJob && dbJob.assignedOfficer !== undefined)
           ? (dbJob.assignedOfficer || '')
           : (liveJob && !liveJob.isVirtual && liveJob.assignedOfficer !== undefined)
           ? (liveJob.assignedOfficer || '')
           : (f.assignedOfficer || existing?.assignedOfficer || '');
-        return (usage === 'REFUELLER' && raw && !/^u\d+b?$/i.test(raw)) ? raw : '';
+        return (raw && !/^u\d+b?$/i.test(raw)) ? raw : '';
       })(),
       vehicleId: liveJob?.vehicleId !== undefined ? liveJob.vehicleId : (dbJob?.vehicleId !== undefined ? dbJob.vehicleId : (f.vehicleId || existing?.vehicleId)),
       equipmentUsage: liveJob?.equipmentUsage || dbJob?.equipmentUsage || f.equipmentUsage || existing?.equipmentUsage || 'HYDRANT',
@@ -735,13 +740,12 @@ const ScreenDashboard: React.FC<{
           ? (liveJob.assignedTo || '')
           : (ff.assignedTo || existing?.assignedTo || ''),
         assignedOfficer: (() => {
-          const usage = dbJob?.equipmentUsage || liveJob?.equipmentUsage || ff.equipmentUsage || existing?.equipmentUsage || 'HYDRANT';
           const raw = (dbJob && dbJob.assignedOfficer !== undefined)
             ? (dbJob.assignedOfficer || '')
             : (liveJob && !liveJob.isVirtual && liveJob.assignedOfficer !== undefined)
             ? (liveJob.assignedOfficer || '')
             : (ff.assignedOfficer || existing?.assignedOfficer || '');
-          return (usage === 'REFUELLER' && raw && !/^u\d+b?$/i.test(raw)) ? raw : '';
+          return (raw && !/^u\d+b?$/i.test(raw)) ? raw : '';
         })(),
         vehicleId: liveJob?.vehicleId !== undefined ? liveJob.vehicleId : (dbJob?.vehicleId !== undefined ? dbJob.vehicleId : (ff.vehicleId || existing?.vehicleId)),
         equipmentUsage: liveJob?.equipmentUsage || dbJob?.equipmentUsage || ff.equipmentUsage || existing?.equipmentUsage || 'HYDRANT',
@@ -1074,6 +1078,70 @@ const ScreenDashboard: React.FC<{
       const isIntl = viewMode === 'INT' && !isDomesticFlight(job) && !(job as any).isAdhoc;
       const inboundFlightNumber = isIntl ? flightRadarService.resolveInboundFlightNumber(job, externalFlights, internationalSchedules) : job.flightNumber;
 
+      const dispatchBadge = dispatchStatus === 'REQUEST_FUELING' ? (
+          <div 
+              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black tracking-wider uppercase shrink-0 select-none border shadow-sm ${
+                  isDispatchAcknowledged
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                      : 'bg-rose-500/15 text-rose-400 border-rose-500/40'
+              }`}
+              title={
+                  isDispatchAcknowledged 
+                      ? `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
+                      : `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`
+              }
+          >
+              {isDispatchAcknowledged ? (
+                  <>
+                      <CheckCheck className="w-3 h-3 text-emerald-400" />
+                      <span>FUEL REQ</span>
+                      {dispatchAcknowledgedTime ? (
+                          <span className="opacity-90 font-mono text-[9px]">✓ {dispatchAcknowledgedTime}</span>
+                      ) : (
+                          <span className="opacity-90 font-mono text-[9px]">✓ ACK</span>
+                      )}
+                  </>
+              ) : (
+                  <>
+                      <Fuel className="w-3 h-3 text-rose-400" />
+                      <span>FUEL REQ</span>
+                      {dispatchRequestedTime && <span className="opacity-80 font-mono text-[9px]">{dispatchRequestedTime}</span>}
+                  </>
+              )}
+          </div>
+      ) : dispatchStatus === 'NO_FUEL' ? (
+          <div 
+              className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black tracking-wider uppercase shrink-0 select-none border shadow-sm ${
+                  isDispatchAcknowledged
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
+                      : 'bg-amber-500/15 text-amber-400 border-amber-500/40'
+              }`}
+              title={
+                  isDispatchAcknowledged 
+                      ? `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
+                      : `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`
+              }
+          >
+              {isDispatchAcknowledged ? (
+                  <>
+                      <CheckCheck className="w-3 h-3 text-emerald-400" />
+                      <span>NO FUEL</span>
+                      {dispatchAcknowledgedTime ? (
+                          <span className="opacity-90 font-mono text-[9px]">✓ {dispatchAcknowledgedTime}</span>
+                      ) : (
+                          <span className="opacity-90 font-mono text-[9px]">✓ ACK</span>
+                      )}
+                  </>
+              ) : (
+                  <>
+                      <Ban className="w-3 h-3 text-amber-400" />
+                      <span>NO FUEL</span>
+                      {dispatchRequestedTime && <span className="opacity-80 font-mono text-[9px]">{dispatchRequestedTime}</span>}
+                  </>
+              )}
+          </div>
+      ) : null;
+
       return (
           <div key={job.id} className={`bg-surface-container-lowest p-4 sm:p-5 rounded-2xl relative transition-all shrink-0 border ${isAssignedToMe ? 'border-primary border-l-[6px] shadow-sm' : isDomesticOrAdhoc ? 'border-outline-variant hover:border-outline shadow-sm' : 'border-outline opacity-80'} z-10`}>
               <div className="relative z-10">
@@ -1148,69 +1216,10 @@ const ScreenDashboard: React.FC<{
                                   </div>
                               )}
 
-                              {/* Dispatch Status Badge (Rendered AFTER airline logo, NO glow, NO bounce) */}
-                              {dispatchStatus === 'REQUEST_FUELING' && (
-                                  <div 
-                                      className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black tracking-wider uppercase shrink-0 select-none border shadow-sm ${
-                                          isDispatchAcknowledged
-                                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
-                                              : 'bg-rose-500/15 text-rose-400 border-rose-500/40'
-                                      }`}
-                                      title={
-                                          isDispatchAcknowledged 
-                                              ? `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
-                                              : `Fuel Requested at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`
-                                      }
-                                  >
-                                      {isDispatchAcknowledged ? (
-                                          <>
-                                              <CheckCheck className="w-3 h-3 text-emerald-400" />
-                                              <span>FUEL REQ</span>
-                                              {dispatchAcknowledgedTime ? (
-                                                  <span className="opacity-90 font-mono text-[9px]">✓ {dispatchAcknowledgedTime}</span>
-                                              ) : (
-                                                  <span className="opacity-90 font-mono text-[9px]">✓ ACK</span>
-                                              )}
-                                          </>
-                                      ) : (
-                                          <>
-                                              <Fuel className="w-3 h-3 text-rose-400" />
-                                              <span>FUEL REQ</span>
-                                              {dispatchRequestedTime && <span className="opacity-80 font-mono text-[9px]">{dispatchRequestedTime}</span>}
-                                          </>
-                                      )}
-                                  </div>
-                              )}
-                              {dispatchStatus === 'NO_FUEL' && (
-                                  <div 
-                                      className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 rounded-full text-[9px] sm:text-[10px] font-black tracking-wider uppercase shrink-0 select-none border shadow-sm ${
-                                          isDispatchAcknowledged
-                                              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40'
-                                              : 'bg-amber-500/15 text-amber-400 border-amber-500/40'
-                                      }`}
-                                      title={
-                                          isDispatchAcknowledged 
-                                              ? `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Acknowledged at ${dispatchAcknowledgedTime || '--:--'}${dispatchAcknowledgedBy ? ` by ${dispatchAcknowledgedBy}` : ''}`
-                                              : `No Fuel confirmed at ${dispatchRequestedTime || '--:--'} • Pending Crew Acknowledgment`
-                                      }
-                                  >
-                                      {isDispatchAcknowledged ? (
-                                          <>
-                                              <CheckCheck className="w-3 h-3 text-emerald-400" />
-                                              <span>NO FUEL</span>
-                                              {dispatchAcknowledgedTime ? (
-                                                  <span className="opacity-90 font-mono text-[9px]">✓ {dispatchAcknowledgedTime}</span>
-                                              ) : (
-                                                  <span className="opacity-90 font-mono text-[9px]">✓ ACK</span>
-                                              )}
-                                          </>
-                                      ) : (
-                                          <>
-                                              <Ban className="w-3 h-3 text-amber-400" />
-                                              <span>NO FUEL</span>
-                                              {dispatchRequestedTime && <span className="opacity-80 font-mono text-[9px]">{dispatchRequestedTime}</span>}
-                                          </>
-                                      )}
+                              {/* Dispatch Status Badge: inline on mobile/tablet; on desktop (lg+) shown below the center timings */}
+                              {dispatchBadge && (
+                                  <div className="lg:hidden">
+                                      {dispatchBadge}
                                   </div>
                               )}
 
@@ -1239,51 +1248,58 @@ const ScreenDashboard: React.FC<{
                               </div>
                           </div>
 
-                          {/* Desktop Center-Aligned Timings (lg+ only) */}
-                          {isDomesticOrAdhoc ? (
-                              <div 
-                                  onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
-                                  className={`hidden lg:flex items-center gap-2 text-[10px] font-black uppercase tracking-widest bg-surface-container-low/30 px-3.5 py-1.5 rounded-xl border border-outline absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 shadow-sm ${
-                                      isManagerOrAdmin ? 'cursor-pointer hover:border-primary/60 hover:bg-surface-dim/70 active:scale-[0.98] transition-all pointer-events-auto' : 'pointer-events-none'
-                                  }`}
-                                  title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
-                              >
-                                  <span className="text-warning opacity-60 text-[10px]">STD</span>
-                                  <span className="text-warning text-[14px] font-black tracking-tight">{job.std || '--:--'}</span>
-                                  {job.tobt && (
-                                      <span className="font-mono text-amber-400 font-black text-xs bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
-                                          TOBT {job.tobt}
-                                      </span>
-                                  )}
-                              </div>
-                          ) : (
-                              <div 
-                                  onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
-                                  className={`hidden lg:flex items-center gap-4 text-[10px] font-black uppercase tracking-widest bg-surface-container-low/30 px-4 py-2 rounded-xl border border-outline absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 shadow-sm ${
-                                      isManagerOrAdmin ? 'cursor-pointer hover:border-primary/60 hover:bg-surface-dim/70 active:scale-[0.98] transition-all pointer-events-auto' : 'pointer-events-none'
-                                  }`}
-                                  title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
-                              >
-                                  <div className="flex items-center gap-2">
-                                      <span className="opacity-40 text-[10px]">STA</span>
-                                      <span className="text-on-surface text-[14px] font-black tracking-tight">{job.sta || '--:--'}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
-                                      <span className="text-primary opacity-60 text-[10px]">ETA</span>
-                                      <span className={`${delayed ? 'text-error' : 'text-primary'} text-[14px] font-black tracking-tight`}>{job.eta || '--:--'}</span>
-                                  </div>
-                                  <div className="flex items-center gap-2">
+                          {/* Desktop Center-Aligned Timings (always centered vertically; FUEL REQ hangs below without shifting timings up) */}
+                          <div className="hidden lg:flex items-center justify-center absolute left-1/2 -translate-x-1/2 top-1/2 -translate-y-1/2 z-10">
+                              {isDomesticOrAdhoc ? (
+                                  <div 
+                                      onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
+                                      className={`flex items-center gap-2 text-[10px] font-black uppercase tracking-widest bg-surface-container-low/30 px-3.5 py-1.5 rounded-xl border border-outline shadow-sm ${
+                                          isManagerOrAdmin ? 'cursor-pointer hover:border-primary/60 hover:bg-surface-dim/70 active:scale-[0.98] transition-all pointer-events-auto' : 'pointer-events-none'
+                                      }`}
+                                      title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
+                                  >
                                       <span className="text-warning opacity-60 text-[10px]">STD</span>
                                       <span className="text-warning text-[14px] font-black tracking-tight">{job.std || '--:--'}</span>
+                                      {job.tobt && (
+                                          <span className="font-mono text-amber-400 font-black text-xs bg-amber-500/10 px-1.5 py-0.5 rounded border border-amber-500/30">
+                                              TOBT {job.tobt}
+                                          </span>
+                                      )}
                                   </div>
-                                  {job.tobt && (
-                                      <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
-                                          <span className="text-amber-500 text-[10px]">TOBT</span>
-                                          <span className="text-amber-400 text-[13px] font-black">{job.tobt}</span>
+                              ) : (
+                                  <div 
+                                      onClick={isManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFrtJob(job); } : undefined}
+                                      className={`flex items-center gap-4 text-[10px] font-black uppercase tracking-widest bg-surface-container-low/30 px-4 py-2 rounded-xl border border-outline shadow-sm ${
+                                          isManagerOrAdmin ? 'cursor-pointer hover:border-primary/60 hover:bg-surface-dim/70 active:scale-[0.98] transition-all pointer-events-auto' : 'pointer-events-none'
+                                      }`}
+                                      title={isManagerOrAdmin ? "Click to record / edit DEP STD, TOBT, and FRT" : undefined}
+                                  >
+                                      <div className="flex items-center gap-2">
+                                          <span className="opacity-40 text-[10px]">STA</span>
+                                          <span className="text-on-surface text-[14px] font-black tracking-tight">{job.sta || '--:--'}</span>
                                       </div>
-                                  )}
-                              </div>
-                          )}
+                                      <div className="flex items-center gap-2">
+                                          <span className="text-primary opacity-60 text-[10px]">ETA</span>
+                                          <span className={`${delayed ? 'text-error' : 'text-primary'} text-[14px] font-black tracking-tight`}>{job.eta || '--:--'}</span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                          <span className="text-warning opacity-60 text-[10px]">STD</span>
+                                          <span className="text-warning text-[14px] font-black tracking-tight">{job.std || '--:--'}</span>
+                                      </div>
+                                      {job.tobt && (
+                                          <div className="flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                                              <span className="text-amber-500 text-[10px]">TOBT</span>
+                                              <span className="text-amber-400 text-[13px] font-black">{job.tobt}</span>
+                                          </div>
+                                      )}
+                                  </div>
+                              )}
+                              {dispatchBadge && (
+                                  <div className="absolute top-full left-1/2 -translate-x-1/2 mt-1.5 whitespace-nowrap">
+                                      {dispatchBadge}
+                                  </div>
+                              )}
+                          </div>
 
                           {/* Action buttons (compact on mobile to sit next to flight number) */}
                           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 z-20 relative">
@@ -1584,14 +1600,14 @@ const ScreenDashboard: React.FC<{
                                            <div className="w-5 h-5 rounded-md bg-surface-container-low border-transparent flex items-center justify-center mr-2 text-[10px] font-black">
                                                {assigneeName.charAt(0)}
                                            </div>
-                                           <span className="text-[10px] uppercase tracking-tight">{assigneeName} <span className="opacity-40 italic font-black text-[8px] ml-0.5">(OP)</span></span>
+                                           <span className="text-[10px] uppercase tracking-tight">{assigneeName}</span>
                                        </div>
                                        {officerName && (
                                            <div className="flex items-center">
                                                <div className="w-5 h-5 rounded-md bg-surface-container-low border-transparent flex items-center justify-center mr-2 text-[10px] font-black text-primary bg-primary/5">
                                                    {officerName.charAt(0)}
                                                </div>
-                                               <span className="text-[10px] uppercase tracking-tight">{officerName} <span className="opacity-40 italic font-black text-[8px] ml-0.5">(OFFICER)</span></span>
+                                               <span className="text-[10px] uppercase tracking-tight">{officerName}</span>
                                            </div>
                                        )}
                                    </>
@@ -4819,12 +4835,20 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                   <h3 className="text-lg font-black text-on-surface tracking-tight">{equipPickerJob.flightNumber}</h3>
                   <p className="text-[11px] text-on-surface-dim font-bold mt-0.5">{equipPickerJob.aircraftReg} • Stand {equipPickerJob.stand}</p>
                 </div>
-                <button
-                  onClick={() => setEquipPickerJob(null)}
-                  className="w-9 h-9 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <EquipmentClaimButton
+                    user={user}
+                    iconOnly
+                    className="w-9 h-9"
+                    onClaimed={(eqId) => setEquipPickerSelected(eqId)}
+                  />
+                  <button
+                    onClick={() => setEquipPickerJob(null)}
+                    className="w-9 h-9 rounded-xl bg-surface-dim hover:bg-error/10 hover:text-error flex items-center justify-center transition-colors text-on-surface-dim"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Equipment List */}
@@ -4846,10 +4870,27 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                   })
                   .map(eq => {
                     const isRfJob = equipPickerJob?.equipmentUsage?.toUpperCase() === 'REFUELLER' || equipPickerJob?.isDomestic || isDomesticFlight(equipPickerJob);
-                    const isActuallyInUse = eq.status !== EquipmentStatus.AVAILABLE && eq.status === EquipmentStatus.IN_USE;
+                    const isActuallyInUse = eq.status === EquipmentStatus.IN_USE;
+                    const isMaint = eq.status === EquipmentStatus.MAINTENANCE;
+                    const isOos = eq.status === EquipmentStatus.OUT_OF_SERVICE;
                     const activeJob = isActuallyInUse ? (flightJobs || []).find(fj => fj.status === 'IN_PROGRESS' && fj.vehicleId?.toUpperCase() === eq.id.toUpperCase()) : null;
                     const isSelected = equipPickerSelected === eq.id;
-                    const isDisabled = !isRfJob && (isActuallyInUse || eq.status === EquipmentStatus.MAINTENANCE || eq.status === EquipmentStatus.OUT_OF_SERVICE);
+                    const isDisabled = !isRfJob && (isActuallyInUse || isMaint || isOos);
+
+                    const statusLabel = isMaint
+                      ? 'Maintenance'
+                      : isOos
+                        ? 'Out of Service'
+                        : isActuallyInUse
+                          ? (activeJob ? `In Use: ${activeJob.flightNumber}` : 'In Use')
+                          : 'Available';
+                    const statusClass = isMaint
+                      ? 'text-amber-500'
+                      : isOos
+                        ? 'text-error'
+                        : isActuallyInUse
+                          ? 'text-error animate-pulse'
+                          : 'text-success';
 
                     return (
                       <button
@@ -4884,8 +4925,8 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
                           ) : (
                             <>
                               <p className="text-[10px] text-on-surface-dim font-bold opacity-60 uppercase tracking-widest">Status</p>
-                              <p className={`text-sm font-black font-mono ${isActuallyInUse ? 'text-error animate-pulse' : 'text-success'}`}>
-                                {isActuallyInUse ? (activeJob ? `In Use: ${activeJob.flightNumber}` : 'In Use') : 'Available'}
+                              <p className={`text-sm font-black font-mono ${statusClass}`}>
+                                {statusLabel}
                               </p>
                             </>
                           )}

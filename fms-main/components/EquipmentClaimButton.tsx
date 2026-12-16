@@ -20,16 +20,20 @@ interface ButtonProps {
   user: { id: string; name: string };
   /** compact = icon-sized (headers / toolbars), full = labelled button */
   variant?: 'compact' | 'full';
+  /** Render only the QR scan icon button (no claimed chip or release X) — ideal for picker modal headers */
+  iconOnly?: boolean;
+  /** Optional callback fired with the resolved equipment ID right after a successful scan */
+  onClaimed?: (equipmentId: string) => void;
   className?: string;
 }
 
-/** Shared claim logic: validates the scanned code and claims the unit. Returns true when handled. */
+/** Shared claim logic: validates the scanned code and claims the unit. Returns the claimed equipment ID or null. */
 export const useEquipmentClaimAction = (user: { id: string; name: string }) => {
   const { equipment } = useOperationalData();
   const { notify } = useNotification();
   const lastRejectRef = useRef<{ code: string; t: number } | null>(null);
 
-  return (raw: string): boolean => {
+  return (raw: string): string | null => {
     const code = parseEquipmentCode(raw);
     const eq = resolveEquipment(code, equipment || []);
     if (!eq) {
@@ -40,7 +44,16 @@ export const useEquipmentClaimAction = (user: { id: string; name: string }) => {
         notify(code ? `Equipment "${code}" not found` : 'Not an FMS equipment QR code', 'error');
         haptic('WARNING');
       }
-      return false;
+      return null;
+    }
+    if (!/^(RF|HD)/i.test(eq.id)) {
+      const last = lastRejectRef.current;
+      if (!last || last.code !== raw || Date.now() - last.t > 2500) {
+        lastRejectRef.current = { code: raw, t: Date.now() };
+        notify(`${eq.id} is not an Into-Plane unit (RF / HD only)`, 'error');
+        haptic('WARNING');
+      }
+      return null;
     }
     if (eq.status === EquipmentStatus.MAINTENANCE || eq.status === EquipmentStatus.OUT_OF_SERVICE) {
       const last = lastRejectRef.current;
@@ -49,20 +62,48 @@ export const useEquipmentClaimAction = (user: { id: string; name: string }) => {
         notify(`${eq.id} is ${eq.status} and cannot be used`, 'error');
         haptic('WARNING');
       }
-      return false;
+      return null;
     }
     claimEquipment(user, eq.id);
     notify(`${eq.id} selected – tracking with you`, 'success');
     haptic('SUCCESS');
-    return true;
+    return eq.id;
   };
 };
 
 /** Scan / claimed-chip / release control. Drop it next to any equipment selector. */
-export const EquipmentClaimButton: React.FC<ButtonProps> = ({ user, variant = 'full', className = '' }) => {
+export const EquipmentClaimButton: React.FC<ButtonProps> = ({ user, variant = 'full', iconOnly = false, onClaimed, className = '' }) => {
   const claimedId = useClaimedEquipmentId(user.id);
   const [open, setOpen] = useState(false);
   const handleCode = useEquipmentClaimAction(user);
+
+  if (iconOnly) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => { haptic('TAP'); setOpen(true); }}
+          title="Scan equipment QR"
+          className={`inline-flex items-center justify-center rounded-xl border border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 transition-all active:scale-95 ${className || 'w-11 h-11'}`}
+        >
+          <QrCode className="w-5 h-5 shrink-0" />
+        </button>
+        <EquipmentScanner
+          isOpen={open}
+          onClose={() => setOpen(false)}
+          onCode={(raw) => {
+            const id = handleCode(raw);
+            if (id) {
+              setOpen(false);
+              onClaimed?.(id);
+              return true;
+            }
+            return false;
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <>
@@ -101,9 +142,13 @@ export const EquipmentClaimButton: React.FC<ButtonProps> = ({ user, variant = 'f
         isOpen={open}
         onClose={() => setOpen(false)}
         onCode={(raw) => {
-          const ok = handleCode(raw);
-          if (ok) setOpen(false);
-          return ok;
+          const id = handleCode(raw);
+          if (id) {
+            setOpen(false);
+            onClaimed?.(id);
+            return true;
+          }
+          return false;
         }}
       />
     </>
