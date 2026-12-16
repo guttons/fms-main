@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Clock, X } from 'lucide-react';
 import { FlightJob } from '../types';
+import { ManualTimeInput } from './ManualTimeInput';
 
 /**
  * Shared "Departure & Fuel Request Timings" modal.
@@ -77,11 +78,9 @@ export const EditFuelRequestModal: React.FC<{
               <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-1.5 opacity-60">
                 Scheduled Dep (STD)
               </label>
-              <input
-                type="text"
-                placeholder="HH:MM"
+              <ManualTimeInput
                 value={std}
-                onChange={(e) => setStd(e.target.value)}
+                onChange={(val) => setStd(val)}
                 className="w-full px-4 py-2.5 bg-surface-dim border border-outline rounded-2xl text-[13px] font-black tracking-wider focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all font-mono text-on-surface"
               />
             </div>
@@ -90,11 +89,9 @@ export const EditFuelRequestModal: React.FC<{
               <label className="block text-[10px] font-black text-amber-500 uppercase tracking-[0.2em] mb-1.5 font-bold">
                 TOBT (DEP STD Change)
               </label>
-              <input
-                type="text"
-                placeholder="HH:MM"
+              <ManualTimeInput
                 value={tobt}
-                onChange={(e) => setTobt(e.target.value)}
+                onChange={(val) => setTobt(val)}
                 className="w-full px-4 py-2.5 bg-surface-dim border border-amber-500/40 rounded-2xl text-[13px] font-black tracking-wider focus:ring-4 focus:ring-amber-500/10 focus:border-amber-500 outline-none transition-all font-mono text-amber-400"
               />
               <span className="text-[8px] text-on-surface-dim opacity-50 block mt-0.5">Target Off-Block Time</span>
@@ -111,11 +108,9 @@ export const EditFuelRequestModal: React.FC<{
                 <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">
                   FRT Airline
                 </label>
-                <input
-                  type="text"
-                  placeholder="HH:MM"
+                <ManualTimeInput
                   value={frtAirline}
-                  onChange={(e) => setFrtAirline(e.target.value)}
+                  onChange={(val) => setFrtAirline(val)}
                   className="w-full px-3 py-2 bg-surface border border-outline rounded-xl text-xs font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono text-on-surface"
                 />
                 <span className="text-[8px] text-on-surface-dim opacity-50 block mt-0.5">Airline Request</span>
@@ -125,11 +120,9 @@ export const EditFuelRequestModal: React.FC<{
                 <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">
                   FRT AOCC
                 </label>
-                <input
-                  type="text"
-                  placeholder="HH:MM"
+                <ManualTimeInput
                   value={frtAocc}
-                  onChange={(e) => setFrtAocc(e.target.value)}
+                  onChange={(val) => setFrtAocc(val)}
                   className="w-full px-3 py-2 bg-surface border border-outline rounded-xl text-xs font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono text-on-surface"
                 />
                 <span className="text-[8px] text-on-surface-dim opacity-50 block mt-0.5">AOCC Request</span>
@@ -139,11 +132,9 @@ export const EditFuelRequestModal: React.FC<{
                 <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">
                   FRT For
                 </label>
-                <input
-                  type="text"
-                  placeholder="HH:MM"
+                <ManualTimeInput
                   value={frtFor}
-                  onChange={(e) => setFrtFor(e.target.value)}
+                  onChange={(val) => setFrtFor(val)}
                   className="w-full px-3 py-2 bg-surface border border-outline rounded-xl text-xs font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono text-on-surface"
                 />
                 <span className="text-[8px] text-on-surface-dim opacity-50 block mt-0.5">Requested For</span>

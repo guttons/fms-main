@@ -5,6 +5,7 @@ import { useOperationalData } from '../context/OperationalDataContext';
 import { useNotification } from '../context/NotificationContext';
 import { FuelType, UserRole } from '../types';
 import { serverTimeService } from '../services/serverTimeService';
+import { ManualTimeInput } from './ManualTimeInput';
 import { preloadCalibrationData, lookupVolume, lookupVolumeSync, lookupDipSync } from '../services/calibrationService';
 import {
   MARINE_DISCHARGE_STORAGE_KEY,
@@ -1298,11 +1299,10 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                               value={jetA1Header.startedDate}
                               onChange={(e) => handleHeaderChange('JETA1', 'startedDate', e.target.value)}
                             />
-                            <input 
-                              type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            <ManualTimeInput
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-mono font-bold tracking-wider placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                               value={jetA1Header.startedTime}
-                              onChange={(e) => handleHeaderChange('JETA1', 'startedTime', e.target.value)}
+                              onChange={(val) => handleHeaderChange('JETA1', 'startedTime', val)}
                             />
                           </div>
                         </div>
@@ -1315,11 +1315,10 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                               value={jetA1Header.completedDate}
                               onChange={(e) => handleHeaderChange('JETA1', 'completedDate', e.target.value)}
                             />
-                            <input 
-                              type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            <ManualTimeInput
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-mono font-bold tracking-wider placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                               value={jetA1Header.completedTime}
-                              onChange={(e) => handleHeaderChange('JETA1', 'completedTime', e.target.value)}
+                              onChange={(val) => handleHeaderChange('JETA1', 'completedTime', val)}
                             />
                           </div>
                         </div>
@@ -1355,11 +1354,10 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                               value={activeHeader.startedDate}
                               onChange={(e) => handleHeaderChange(reportType, 'startedDate', e.target.value)}
                             />
-                            <input 
-                              type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            <ManualTimeInput
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-mono font-bold tracking-wider placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                               value={activeHeader.startedTime}
-                              onChange={(e) => handleHeaderChange(reportType, 'startedTime', e.target.value)}
+                              onChange={(val) => handleHeaderChange(reportType, 'startedTime', val)}
                             />
                           </div>
                         </div>
@@ -1372,11 +1370,10 @@ export const TankerDischarge: React.FC<{ setActiveView?: (view: string) => void 
                               value={activeHeader.completedDate}
                               onChange={(e) => handleHeaderChange(reportType, 'completedDate', e.target.value)}
                             />
-                            <input 
-                              type="time" 
-                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-bold focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" 
+                            <ManualTimeInput
+                              className="w-1/2 px-4 py-4 bg-surface-dim border border-outline text-on-surface rounded-2xl text-xs font-mono font-bold tracking-wider placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                               value={activeHeader.completedTime}
-                              onChange={(e) => handleHeaderChange(reportType, 'completedTime', e.target.value)}
+                              onChange={(val) => handleHeaderChange(reportType, 'completedTime', val)}
                             />
                           </div>
                         </div>

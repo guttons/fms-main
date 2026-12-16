@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v22';
+const CACHE_NAME = 'fms-v32';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

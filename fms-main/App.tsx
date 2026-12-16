@@ -9,6 +9,8 @@ import { OperationalDataProvider, useOperationalData } from './context/Operation
 import { FinanceDataProvider } from './context/FinanceDataContext';
 import { MOCK_USERS } from './constants';
 import { LocationPromptModal } from './components/LocationPromptModal';
+import { EquipmentDeepLinkHandler } from './components/EquipmentClaimButton';
+import { releaseEquipment } from './services/equipmentClaimService';
 import { FullScreenAlert } from './components/FullScreenAlert';
 import { supabaseService } from './services/supabaseService';
 import { staffAuthService } from './services/staffAuthService';
@@ -342,6 +344,7 @@ const App: React.FC = () => {
   }, []);
 
   const handleLogout = () => {
+    if (currentUser) releaseEquipment({ id: currentUser.id, name: currentUser.name });
     staffAuthService.logout().catch(() => {});
     setStaffAuthToken(null);
     supabase.auth.signOut().catch(() => {});
@@ -2532,6 +2535,9 @@ const AppContextContent: React.FC<any> = ({
             onSaved={() => setSigModalMode(null)}
           />
         )}
+
+        {/* QR phone-camera deep link (/?eq=RF-04): claims the unit once logged in */}
+        <EquipmentDeepLinkHandler user={currentUser} />
 
         {/* Airfield Location Sharing Prompt Modal for all logged in staff */}
         <LocationPromptModal 

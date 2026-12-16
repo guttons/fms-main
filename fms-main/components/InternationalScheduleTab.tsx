@@ -11,6 +11,7 @@ import { useOperationalData } from '../context/OperationalDataContext';
 import { scheduleImportService } from '../services/scheduleImportService';
 import type { NotificationType } from '../context/NotificationContext';
 import { serverTimeService } from '../services/serverTimeService';
+import { ManualTimeInput } from './ManualTimeInput';
 import {
   isRouteDomestic,
   extractIataAirlineCode,
@@ -1795,21 +1796,19 @@ export const InternationalScheduleTab: React.FC<InternationalScheduleTabProps> =
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase text-on-surface-dim mb-1">STA (Arrival HH:mm)</label>
-                  <input
-                    type="time"
+                  <ManualTimeInput
                     value={sta}
-                    onChange={e => setSta(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline text-on-surface focus:border-primary"
+                    onChange={val => setSta(val)}
+                    className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline font-mono font-bold text-on-surface placeholder:text-on-surface-dim/40 focus:border-primary outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-[10px] font-black uppercase text-on-surface-dim mb-1">STD (Departure HH:mm)</label>
-                  <input
-                    type="time"
+                  <ManualTimeInput
                     value={std}
-                    onChange={e => setStd(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline text-on-surface focus:border-primary"
+                    onChange={val => setStd(val)}
+                    className="w-full px-3 py-2 rounded-xl bg-surface-container-low border border-outline font-mono font-bold text-on-surface placeholder:text-on-surface-dim/40 focus:border-primary outline-none"
                   />
                 </div>
               </div>

@@ -3,6 +3,7 @@ import { supabase } from '../supabase';
 import { User } from '../types';
 import { activityLogService, LogModule, LogAction } from '../services/activityLogService';
 import { serverTimeService } from '../services/serverTimeService';
+import { getClaimedEquipmentId, getClaimedAt, CLAIM_CHANGED_EVENT } from '../services/equipmentClaimService';
 import { isInsideVelana, haversineMeters, MAX_TRUSTED_ACCURACY_M, detectAirportZone } from '../services/geofenceService';
 
 export { detectAirportZone };
@@ -117,6 +118,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
           role: user.role,
           status,
           location: currentLocationRef.current,
+          vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
           lastActive: serverTimeService.getServerIso()
         }).catch(() => {});
       }
@@ -203,6 +206,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
         role: user.role,
         status: statusRef.current,
         location: locationData,
+        vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
         lastActive: serverTimeService.getServerIso()
       }).catch(() => {});
     }
@@ -215,6 +220,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
       if (ENABLE_REMOTE_STAFF_TRACKING) {
         const { error } = await supabase.from('staff').update({ 
           current_location: locationData,
+        vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
           last_active_at: serverTimeService.getServerIso() 
         }).eq('id', user.id);
 
@@ -354,6 +361,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
             role: user.role,
             status: statusRef.current,
             location: currentLocationRef.current,
+          vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
             lastActive: serverTimeService.getServerIso()
           }).catch(() => {});
         }
@@ -374,6 +383,8 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
               role: user.role,
               status: statusRef.current,
               location: currentLocationRef.current,
+          vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
               lastActive: serverTimeService.getServerIso()
             }).catch(() => {});
           }
@@ -475,6 +486,25 @@ export const useStaffActivityTracker = ({ user, isAuthenticated, skipLifecycle =
       };
     }
   }, [isAuthenticated, user, skipLifecycle, logActivity, updateStatus]);
+
+  // Equipment claim/release (QR scan) -> re-broadcast presence immediately so the live map updates
+  useEffect(() => {
+    if (!user) return;
+    const onClaimChanged = () => {
+      presenceChannelRef.current?.track({
+        id: user.id,
+        name: user.name,
+        role: user.role,
+        status: statusRef.current,
+        location: currentLocationRef.current,
+        vehicleId: getClaimedEquipmentId(user.id),
+          vehicleClaimedAt: getClaimedAt(user.id),
+        lastActive: serverTimeService.getServerIso()
+      }).catch(() => {});
+    };
+    window.addEventListener(CLAIM_CHANGED_EVENT, onClaimChanged);
+    return () => window.removeEventListener(CLAIM_CHANGED_EVENT, onClaimChanged);
+  }, [user]);
 
   return {
     logActivity,

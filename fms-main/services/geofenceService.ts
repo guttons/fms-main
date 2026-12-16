@@ -15,11 +15,19 @@ export const VELANA_GEOFENCE: ReadonlyArray<[number, number]> = [
   [4.1980, 73.5337], // East coast north of seaplane docks (excludes Hulhumalé Phase 1)
   [4.1945, 73.5337], // Step-in north of Seaplane Terminal docks
   [4.1943, 73.5365], // Seaplane floating docks NE
-  [4.1883, 73.5369], // Maldivian Seaplane Terminal SE
-  [4.1842, 73.5361], // SE seawall / MNDF Post
-  [4.1795, 73.5335], // SE coastline
-  [4.1760, 73.5301], // South tip (east)
-  [4.1753, 73.5284], // South tip (west)
+  [4.1889, 73.5375], // Airport-side edge of Midhili Magu (Seaplane corner)
+  [4.1870, 73.53679], // Airport-side edge of Midhili Magu
+  [4.1858, 73.53644], // Airport-side edge of Midhili Magu
+  [4.1848, 73.53599], // Airport-side edge of Midhili Magu
+  [4.1838, 73.53545], // Airport-side edge of Midhili Magu
+  [4.1828, 73.53490], // Airport-side edge of Midhili Magu
+  [4.1818, 73.53426], // Airport-side edge of Midhili Magu
+  [4.1807, 73.53349], // Airport-side edge of Midhili Magu
+  [4.1797, 73.53268], // Airport-side edge of Midhili Magu
+  [4.1785, 73.53173], // Airport-side edge of Midhili Magu
+  [4.1779, 73.53118], // Airport-side edge of Midhili Magu
+  [4.1765, 73.52971], // Airport-side edge of Midhili Magu / south junction
+  [4.1756, 73.52834], // South tip (edge of Sinamalé Bridge ramp)
   [4.1774, 73.5268], // SW seawall
   [4.1822, 73.5257], // SW Terminal 1 approach
   [4.1855, 73.5251], // VIA Terminal 1 west seawall
@@ -49,17 +57,17 @@ export const VELANA_LANDMARKS: ReadonlyArray<{
   lat: number;
   lng: number;
   hideOnZoom?: boolean;
+  zoomedLabel?: string;
 }> = [
   { id: 'nff', label: 'NFF', shortLabel: 'NFF', lat: 4.2011, lng: 73.5270 },
   { id: 'north_apron', label: 'NORTH APRON', shortLabel: 'N. APRON', lat: 4.1972, lng: 73.5278 },
-  { id: 'off', label: 'OFF (OLD FUEL FARM)', shortLabel: 'OFF', lat: 4.1940, lng: 73.5274 },
-  { id: 'dom', label: 'DOM', shortLabel: 'DOM', lat: 4.1902, lng: 73.5271 },
-  { id: 'a1_a9', label: 'A1–A9', shortLabel: 'A1–A9', lat: 4.1892, lng: 73.5282, hideOnZoom: true },
+  { id: 'off', label: 'OFF', shortLabel: 'OFF', lat: 4.1940, lng: 73.5274 },
+  { id: 'beach', label: 'BEACH', shortLabel: 'BEACH', lat: 4.19278, lng: 73.52709 },
+  { id: 't2', label: 'T2', shortLabel: 'T2', lat: 4.18890, lng: 73.52720 },
+  { id: 'main_apron', label: 'MAIN APRON', shortLabel: 'MAIN APRON', lat: 4.1848, lng: 73.5282, hideOnZoom: true },
   { id: 't1', label: 'T1', shortLabel: 'T1', lat: 4.1847, lng: 73.5268 },
-  { id: 'st7_st9', label: 'ST7–ST9', shortLabel: 'ST7–9', lat: 4.1814, lng: 73.5282, hideOnZoom: true },
-  { id: 'a10_a12', label: 'A10–A12', shortLabel: 'A10–12', lat: 4.1791, lng: 73.5282, hideOnZoom: true },
   { id: 'east_apron', label: 'EAST APRON', shortLabel: 'EAST APRON', lat: 4.1863, lng: 73.5333 },
-  { id: 'seaplane_fuel', label: 'SEAPLANE FUEL FARM', shortLabel: 'SP FUEL', lat: 4.18860, lng: 73.53532 },
+  { id: 'seaplane_fuel', label: 'SEAPLANE FUEL', zoomedLabel: 'SPF', shortLabel: 'SPF', lat: 4.18860, lng: 73.53532 },
   { id: 'seaplane_term', label: 'SEAPLANE TERMINAL', shortLabel: 'SEAPLANE', lat: 4.1910, lng: 73.5345 },
 ];
 
@@ -81,20 +89,13 @@ export const VELANA_STANDS: ReadonlyArray<{
   { stand: 'A7', apron: 'Main Apron', lat: 4.18835, lng: 73.52800, showLabel: true },
   { stand: 'A8', apron: 'Main Apron', lat: 4.18797, lng: 73.52800, showLabel: true },
   { stand: 'A9', apron: 'Main Apron', lat: 4.18761, lng: 73.52800, showLabel: true },
-  // Terminal 1 Jet-Bridge Stands (ST2 – ST6)
-  { stand: '2R', apron: 'Terminal 1 Apron', lat: 4.18713, lng: 73.52805 },
-  { stand: 'ST2', apron: 'Terminal 1 Apron', lat: 4.18673, lng: 73.52805, showLabel: true },
-  { stand: '2L', apron: 'Terminal 1 Apron', lat: 4.18634, lng: 73.52805 },
-  { stand: '3R', apron: 'Terminal 1 Apron', lat: 4.18596, lng: 73.52805 },
-  { stand: 'ST3', apron: 'Terminal 1 Apron', lat: 4.18557, lng: 73.52805, showLabel: true },
-  { stand: '3L', apron: 'Terminal 1 Apron', lat: 4.18502, lng: 73.52805 },
-  { stand: '4R', apron: 'Terminal 1 Apron', lat: 4.18460, lng: 73.52805 },
-  { stand: 'ST4', apron: 'Terminal 1 Apron', lat: 4.18424, lng: 73.52805, showLabel: true },
-  { stand: '5R', apron: 'Terminal 1 Apron', lat: 4.18389, lng: 73.52805 },
-  { stand: 'ST5', apron: 'Terminal 1 Apron', lat: 4.18370, lng: 73.52805, showLabel: true },
-  { stand: '5L', apron: 'Terminal 1 Apron', lat: 4.18351, lng: 73.52805 },
-  { stand: '6R', apron: 'Terminal 1 Apron', lat: 4.18316, lng: 73.52805 },
-  { stand: 'ST6', apron: 'Terminal 1 Apron', lat: 4.18278, lng: 73.52805, showLabel: true },
+  // Terminal 1 Jet-Bridge Stands (ST1 – ST6, pixel-aligned to the 6 jet-bridge bays)
+  { stand: 'ST1', apron: 'Terminal 1 Apron', lat: 4.18681, lng: 73.52790, showLabel: true },
+  { stand: 'ST2', apron: 'Terminal 1 Apron', lat: 4.18613, lng: 73.52790, showLabel: true },
+  { stand: 'ST3', apron: 'Terminal 1 Apron', lat: 4.18528, lng: 73.52790, showLabel: true },
+  { stand: 'ST4', apron: 'Terminal 1 Apron', lat: 4.18451, lng: 73.52790, showLabel: true },
+  { stand: 'ST5', apron: 'Terminal 1 Apron', lat: 4.18377, lng: 73.52790, showLabel: true },
+  { stand: 'ST6', apron: 'Terminal 1 Apron', lat: 4.18303, lng: 73.52790, showLabel: true },
   // Open Wide-Body Stands ST7 – ST9
   { stand: 'ST7', apron: 'South Apron', lat: 4.18216, lng: 73.52800, showLabel: true },
   { stand: '7L', apron: 'South Apron', lat: 4.18201, lng: 73.52805 },
@@ -167,12 +168,12 @@ export const detectAirportZone = (lat: number, lng: number): string => {
 
   // 2. OFF (Old Fuel Farm)
   if (lat >= 4.1932 && lat <= 4.1948 && lng >= 73.5268 && lng <= 73.5280) {
-    return 'OFF (Old Fuel Farm)';
+    return 'OFF';
   }
 
-  // 3. Seaplane Fuel Farm, ATS / Control Tower & Seaplane Terminal (EAST side)
+  // 3. SPF (Seaplane Fuel Farm), ATS / Control Tower & Seaplane Terminal (EAST side)
   if (lat >= 4.18835 && lat <= 4.18895 && lng >= 73.53490 && lng <= 73.53568) {
-    return 'Seaplane Fuel Farm';
+    return 'SPF';
   }
   if (lat >= 4.1896 && lat <= 4.1904 && lng >= 73.5338 && lng <= 73.5349) {
     return 'ATS / Control Tower';
@@ -198,7 +199,7 @@ export const detectAirportZone = (lat: number, lng: number): string => {
     }
     if (onEastApron) return 'East Apron';
     if (lat >= 4.1874) return 'Main Apron (Stands A1–A9)';
-    if (lat >= 4.1825) return 'Terminal 1 Apron (ST2–ST6)';
+    if (lat >= 4.1825) return 'Terminal 1 Apron (ST1–ST6)';
     if (lat >= 4.1802) return 'South Apron (ST7–ST9)';
     return 'South Apron (A10–A12)';
   }
@@ -209,10 +210,13 @@ export const detectAirportZone = (lat: number, lng: number): string => {
   }
 
   // 6. West-Side Terminals & Landside Facilities
-  if (lat >= 4.1897 && lat <= 4.1913 && lng >= 73.5264 && lng < 73.5276) {
-    return 'Domestic Terminal';
+  if (lat >= 4.1921 && lat <= 4.1932 && lng >= 73.5264 && lng <= 73.5276) {
+    return 'Beach';
   }
-  if (lat >= 4.1873 && lat < 4.1897 && lng >= 73.5258 && lng < 73.5276) {
+  if (lat >= 4.1882 && lat <= 4.1900 && lng >= 73.5262 && lng < 73.5276) {
+    return 'Terminal 2 (T2)';
+  }
+  if (lat >= 4.1873 && lat < 4.1882 && lng >= 73.5258 && lng < 73.5276) {
     return 'International Terminal';
   }
   if (lat >= 4.1825 && lat < 4.1873 && lng >= 73.5258 && lng < 73.52735) {

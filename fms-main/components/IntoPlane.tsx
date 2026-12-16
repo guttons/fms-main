@@ -7,6 +7,8 @@ import { supabaseService } from '../services/supabaseService';
 import { flightRadarService } from '../services/flightRadarService';
 import { getWatchedFlightIds, saveWatchedFlightIds } from '../services/watchedFlightsService';
 import { equipmentBadgeClass, equipmentDotClass, getEquipmentHexColor } from '../utils/equipmentColors';
+import { EquipmentClaimButton } from './EquipmentClaimButton';
+import { CLAIMED_EVENT, getClaimedEquipmentId } from '../services/equipmentClaimService';
 import { useNotification } from '../context/NotificationContext';
 
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -18,6 +20,7 @@ import { serverTimeService } from '../services/serverTimeService';
 import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice, getInvoiceEmailDetails } from '../services/invoicePdfService';
 import { EmailDispatchModal } from './EmailDispatchModal';
+import { ManualTimeInput as NumpadTimeInput } from './ManualTimeInput';
 import { useFuelDispatch } from '../hooks/useFuelDispatch';
 import { useFinanceData, FuelRateRecord, getCustomerBalanceLiters } from '../context/FinanceDataContext';
 
@@ -155,7 +158,7 @@ const MobileHeader: React.FC<{
                       disabled={!!activeFlight}
                       onChange={(e) => setSelectedVehicleId(e.target.value)}
                       style={{ color: getEquipmentHexColor(activeFlight?.vehicleId || selectedVehicleId) }}
-                      className="bg-surface-container-highest border border-outline rounded-lg py-2 pl-3 pr-8 text-[12px] font-bold shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-widest disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap w-fit"
+                      className="h-9 bg-surface-container-highest border border-outline rounded-lg py-0 pl-3 pr-8 text-[12px] font-bold shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-widest disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap w-fit"
                   >
                         {equipment
                           .filter(eq => {
@@ -180,6 +183,9 @@ const MobileHeader: React.FC<{
                   <ChevronRight className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-on-surface-dim rotate-90 pointer-events-none" />
               </div>
 
+              {/* QR scan: claims the unit for this operator, selects it here and tracks it on the live map */}
+              {!activeFlight && <EquipmentClaimButton user={user} variant="compact" />}
+
               {/* Payment Type Dropdown — hidden once job is active */}
               {!activeFlight && (
                   <div className="flex items-center gap-2">
@@ -187,7 +193,7 @@ const MobileHeader: React.FC<{
                           <select
                               value={paymentType}
                               onChange={(e) => setPaymentType(e.target.value)}
-                              className={`rounded-lg py-2 pl-3 pr-7 text-[11px] font-black shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-widest border
+                              className={`h-9 rounded-lg py-0 pl-3 pr-7 text-[11px] font-black shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-widest border
                                   ${ paymentType === 'VOID'
                                       ? 'bg-error/10 border-error/40 text-error'
                                       : paymentType === 'CASH'
@@ -1774,98 +1780,6 @@ const ScreenDashboard: React.FC<{
   );
 };
 
-const NumpadTimeInput: React.FC<{
-  value: string;
-  onChange: (val: string) => void;
-  disabled?: boolean;
-  className?: string;
-}> = ({ value, onChange, disabled, className }) => {
-  const [localVal, setLocalVal] = useState(value || '');
-  const [isFocused, setIsFocused] = useState(false);
-
-  useEffect(() => {
-    if (!isFocused) {
-      setLocalVal(value || '');
-    }
-  }, [value, isFocused]);
-
-  // Also sync if value was cleared or set externally while focused via button tap
-  useEffect(() => {
-    if (value !== localVal && (value === '' || (value && value.length === 5 && localVal.replace(/\D/g, '').length !== 4))) {
-      setLocalVal(value || '');
-    }
-  }, [value]);
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
-    if (digits.length === 0) {
-      setLocalVal('');
-      if (value) onChange('');
-      return;
-    }
-
-    const formatted = digits.length >= 3
-      ? `${digits.slice(0, 2)}:${digits.slice(2, 4)}`
-      : digits;
-    setLocalVal(formatted);
-
-    if (digits.length === 4) {
-      const hh = Math.min(23, parseInt(digits.slice(0, 2), 10));
-      const mm = Math.min(59, parseInt(digits.slice(2, 4), 10));
-      const validTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-      setLocalVal(validTime);
-      onChange(validTime);
-    }
-  };
-
-  const handleBlur = () => {
-    setIsFocused(false);
-    const digits = localVal.replace(/\D/g, '');
-    if (digits.length === 0) {
-      if (value) onChange('');
-      setLocalVal('');
-      return;
-    }
-    if (digits.length === 3) {
-      const hh = Math.min(23, parseInt(`0${digits[0]}`, 10));
-      const mm = Math.min(59, parseInt(digits.slice(1, 3), 10));
-      const validTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-      setLocalVal(validTime);
-      onChange(validTime);
-      return;
-    }
-    if (digits.length === 4) {
-      const hh = Math.min(23, parseInt(digits.slice(0, 2), 10));
-      const mm = Math.min(59, parseInt(digits.slice(2, 4), 10));
-      const validTime = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-      setLocalVal(validTime);
-      onChange(validTime);
-      return;
-    }
-    // Incomplete 1-2 digits on blur: revert to external value
-    setLocalVal(value || '');
-  };
-
-  return (
-    <input
-      type="text"
-      inputMode="numeric"
-      pattern="[0-9:]*"
-      maxLength={5}
-      placeholder="HH:MM"
-      disabled={disabled}
-      value={localVal}
-      onFocus={(e) => {
-        setIsFocused(true);
-        e.target.select();
-      }}
-      onChange={handleChange}
-      onBlur={handleBlur}
-      className={className}
-    />
-  );
-};
-
 const ScreenTimestamps: React.FC<{ 
   activeFlight: Partial<FlightLog> | null, 
   onTimestamp: (field: keyof FlightLog) => void, 
@@ -3164,6 +3078,25 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
     setSelectedVehicleId(id);
     localStorage.setItem(`fms_last_selected_vehicle_${user.id}`, id);
   };
+
+  // QR claim -> auto-select the scanned unit (never while a job is running, to avoid disrupting it)
+  const activeFlightForClaimRef = React.useRef(activeFlight);
+  activeFlightForClaimRef.current = activeFlight;
+  useEffect(() => {
+    const claimed = getClaimedEquipmentId(user.id);
+    if (claimed && !activeFlightForClaimRef.current && !initialJob?.vehicleId && !initialVehicleId) {
+      setSelectedVehicleId(claimed);
+    }
+    const onClaimed = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (d?.userId === user.id && d?.equipmentId && !activeFlightForClaimRef.current) {
+        changeSelectedVehicleId(d.equipmentId);
+      }
+    };
+    window.addEventListener(CLAIMED_EVENT, onClaimed);
+    return () => window.removeEventListener(CLAIMED_EVENT, onClaimed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id]);
 
   const [showTopUp, setShowTopUp] = useState<boolean>(() => !!(activeFlight?.timestampFinalStart || activeFlight?.timestampFinalEnd));
   const [equipPickerJob, setEquipPickerJob] = useState<FlightJob | null>(null);

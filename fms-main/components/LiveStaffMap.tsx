@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   VELANA_GEOFENCE,
   VELANA_CENTER,
@@ -7,6 +7,8 @@ import {
   detectAirportZone,
   isInsideVelana,
 } from '../services/geofenceService';
+
+import { getEquipmentHexColor } from '../utils/equipmentColors';
 
 declare const L: any;
 
@@ -61,6 +63,9 @@ const loadLeaflet = (): Promise<{ L: any; canRotate: boolean }> => {
 
 interface Props {
   staff: any[];
+  /** Equipment list + jobs enable the equipment layer (units are located through their claiming crew). */
+  equipment?: any[];
+  flightJobs?: any[];
   selectedId?: string;
   onSelect?: (s: any) => void;
   height?: number;
@@ -134,15 +139,94 @@ const buildTooltipHtml = (s: any, zone: string, loc: any, ageTxt: string) => {
   </div>`;
 };
 
+
+const metersToLat = (m: number) => m / 111320;
+const metersToLng = (m: number, lat: number) => m / (111320 * Math.cos((lat * Math.PI) / 180));
+
+/** Fan out markers that sit on (almost) the same spot so staff / equipment never stack on each other. */
+const declutter = <T extends { lat: number; lng: number }>(items: T[], minDistM = 9): (T & { dLat: number; dLng: number })[] => {
+  const placed: { lat: number; lng: number }[] = [];
+  return items.map(it => {
+    let lat = it.lat, lng = it.lng, n = 0;
+    const clash = () => placed.some(p => {
+      const dy = (p.lat - lat) * 111320;
+      const dx = (p.lng - lng) * 111320 * Math.cos((lat * Math.PI) / 180);
+      return Math.hypot(dx, dy) < minDistM;
+    });
+    while (clash() && n < 8) {
+      n++;
+      const angle = (n * 137.5 * Math.PI) / 180;           // golden-angle spiral
+      const r = minDistM * (0.9 + 0.5 * Math.ceil(n / 4));
+      lat = it.lat + metersToLat(Math.sin(angle) * r);
+      lng = it.lng + metersToLng(Math.cos(angle) * r, it.lat);
+    }
+    placed.push({ lat, lng });
+    return { ...it, dLat: lat, dLng: lng };
+  });
+};
+
+const makeEquipmentIcon = (eqId: string, color: string, stale: boolean, outside: boolean, selected: boolean, crewCount: number) =>
+  L.divIcon({
+    className: 'fms-eq-pin',
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+    html: `<div style="position:relative;display:inline-flex;align-items:center;gap:5px;transform:translate(-50%,-50%);
+      white-space:nowrap;padding:3px 8px 3px 6px;border-radius:7px;cursor:pointer;
+      background:${stale ? '#475569' : color};color:#fff;
+      border:2px ${outside ? 'dashed #ef4444' : 'solid #fff'};
+      font:900 10.5px/1.1 ui-sans-serif,system-ui,sans-serif;letter-spacing:0.06em;
+      box-shadow:0 0 0 ${selected ? 4 : 0}px rgba(255,255,255,.4),0 2px 7px rgba(0,0,0,.6);
+      text-shadow:0 1px 2px rgba(0,0,0,.55)">
+      <span style="font-size:11px">⛽</span>${escapeHtml(eqId)}
+      ${crewCount > 1 ? `<span style="background:#0f172a;border-radius:9px;padding:0 5px;font-size:9px;border:1px solid rgba(255,255,255,.7)">${crewCount}</span>` : ''}
+    </div>`,
+  });
+
+const buildEquipmentTooltipHtml = (unit: any, zone: string, loc: any, ageTxt: string) => {
+  const eq = unit.eq;
+  const crewHtml = unit.crew.map((c: any, idx: number) => `
+    <div style="margin-top:2px">
+      <span style="font-weight:800;color:#f8fafc;text-transform:uppercase;font-size:10.5px">${escapeHtml(c.name)}</span>
+      <span style="color:#38bdf8;font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:0.04em"> · ${escapeHtml(formatDesignation(c))}</span>
+      ${idx > 0 ? `<span style="margin-left:4px;padding:0 4px;border-radius:4px;background:rgba(59,130,246,.22);color:#93c5fd;font-size:8px;font-weight:800;text-transform:uppercase">Job crew</span>` : ''}
+    </div>`).join('');
+  const fuel = eq.maxCapacity > 0
+    ? `<div style="color:#cbd5e1;font-size:9.5px;margin-top:2px">Fuel: <b style="color:#f8fafc">${Math.round(eq.currentVolume || 0).toLocaleString()}</b> / ${Math.round(eq.maxCapacity).toLocaleString()} L
+         (${Math.round(((eq.currentVolume || 0) / eq.maxCapacity) * 100)}%)</div>`
+    : '';
+  const job = unit.job
+    ? `<div style="margin-top:4px;padding:3px 6px;border-radius:6px;background:rgba(59,130,246,.18);border:1px solid rgba(59,130,246,.45);font-size:9.5px;color:#bfdbfe">
+         ✈ <b>${escapeHtml(unit.job.flightNumber || '')}</b>${unit.job.stand ? ' · Stand ' + escapeHtml(unit.job.stand) : ''}</div>`
+    : '';
+  return `<div style="font-family:ui-sans-serif,system-ui,sans-serif;min-width:190px;line-height:1.35">
+    <div style="display:flex;align-items:center;gap:6px">
+      <span style="font-weight:900;font-size:12px;letter-spacing:0.05em;color:${unit.color}">${escapeHtml(eq.id)}</span>
+      <span style="font-size:9px;font-weight:800;text-transform:uppercase;color:#94a3b8">${escapeHtml(eq.type || '')} · ${escapeHtml(eq.status || '')}</span>
+    </div>
+    ${eq.name && eq.name !== eq.id ? `<div style="font-size:9.5px;color:#cbd5e1">${escapeHtml(eq.name)}</div>` : ''}
+    ${fuel}
+    <div style="margin-top:5px;border-top:1px solid rgba(148,163,184,0.25);padding-top:3px">
+      <div style="font-size:8.5px;font-weight:800;letter-spacing:0.08em;color:#94a3b8;text-transform:uppercase">Crew (${unit.crew.length})</div>
+      ${crewHtml}
+    </div>
+    ${job}
+    <div style="font-size:9.5px;color:#cbd5e1;margin-top:4px;border-top:1px solid rgba(148,163,184,0.25);padding-top:3px">
+      ${escapeHtml(zone)}${loc.inside_airport === false ? ' <b style="color:#f59e0b">⚠ outside fence</b>' : ''}<br/>
+      <span style="color:#94a3b8">±${loc.accuracy ?? '?'} m · ${escapeHtml(ageTxt)}</span>
+    </div>
+    <div style="font-size:8.5px;color:#10b981;font-weight:700;text-transform:uppercase;margin-top:3px">Click to open crew dossier</div>
+  </div>`;
+};
+
 /** Live satellite map of staff positions (Leaflet + Esri World Imagery), rotated horizontally by default. */
-export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, height = 380 }) => {
+export const LiveStaffMap: React.FC<Props> = ({ staff, equipment = [], flightJobs = [], selectedId, onSelect, height = 380 }) => {
   const elRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const staffLayerRef = useRef<any>(null);
   const overviewLabelsRef = useRef<any>(null);
   const standLabelsRef = useRef<any>(null);
   const tileRef = useRef<any>(null);
-  const markerMapRef = useRef<Map<string, { marker: any; circle: any; staff: any; iconKey: string; openDossier: (ev?: any) => void }>>(new Map());
+  const markerMapRef = useRef<Map<string, { marker: any; circle: any; subject: any; iconKey: string; openDossier: (ev?: any) => void }>>(new Map());
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
@@ -152,6 +236,8 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
   const [tick, setTick] = useState(0);
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [showStaff, setShowStaff] = useState(true);
+  const [showEquip, setShowEquip] = useState(true);
 
   useEffect(() => {
     loadLeaflet()
@@ -192,14 +278,27 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
       interactive: false,
     }).addTo(map);
 
-    // Permanent landmarks (NFF, North Apron, OFF, DOM, T1, East Apron, Seaplane Fuel Farm, Seaplane Terminal)
+    // Permanent & zoom-adaptive landmarks
     VELANA_LANDMARKS.forEach(lm => {
-      const targetLayer = lm.hideOnZoom ? overviewLabelsRef.current : map;
-      L.marker([lm.lat, lm.lng], {
-        icon: makeZoneLabelIcon(lm.label, false),
-        interactive: false,
-        zIndexOffset: -500,
-      }).addTo(targetLayer);
+      if (lm.zoomedLabel) {
+        L.marker([lm.lat, lm.lng], {
+          icon: makeZoneLabelIcon(lm.label, false),
+          interactive: false,
+          zIndexOffset: -500,
+        }).addTo(overviewLabelsRef.current);
+        L.marker([lm.lat, lm.lng], {
+          icon: makeZoneLabelIcon(lm.zoomedLabel, false),
+          interactive: false,
+          zIndexOffset: -500,
+        }).addTo(standLabelsRef.current);
+      } else {
+        const targetLayer = lm.hideOnZoom ? overviewLabelsRef.current : map;
+        L.marker([lm.lat, lm.lng], {
+          icon: makeZoneLabelIcon(lm.label, false),
+          interactive: false,
+          zIndexOffset: -500,
+        }).addTo(targetLayer);
+      }
     });
 
     // Individual stand labels (A1–A9, ST2–ST9, A10–A12, F1–F4) shown when zoomed in (zoom >= 16)
@@ -255,7 +354,117 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
     tileRef.current.addTo(map).bringToBack();
   }, [layer, ready]);
 
-  // Update staff markers IN PLACE (prevents DOM teardown mid-click & preserves hover tooltips)
+  // Build map "items": exclusive equipment owner (newest QR scan) + optional 2nd crew ONLY from
+  // an IN_PROGRESS flight job with that operator + remaining solo staff pins
+  const items = useMemo(() => {
+    const located = (s: any) => s?.current_location && typeof s.current_location.lat === 'number';
+    const norm = (v: any) => String(v || '').trim().toUpperCase();
+    const staffMatches = (s: any, ref: any) => {
+      const r = norm(ref);
+      if (!r || !s) return false;
+      return norm(s.id) === r || (s.employeeId && norm(s.employeeId) === r) || norm(s.name) === r;
+    };
+
+    const eqById = new Map<string, any>();
+    (equipment || []).forEach(e => eqById.set(norm(e.id), e));
+
+    // Group located claim candidates by equipment ID so we can pick the ONE exclusive holder
+    const candidatesByEq = new Map<string, { eq: any; candidates: any[] }>();
+    if (showEquip) {
+      staff.forEach(s => {
+        if (!located(s) || !s.claimedVehicleId) return;
+        const eq = eqById.get(norm(s.claimedVehicleId));
+        if (!eq) return;
+        let bucket = candidatesByEq.get(eq.id);
+        if (!bucket) {
+          bucket = { eq, candidates: [] };
+          candidatesByEq.set(eq.id, bucket);
+        }
+        bucket.candidates.push(s);
+      });
+    }
+
+    const activeJobs = (flightJobs || []).filter((j: any) => j.status === 'IN_PROGRESS');
+    const mergedStaffIds = new Set<string>();
+    const units: any[] = [];
+
+    for (const { eq, candidates } of candidatesByEq.values()) {
+      // Exclusive ownership: explicit QR scan beats job-inferred, then newest claim timestamp wins
+      const sorted = [...candidates].sort((a: any, b: any) => {
+        const sa = a.claimedFromScan ? 1 : 0;
+        const sb = b.claimedFromScan ? 1 : 0;
+        if (sa !== sb) return sb - sa;
+        const ca = a.claimedVehicleAt ? new Date(a.claimedVehicleAt).getTime() : 0;
+        const cb = b.claimedVehicleAt ? new Date(b.claimedVehicleAt).getTime() : 0;
+        if (ca !== cb) return cb - ca;
+        const ta = a.current_location?.timestamp ? new Date(a.current_location.timestamp).getTime() : 0;
+        const tb = b.current_location?.timestamp ? new Date(b.current_location.timestamp).getTime() : 0;
+        return tb - ta;
+      });
+
+      const primary = sorted[0];
+      const crew: any[] = [primary];
+      mergedStaffIds.add(primary.id);
+
+      // Find an IN_PROGRESS flight job for this unit or scanning operator
+      const job =
+        activeJobs.find((j: any) =>
+          (norm(j.vehicleId) === norm(eq.id) && (staffMatches(primary, j.assignedTo) || staffMatches(primary, j.assignedOfficer)))
+        ) ||
+        activeJobs.find((j: any) =>
+          staffMatches(primary, j.assignedTo) || staffMatches(primary, j.assignedOfficer)
+        ) ||
+        activeJobs.find((j: any) => norm(j.vehicleId) === norm(eq.id)) ||
+        null;
+
+      // Only add a 2nd crew member if assigned alongside the primary operator on that IN_PROGRESS flight job
+      if (job && (staffMatches(primary, job.assignedTo) || staffMatches(primary, job.assignedOfficer))) {
+        const partnerRefs = [job.assignedTo, job.assignedOfficer].filter(Boolean);
+        for (const ref of partnerRefs) {
+          if (staffMatches(primary, ref)) continue;
+          const partner = staff.find(s => staffMatches(s, ref));
+          if (partner) {
+            if (!crew.some(c => c.id === partner.id)) {
+              crew.push(partner);
+              mergedStaffIds.add(partner.id);
+            }
+          } else if (!crew.some(c => norm(c.name) === norm(ref))) {
+            crew.push({ id: `job-partner-${ref}`, name: String(ref), role: 'JOB CREW' });
+          }
+        }
+      }
+
+      units.push({
+        kind: 'unit',
+        key: 'e:' + eq.id,
+        eq,
+        crew,
+        primary,
+        job,
+        color: getEquipmentHexColor(eq.id),
+        lat: primary.current_location.lat,
+        lng: primary.current_location.lng,
+      });
+    }
+
+    const solo: any[] = [];
+    if (showStaff) {
+      staff.forEach(s => {
+        if (!located(s) || mergedStaffIds.has(s.id)) return;
+        solo.push({
+          kind: 'staff',
+          key: 's:' + s.id,
+          staff: s,
+          lat: s.current_location.lat,
+          lng: s.current_location.lng,
+        });
+      });
+    }
+
+    return declutter<any>([...units, ...solo]);
+  }, [staff, equipment, flightJobs, showStaff, showEquip, tick]);
+
+  // Update markers IN PLACE (prevents DOM teardown mid-click & preserves hover tooltips)
   useEffect(() => {
     const map = mapRef.current, group = staffLayerRef.current;
     if (!map || !group) return;
@@ -263,107 +472,113 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
     const existing = markerMapRef.current;
     const seen = new Set<string>();
 
-    staff.forEach(s => {
-      const loc = s.current_location;
-      if (!loc || typeof loc.lat !== 'number') return;
-      seen.add(s.id);
+    const bindPinPointer = (item: { marker: any; openDossier: (ev?: any) => void }) => {
+      const el = item.marker.getElement?.();
+      if (!el || el.dataset.fmsBound === '1') return;
+      el.dataset.fmsBound = '1';
+      let downX = 0, downY = 0;
+      el.addEventListener('pointerdown', (e: PointerEvent) => {
+        downX = e.clientX;
+        downY = e.clientY;
+        e.stopPropagation();
+      });
+      el.addEventListener('pointerup', (e: PointerEvent) => {
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) <= 10) {
+          e.stopPropagation();
+          item.openDossier();
+        }
+      });
+    };
 
+    items.forEach((it: any) => {
+      seen.add(it.key);
+      const isUnit = it.kind === 'unit';
+      const subject = isUnit ? it.primary : it.staff;
+      const loc = subject.current_location;
       const ageMs = loc.timestamp ? Date.now() - new Date(loc.timestamp).getTime() : Infinity;
       const stale = ageMs > STALE_MS;
-      const selected = s.id === selectedId;
       const inside = isInsideVelana(loc.lat, loc.lng);
       const zone = detectAirportZone(loc.lat, loc.lng);
-      const ll: any = [loc.lat, loc.lng];
       const ageTxt = !isFinite(ageMs) ? 'unknown' : ageMs < 60000 ? 'just now' : `${Math.round(ageMs / 60000)} min ago`;
-      const tooltipHtml = buildTooltipHtml(s, zone, loc, ageTxt);
-      const color = colorFor(s, stale, inside);
-      const iconKey = `${color}|${selected ? 1 : 0}|${initials(s.name)}`;
+      const selected = isUnit ? it.crew.some((c: any) => c.id === selectedId) : it.staff.id === selectedId;
+      const ll: any = [it.dLat, it.dLng];
+      const trueLl: any = [loc.lat, loc.lng];
 
-      const bindPinPointer = (item: { marker: any; openDossier: (ev?: any) => void }) => {
-        const el = item.marker.getElement?.();
-        if (!el || el.dataset.fmsBound === '1') return;
-        el.dataset.fmsBound = '1';
-        let downX = 0, downY = 0;
-        el.addEventListener('pointerdown', (e: PointerEvent) => {
-          downX = e.clientX;
-          downY = e.clientY;
-          e.stopPropagation();
-        });
-        el.addEventListener('pointerup', (e: PointerEvent) => {
-          if (Math.hypot(e.clientX - downX, e.clientY - downY) <= 10) {
-            e.stopPropagation();
-            item.openDossier();
-          }
-        });
-      };
+      const color = isUnit ? it.color : colorFor(subject, stale, inside);
+      const tooltipHtml = isUnit
+        ? buildEquipmentTooltipHtml(it, zone, loc, ageTxt)
+        : buildTooltipHtml(subject, zone, loc, ageTxt);
+      const iconKey = isUnit
+        ? `${color}|${stale ? 1 : 0}|${inside ? 1 : 0}|${selected ? 1 : 0}|${it.crew.length}|${it.eq.id}`
+        : `${color}|${selected ? 1 : 0}|${initials(subject.name)}`;
+      const makeIcon = () => isUnit
+        ? makeEquipmentIcon(it.eq.id, color, stale, !inside, selected, it.crew.length)
+        : makeStaffIcon(subject, stale, inside, selected);
 
-      let entry = existing.get(s.id);
+      let entry = existing.get(it.key);
       if (!entry) {
-        const icon = makeStaffIcon(s, stale, inside, selected);
-        const circle = L.circle(ll, {
+        const circle = L.circle(trueLl, {
           radius: loc.accuracy || 0,
           color,
           weight: 1,
-          fillOpacity: loc.accuracy ? 0.14 : 0,
-          opacity: loc.accuracy ? 0.8 : 0,
+          fillOpacity: loc.accuracy ? 0.12 : 0,
+          opacity: loc.accuracy ? 0.75 : 0,
           interactive: false,
         }).addTo(group);
 
-        const marker = L.marker(ll, { icon, zIndexOffset: selected ? 1000 : 100 });
+        const marker = L.marker(ll, { icon: makeIcon(), zIndexOffset: isUnit ? (selected ? 1200 : 300) : (selected ? 1000 : 100) });
         marker.bindTooltip(tooltipHtml, {
           direction: 'top',
-          offset: [0, -16],
+          offset: isUnit ? [0, -14] : [0, -16],
           opacity: 0.98,
           className: 'fms-staff-tooltip',
         });
 
-        // Trigger dossier open reliably on both Leaflet click and direct pointer tap
-        // (avoids leaflet-rotate micro-drag swallowing clicks)
         let lastFired = 0;
         const openDossier = (ev?: any) => {
           const now = Date.now();
           if (now - lastFired < 250) return;
           lastFired = now;
           if (ev?.originalEvent) ev.originalEvent.stopPropagation?.();
-          onSelectRef.current?.(entry!.staff);
+          onSelectRef.current?.(entry!.subject);
         };
 
-        entry = { marker, circle, staff: s, iconKey, openDossier };
+        entry = { marker, circle, subject, iconKey, openDossier };
         marker.on('click', openDossier);
         marker.on('add', () => bindPinPointer(entry!));
         marker.addTo(group);
         bindPinPointer(entry);
-        existing.set(s.id, entry);
+        existing.set(it.key, entry);
       } else {
-        entry.staff = s;
+        entry.subject = subject;
         entry.marker.setLatLng(ll);
         if (entry.iconKey !== iconKey) {
           entry.iconKey = iconKey;
-          entry.marker.setIcon(makeStaffIcon(s, stale, inside, selected));
+          entry.marker.setIcon(makeIcon());
           bindPinPointer(entry);
         }
-        entry.marker.setZIndexOffset(selected ? 1000 : 100);
+        entry.marker.setZIndexOffset(isUnit ? (selected ? 1200 : 300) : (selected ? 1000 : 100));
         entry.marker.setTooltipContent(tooltipHtml);
 
-        entry.circle.setLatLng(ll);
+        entry.circle.setLatLng(trueLl);
         entry.circle.setRadius(loc.accuracy || 0);
         entry.circle.setStyle({
           color,
-          fillOpacity: loc.accuracy ? 0.14 : 0,
-          opacity: loc.accuracy ? 0.8 : 0,
+          fillOpacity: loc.accuracy ? 0.12 : 0,
+          opacity: loc.accuracy ? 0.75 : 0,
         });
       }
     });
 
-    // Remove markers for staff no longer in filtered list
-    for (const [id, entry] of existing.entries()) {
-      if (!seen.has(id)) {
+    // Remove markers no longer present (staff left, unit released, layer toggled off)
+    for (const [key, entry] of existing.entries()) {
+      if (!seen.has(key)) {
         group.removeLayer(entry.marker);
         group.removeLayer(entry.circle);
-        existing.delete(id);
+        existing.delete(key);
       }
     }
-  }, [staff, selectedId, ready, tick]);
+  }, [items, selectedId, ready]);
 
   const showAirfield = () => {
     const map = mapRef.current;
@@ -392,9 +607,10 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
 
   const orientationLabel = bearing === -90 ? '←N Horiz' : bearing === 90 ? 'N→ Flip' : '↑N Up';
   const located = staff.filter(s => typeof s.current_location?.lat === 'number').length;
+  const unitCount = items.filter((i: any) => i.kind === 'unit').length;
 
   return (
-    <div className="rounded-2xl border border-outline overflow-hidden bg-surface-dim/40">
+    <div className="relative z-0 isolate rounded-2xl border border-outline overflow-hidden bg-surface-dim/40">
       {/* Dark theme styling for Leaflet hover tooltips */}
       <style>{`
         .fms-staff-tooltip.leaflet-tooltip {
@@ -412,11 +628,25 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[9px] font-black uppercase tracking-wider text-on-surface-dim">
         <span>
           <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse mr-1.5" />
-          Live Airfield · {located}/{staff.length} located
+          Live Airfield · {located}/{staff.length} located{showEquip ? ` · ${unitCount} unit${unitCount === 1 ? '' : 's'}` : ''}
         </span>
         <span className="flex flex-wrap gap-1.5">
           <button onClick={showAirfield} className="px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
             Airfield
+          </button>
+          <button
+            onClick={() => setShowStaff(v => !v)}
+            className={`px-2 py-1 rounded transition-colors ${showStaff ? 'bg-sky-500/20 text-sky-400' : 'bg-surface-dim text-on-surface-dim line-through opacity-70'}`}
+            title="Show / hide staff pins"
+          >
+            Staff
+          </button>
+          <button
+            onClick={() => setShowEquip(v => !v)}
+            className={`px-2 py-1 rounded transition-colors ${showEquip ? 'bg-amber-500/20 text-amber-400' : 'bg-surface-dim text-on-surface-dim line-through opacity-70'}`}
+            title="Show / hide equipment units (tracked through their crew)"
+          >
+            Equip
           </button>
           <button onClick={focusStaff} className="px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
             Focus staff
@@ -436,7 +666,7 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
           Map library could not be loaded (check internet access to unpkg.com).
         </div>
       ) : (
-        <div ref={elRef} style={{ height, width: '100%' }} />
+        <div ref={elRef} className="relative z-0" style={{ height, width: '100%' }} />
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2 text-[8.5px] font-bold text-on-surface-dim uppercase">
         <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -444,6 +674,7 @@ export const LiveStaffMap: React.FC<Props> = ({ staff, selectedId, onSelect, hei
           <span style={{ color: '#10b981' }}>● Available</span>
           <span style={{ color: '#f97316' }}>● Break</span>
           <span style={{ color: '#f59e0b' }}>● Outside airport</span>
+          <span style={{ color: '#e2e8f0' }}>▣ Equipment (EQ ID, crew on hover)</span>
           <span style={{ color: '#64748b' }}>● Stale (&gt;3 min)</span>
         </div>
         {canRotate && (

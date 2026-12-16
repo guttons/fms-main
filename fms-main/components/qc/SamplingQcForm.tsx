@@ -38,6 +38,7 @@ import {
   validateJetA1Density,
 } from '../../constants/qcChecklists';
 import { SignatureAcknowledgment } from '../SignatureAcknowledgment';
+import { ManualTimeInput } from '../ManualTimeInput';
 import { qcPdfService } from '../../services/qcPdfService';
 import { serverTimeService } from '../../services/serverTimeService';
 import { haptic } from '../../utils/haptics';
@@ -697,12 +698,11 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                   <label className="block text-[9px] font-black uppercase tracking-[0.2em] text-on-surface-dim opacity-60 mb-1">
                     Time (MVT)
                   </label>
-                  <input
-                    type="time"
+                  <ManualTimeInput
                     disabled={isLocked}
                     value={checkTime}
-                    onChange={(e) => setCheckTime(e.target.value)}
-                    className="w-full bg-surface-dim border border-outline rounded-xl px-3 py-2 text-xs sm:text-sm font-black text-on-surface outline-none focus:border-primary disabled:opacity-60"
+                    onChange={(val) => setCheckTime(val)}
+                    className="w-full bg-surface-dim border border-outline rounded-xl px-3 py-2 text-xs sm:text-sm font-mono font-black tracking-wider text-on-surface placeholder:text-on-surface-dim/40 outline-none focus:border-primary disabled:opacity-60"
                   />
                 </div>
               )}
@@ -1057,12 +1057,11 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
               <label className="block text-[9px] font-black uppercase tracking-[0.18em] text-on-surface-dim opacity-60 mb-1.5">
                 Settling Time — From
               </label>
-              <input
-                type="time"
+              <ManualTimeInput
                 disabled={isLocked}
                 value={hdSample.settlingFrom || ''}
-                onChange={(e) => setHdSample((prev) => ({ ...prev, settlingFrom: e.target.value }))}
-                className="w-full px-3 py-2 bg-surface-dim border border-outline rounded-xl text-xs font-black text-on-surface outline-none focus:border-primary"
+                onChange={(val) => setHdSample((prev) => ({ ...prev, settlingFrom: val }))}
+                className="w-full px-3 py-2 bg-surface-dim border border-outline rounded-xl text-xs font-mono font-black tracking-wider text-on-surface placeholder:text-on-surface-dim/40 outline-none focus:border-primary"
               />
             </div>
 
@@ -1070,12 +1069,11 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
               <label className="block text-[9px] font-black uppercase tracking-[0.18em] text-on-surface-dim opacity-60 mb-1.5">
                 Settling Time — To
               </label>
-              <input
-                type="time"
+              <ManualTimeInput
                 disabled={isLocked}
                 value={hdSample.settlingTo || ''}
-                onChange={(e) => setHdSample((prev) => ({ ...prev, settlingTo: e.target.value }))}
-                className="w-full px-3 py-2 bg-surface-dim border border-outline rounded-xl text-xs font-black text-on-surface outline-none focus:border-primary"
+                onChange={(val) => setHdSample((prev) => ({ ...prev, settlingTo: val }))}
+                className="w-full px-3 py-2 bg-surface-dim border border-outline rounded-xl text-xs font-mono font-black tracking-wider text-on-surface placeholder:text-on-surface-dim/40 outline-none focus:border-primary"
               />
             </div>
           </div>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { MOCK_USERS } from '../constants';
 import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship } from 'lucide-react';
 import { Logo } from './Logo';
+import { ManualTimeInput } from './ManualTimeInput';
 import { useSlidingPill } from '../hooks/useSlidingPill';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { useFinanceData } from '../context/FinanceDataContext';
@@ -2218,51 +2219,41 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                           <div>
                             <label className="block text-[8px] font-black text-warning uppercase tracking-wider mb-1">STD</label>
-                            <input 
-                              type="text"
-                              placeholder="HH:MM"
+                            <ManualTimeInput
                               value={editForm.std}
-                              onChange={e => setEditForm({...editForm, std: e.target.value})}
+                              onChange={val => setEditForm({...editForm, std: val})}
                               className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                             />
                           </div>
                           <div>
                             <label className="block text-[8px] font-black text-amber-500 uppercase tracking-wider mb-1">TOBT</label>
-                            <input 
-                              type="text"
-                              placeholder="HH:MM"
+                            <ManualTimeInput
                               value={editForm.tobt}
-                              onChange={e => setEditForm({...editForm, tobt: e.target.value})}
+                              onChange={val => setEditForm({...editForm, tobt: val})}
                               className="w-full bg-surface-lowest border border-amber-500/30 rounded-xl px-2.5 py-1.5 text-amber-400 text-[11px] font-mono font-bold focus:border-amber-500 outline-none"
                             />
                           </div>
                           <div>
                             <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">FRT Airline</label>
-                            <input 
-                              type="text"
-                              placeholder="HH:MM"
+                            <ManualTimeInput
                               value={editForm.frtAirline}
-                              onChange={e => setEditForm({...editForm, frtAirline: e.target.value})}
+                              onChange={val => setEditForm({...editForm, frtAirline: val})}
                               className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                             />
                           </div>
                           <div>
                             <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">FRT AOCC</label>
-                            <input 
-                              type="text"
-                              placeholder="HH:MM"
+                            <ManualTimeInput
                               value={editForm.frtAocc}
-                              onChange={e => setEditForm({...editForm, frtAocc: e.target.value})}
+                              onChange={val => setEditForm({...editForm, frtAocc: val})}
                               className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                             />
                           </div>
                           <div>
                             <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-wider mb-1 opacity-70">FRT For</label>
-                            <input 
-                              type="text"
-                              placeholder="HH:MM"
+                            <ManualTimeInput
                               value={editForm.frtFor}
-                              onChange={e => setEditForm({...editForm, frtFor: e.target.value})}
+                              onChange={val => setEditForm({...editForm, frtFor: val})}
                               className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                             />
                           </div>
@@ -2273,65 +2264,58 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Arrived</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeArrived}
-                            onChange={e => setEditForm({...editForm, timeArrived: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeArrived: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Positioned</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timePosition}
-                            onChange={e => setEditForm({...editForm, timePosition: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timePosition: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Initial Set (Start)</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeStart}
-                            onChange={e => setEditForm({...editForm, timeStart: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none text-success"
+                            onChange={val => setEditForm({...editForm, timeStart: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-mono font-bold focus:border-primary outline-none text-success"
                           />
                         </div>
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Initial End</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeInitialEnd || editForm.timeEnd}
-                            onChange={e => setEditForm({...editForm, timeInitialEnd: e.target.value, timeEnd: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeInitialEnd: val, timeEnd: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Final Set (Top-Up)</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeFinalStart}
-                            onChange={e => setEditForm({...editForm, timeFinalStart: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeFinalStart: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Final End (Top-Up)</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeFinalEnd}
-                            onChange={e => setEditForm({...editForm, timeFinalEnd: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none text-error"
+                            onChange={val => setEditForm({...editForm, timeFinalEnd: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-mono font-bold focus:border-primary outline-none text-error"
                           />
                         </div>
                         <div className="col-span-2">
                           <label className="block text-[8px] font-black text-on-surface-dim uppercase tracking-widest mb-1">Clearance Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeClearance}
-                            onChange={e => setEditForm({...editForm, timeClearance: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-on-surface text-[11px] font-bold focus:border-primary outline-none text-primary"
+                            onChange={val => setEditForm({...editForm, timeClearance: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-2.5 py-1.5 text-[11px] font-mono font-bold focus:border-primary outline-none text-primary"
                           />
                         </div>
                       </div>
@@ -2442,20 +2426,18 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Start Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeStart}
-                            onChange={e => setEditForm({...editForm, timeStart: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeStart: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">End Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeEnd}
-                            onChange={e => setEditForm({...editForm, timeEnd: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeEnd: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                       </div>
@@ -2580,20 +2562,18 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Start Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeStart}
-                            onChange={e => setEditForm({...editForm, timeStart: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeStart: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">End Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeEnd}
-                            onChange={e => setEditForm({...editForm, timeEnd: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeEnd: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                       </div>
@@ -2881,20 +2861,18 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">Start Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeStart}
-                            onChange={e => setEditForm({...editForm, timeStart: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeStart: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                         <div>
                           <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-widest mb-1.5">End Time</label>
-                          <input 
-                            type="time"
+                          <ManualTimeInput
                             value={editForm.timeEnd}
-                            onChange={e => setEditForm({...editForm, timeEnd: e.target.value})}
-                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-bold focus:border-primary outline-none"
+                            onChange={val => setEditForm({...editForm, timeEnd: val})}
+                            className="w-full bg-surface-lowest border border-outline rounded-xl px-3 py-2 text-on-surface text-[12px] font-mono font-bold focus:border-primary outline-none"
                           />
                         </div>
                       </div>

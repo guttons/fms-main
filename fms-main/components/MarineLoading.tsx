@@ -10,6 +10,7 @@ import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { SignatureAcknowledgment } from './SignatureAcknowledgment';
 import { generateInvoiceHtml, generateInvoicePdfFile, openPrintInvoice, sendInvoiceEmail, shareInvoice } from '../services/invoicePdfService';
 import { serverTimeService } from '../services/serverTimeService';
+import { ManualTimeInput } from './ManualTimeInput';
 
 interface MarineLoadingLog {
     id: string;
@@ -917,13 +918,12 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                             <div>
                                 <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Load Commencement</label>
                                 <div className="flex gap-2">
-                                    <input 
-                                        type="time" 
+                                    <ManualTimeInput
                                         name="startTime"
                                         required
                                         value={formData.startTime}
-                                        onChange={handleInputChange}
-                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:border-primary outline-none transition-all"
+                                        onChange={(val) => setFormData(prev => ({ ...prev, startTime: val }))}
+                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:border-primary outline-none transition-all"
                                     />
                                     <button 
                                         type="button"
@@ -938,13 +938,12 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
                             <div>
                                 <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Load Completion</label>
                                 <div className="flex gap-2">
-                                    <input 
-                                        type="time" 
+                                    <ManualTimeInput
                                         name="endTime"
                                         required
                                         value={formData.endTime}
-                                        onChange={handleInputChange}
-                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:border-primary outline-none transition-all"
+                                        onChange={(val) => setFormData(prev => ({ ...prev, endTime: val }))}
+                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:border-primary outline-none transition-all"
                                     />
                                     <button 
                                         type="button"

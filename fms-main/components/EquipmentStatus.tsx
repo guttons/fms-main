@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Equipment, EquipmentStatus as EqStatus, EquipmentType, MaintenanceDetails, Tank, User, UserRole } from '../types';
 import { EQUIPMENT } from '../constants';
+import { EquipmentQrLabels } from './EquipmentQrLabels';
+import { QrCode } from 'lucide-react';
 import { 
   Truck, 
   Calendar,
@@ -41,6 +43,7 @@ interface EquipmentStatusProps {
 export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQcForm }) => {
   const { notify } = useNotification();
   const { equipment, updateEquipmentStatus, updateEquipment, createAlert, alerts, briefingInfo, getDailyQcStatus, selectedBriefingDate } = useOperationalData();
+  const [showQrLabels, setShowQrLabels] = useState(false);
   const dailyCompletedIds = briefingInfo?.staffAssignments?.dailyCompleted || [];
   const qcDate = selectedBriefingDate || serverTimeService.getServerDate();
 
@@ -589,6 +592,7 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
 
   return (
     <div className="p-4 lg:p-10 space-y-6 lg:space-y-10">
+      <EquipmentQrLabels isOpen={showQrLabels} onClose={() => setShowQrLabels(false)} equipment={equipment || []} />
       <div className="flex flex-row items-center justify-between gap-3 lg:gap-10 border-b border-outline pb-5 lg:pb-10">
         <div className="flex flex-col min-w-0">
           <h2 className="headline-lg tracking-tighter mb-1 lg:mb-2 uppercase flex items-center flex-wrap">
@@ -602,6 +606,16 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
         </div>
         
         <div className="flex flex-row items-center justify-end gap-3 lg:gap-4 shrink-0">
+          {user && ![UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role) && (
+            <button
+              onClick={() => setShowQrLabels(true)}
+              className="flex items-center justify-center min-w-[44px] min-h-[44px] p-2.5 lg:px-4 lg:py-2 bg-surface-dim text-on-surface border border-outline rounded-xl hover:border-primary hover:text-primary transition-all active:scale-95 flex-shrink-0"
+              title="Print equipment QR labels"
+            >
+              <QrCode className="w-5 h-5 lg:w-4 lg:h-4 lg:mr-2" />
+              <span className="hidden lg:inline text-[10px] font-black uppercase tracking-widest">QR Labels</span>
+            </button>
+          )}
           {user && ![UserRole.ITP_OPERATOR, UserRole.ITP_HD_OPERATOR, UserRole.ITP_OFFICER, UserRole.ITP_SUPERVISOR, UserRole.FUEL_MANAGEMENT].includes(user.role) && (
             <button
               onClick={exportToPDF}

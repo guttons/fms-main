@@ -16,6 +16,7 @@ import { equipmentBadgeClass, equipmentDotClass, equipmentBadgeSoftClass } from 
 import { TankStatusGrid } from './TankStatusGrid';
 import { StockIcon } from './StockIcon';
 import { serverTimeService } from '../services/serverTimeService';
+import { getClaimedEquipmentId } from '../services/equipmentClaimService';
 import { useServerClock } from '../hooks/useServerClock';
 import { cleanAircraftTypeName } from '../services/aircraftLookupService';
 import { useSlidingPill } from '../hooks/useSlidingPill';
@@ -1325,7 +1326,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
                                                     ((eq.id.startsWith('RF') && (eq.currentVolume || 0) > 0) || eq.id.startsWith('HD')) && 
                                                     eq.status === EqStatus.AVAILABLE
                                                   );
-                                                  const saved = localStorage.getItem(`fms_last_selected_vehicle_${user.id}`);
+                                                  const claimedEq = getClaimedEquipmentId(user.id);
+                                                  const saved = (claimedEq && rfHdEquip.some(e => e.id === claimedEq)) ? claimedEq : localStorage.getItem(`fms_last_selected_vehicle_${user.id}`);
                                                   const defaultSelected = (saved && rfHdEquip.some(e => e.id === saved)) ? saved : (rfHdEquip[0]?.id || '');
                                                   setEquipPickerSelected(defaultSelected);
                                                   setEquipPickerJob(job);

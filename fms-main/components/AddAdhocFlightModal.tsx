@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cleanAircraftTypeName, normalizeRegistration } from '../services/aircraftLookupService';
+import { ManualTimeInput } from './ManualTimeInput';
 
 export interface AdhocFlightData {
   flightNumber: string;
@@ -134,16 +135,13 @@ export const AddAdhocFlightModal: React.FC<AddAdhocFlightModalProps> = ({
                 <label className="block text-[10px] font-black text-on-surface-dim uppercase tracking-wider">DEP / STD (Time)</label>
                 <span className="text-[9px] text-on-surface-dim opacity-50 uppercase tracking-wider">Optional</span>
               </div>
-              <input 
-                type="text"
-                placeholder="HH:MM"
-                style={{ textTransform: 'uppercase' }}
+              <ManualTimeInput
                 value={adhocStd}
-                onChange={(e) => {
-                  setAdhocStd(e.target.value.toUpperCase());
+                onChange={(val) => {
+                  setAdhocStd(val);
                   setAdhocStdError(null);
                 }}
-                className={`w-full text-xs font-mono font-bold p-3 border rounded-xl text-on-surface focus:outline-none uppercase ${adhocStdError ? 'border-error bg-error/5 focus:border-error' : 'border-outline bg-surface-dim focus:border-warning'}`}
+                className={`w-full text-xs font-mono font-bold p-3 border rounded-xl text-on-surface focus:outline-none ${adhocStdError ? 'border-error bg-error/5 focus:border-error' : 'border-outline bg-surface-dim focus:border-warning'}`}
               />
               {adhocStdError && (
                 <p className="text-[9px] font-bold text-error mt-1 tracking-wide">{adhocStdError}</p>

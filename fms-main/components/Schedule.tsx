@@ -15,6 +15,7 @@ import { useFuelDispatch } from '../hooks/useFuelDispatch';
 import { FuelDispatchControl } from './FuelDispatchControl';
 import { useRolePermissions } from '../hooks/useRolePermissions';
 import { serverTimeService } from '../services/serverTimeService';
+import { ManualTimeInput } from './ManualTimeInput';
 
 export const COMMON_MLE_STANDS = [
   'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9',
@@ -2849,15 +2850,15 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
                 <div>
                   <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">STA</label>
-                  <input name="sta" type="time" defaultValue={prefillData?.sta || ''} required={!prefillData?.std} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
+                  <ManualTimeInput name="sta" defaultValue={prefillData?.sta || ''} required={!prefillData?.std} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">ETA</label>
-                  <input name="eta" type="time" defaultValue={prefillData?.eta || ''} required={!prefillData?.std} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
+                  <ManualTimeInput name="eta" defaultValue={prefillData?.eta || ''} required={!prefillData?.std} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
                 </div>
                 <div>
                   <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">STD</label>
-                  <input name="std" type="time" defaultValue={prefillData?.std || ''} required={!prefillData?.sta} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
+                  <ManualTimeInput name="std" defaultValue={prefillData?.std || ''} required={!prefillData?.sta} className="w-full px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all" />
                 </div>
               </div>
 
@@ -2869,19 +2870,19 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   <div>
                     <label className="block text-[9px] font-black text-amber-500 uppercase mb-2 tracking-wider">TOBT</label>
-                    <input name="tobt" type="time" placeholder="HH:MM" className="w-full px-4 py-3 bg-surface border border-amber-500/30 rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all font-mono text-amber-400" />
+                    <ManualTimeInput name="tobt" className="w-full px-4 py-3 bg-surface border border-amber-500/30 rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all font-mono text-amber-400" />
                   </div>
                   <div>
                     <label className="block text-[9px] font-black text-on-surface-dim uppercase mb-2 tracking-wider opacity-60">FRT Airline</label>
-                    <input name="frtAirline" type="time" placeholder="HH:MM" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
+                    <ManualTimeInput name="frtAirline" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
                   </div>
                   <div>
                     <label className="block text-[9px] font-black text-on-surface-dim uppercase mb-2 tracking-wider opacity-60">FRT AOCC</label>
-                    <input name="frtAocc" type="time" placeholder="HH:MM" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
+                    <ManualTimeInput name="frtAocc" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
                   </div>
                   <div>
                     <label className="block text-[9px] font-black text-on-surface-dim uppercase mb-2 tracking-wider opacity-60">FRT For</label>
-                    <input name="frtFor" type="time" placeholder="HH:MM" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
+                    <ManualTimeInput name="frtFor" className="w-full px-4 py-3 bg-surface border border-outline rounded-xl text-[11px] font-black tracking-wider focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all font-mono" />
                   </div>
                 </div>
               </div>

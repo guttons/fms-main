@@ -15,6 +15,8 @@ import { haptic } from '../utils/haptics';
 import { serverTimeService } from '../services/serverTimeService';
 import { AirfieldMiniMap } from './AirfieldMiniMap';
 import { LiveStaffMap } from './LiveStaffMap';
+import { EquipmentClaimButton } from './EquipmentClaimButton';
+import { getClaimedAt, useClaimedEquipmentId } from '../services/equipmentClaimService';
 import { detectAirportZone, isInsideVelana } from '../services/geofenceService';
 
 interface StaffTrackerProps {
@@ -289,6 +291,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
   }, [user.role]);
 
   // Compute enriched staff data with real-time multi-device sync and today-only metrics
+  const myClaimedEq = useClaimedEquipmentId(user.id);
   const enrichedStaff = useMemo(() => {
     const effectiveStaff = remoteStaffList.length > 0 ? remoteStaffList : staff;
     const todayStr = serverTimeService.getServerDate();
@@ -430,6 +433,19 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
         liveStatus,
         activeJob,
         activeVehicle,
+        // Equipment the person is operating: live scan claim (presence) > own claim > current job's unit
+        claimedVehicleId:
+          (presence ? (presence.vehicleId || null) : null) ||
+          (s.id === user.id ? myClaimedEq : null) ||
+          (liveStatus === 'ON_JOB' ? (activeJob?.vehicleId || null) : null),
+        claimedVehicleAt:
+          (presence?.vehicleId ? (presence.vehicleClaimedAt || presence.lastActive || null) : null) ||
+          (s.id === user.id && myClaimedEq ? getClaimedAt(user.id) : null) ||
+          null,
+        claimedFromScan: Boolean(
+          (presence && presence.vehicleId) ||
+          (s.id === user.id && myClaimedEq)
+        ),
         completedJobsTodayCount,
         totalVolumeToday: totalVolumeLitersToday,
         current_location: loc,
@@ -437,7 +453,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
         lastOnlineText
       };
     });
-  }, [remoteStaffList, staff, flightJobs, equipment, allFlightLogs, onlinePresenceMap, user.id, currentLocation, currentUserStatus]);
+  }, [remoteStaffList, staff, flightJobs, equipment, allFlightLogs, onlinePresenceMap, user.id, currentLocation, currentUserStatus, myClaimedEq]);
 
   // Load shift briefing data for selected shift (Morning, Evening, Night)
   useEffect(() => {
@@ -886,6 +902,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
 
           {/* Quick status actions with clear active distinguishability */}
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <EquipmentClaimButton user={user} />
             <button
               type="button"
               onClick={() => handleSelfStatusChange('ONLINE')}
@@ -998,7 +1015,7 @@ export const StaffTracker: React.FC<StaffTrackerProps> = ({ user }) => {
       <div className="flex-1 min-h-0">
         {isSupervisorOrAdmin && (
           <div className="mb-4">
-            <LiveStaffMap staff={filteredStaff} selectedId={selectedStaff?.id} onSelect={(s) => setSelectedStaff(s)} />
+            <LiveStaffMap staff={filteredStaff} equipment={equipment} flightJobs={flightJobs} selectedId={selectedStaff?.id} onSelect={(s) => setSelectedStaff(s)} />
           </div>
         )}
         {filteredStaff.length === 0 ? (

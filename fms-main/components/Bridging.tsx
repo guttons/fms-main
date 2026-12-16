@@ -5,6 +5,7 @@ import { supabaseService } from '../services/supabaseService';
 import { useNotification } from '../context/NotificationContext';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { serverTimeService } from '../services/serverTimeService';
+import { ManualTimeInput } from './ManualTimeInput';
 
 interface BridgingProps {
   user?: User | null;
@@ -601,13 +602,12 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                             <div>
                                 <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Commencement</label>
                                 <div className="flex gap-2">
-                                    <input 
-                                        type="time" 
+                                    <ManualTimeInput
                                         name="startTime"
                                         required
                                         value={formData.startTime}
-                                        onChange={handleInputChange}
-                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
+                                        onChange={(val) => setFormData(prev => ({ ...prev, startTime: val }))}
+                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                                     />
                                     <button 
                                         type="button"
@@ -622,13 +622,12 @@ export const Bridging: React.FC<BridgingProps> = ({ user, setActiveView }) => {
                             <div>
                                 <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-3 tracking-widest opacity-40">Completion</label>
                                 <div className="flex gap-2">
-                                    <input 
-                                        type="time" 
+                                    <ManualTimeInput
                                         name="endTime"
                                         required
                                         value={formData.endTime}
-                                        onChange={handleInputChange}
-                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-[11px] font-black uppercase tracking-widest focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
+                                        onChange={(val) => setFormData(prev => ({ ...prev, endTime: val }))}
+                                        className="flex-1 px-6 py-4 bg-surface-dim border border-outline rounded-2xl text-xs font-mono font-black tracking-widest text-on-surface placeholder:text-on-surface-dim/40 focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all"
                                     />
                                     <button 
                                         type="button"
