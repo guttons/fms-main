@@ -927,6 +927,609 @@ app.get('/analytics/daily-jet-sales', requireAuth, async (req: Request, res: Res
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Jet A-1 Fuel Sales Analytics Suite Endpoints
+// ═══════════════════════════════════════════════════════════════════════════
+const JET_SALES_CLEAN_CTE = `
+  WITH dedup AS (
+    SELECT
+      id,
+      COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
+      UPPER(COALESCE(log_type, 'FLIGHT')) AS log_type,
+      TRIM(COALESCE(NULLIF(TRIM(co), ''), NULLIF(TRIM(airline), ''), 'Unknown')) AS customer_name,
+      UPPER(TRIM(COALESCE(flight_number, 'N/A'))) AS flight_number,
+      TRIM(COALESCE(NULLIF(TRIM(aircraft_type), ''), 'N/A')) AS aircraft_type,
+      TRIM(COALESCE(NULLIF(TRIM(stand), ''), '-')) AS stand,
+      TRIM(COALESCE(NULLIF(TRIM(pit_number), ''), '')) AS pit_number,
+      TRIM(COALESCE(NULLIF(TRIM(vehicle_id), ''), 'Unknown')) AS equipment_id,
+      UPPER(COALESCE(int_dom, '')) AS int_dom,
+      is_domestic,
+      is_adhoc,
+      COALESCE(volume, 0) AS volume,
+      COALESCE(psi, 0) AS psi,
+      COALESCE(lpm, 0) AS lpm,
+      timestamp_arrived,
+      timestamp_start,
+      timestamp_initial_end,
+      timestamp_final_end,
+      timestamp_clearance,
+      is_deleted,
+      ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+    FROM ${TABLE_REF}
+  ),
+  jet_clean AS (
+    SELECT
+      *,
+      CASE
+        WHEN log_type = 'SEAPLANE' OR STARTS_WITH(flight_number, 'SEAPLANE') OR int_dom = 'SEA' THEN 'Seaplane'
+        WHEN LOWER(customer_name) LIKE '%local sales%' OR LOWER(customer_name) LIKE '%local sale%' THEN 'Local Sales'
+        WHEN is_adhoc = TRUE OR LOWER(customer_name) LIKE '%extra%' OR LOWER(customer_name) LIKE '%ad-hoc%' OR LOWER(customer_name) LIKE '%adhoc%' THEN
+          CASE WHEN is_domestic = TRUE OR int_dom = 'DOM' THEN 'Ad-hoc Dom' ELSE 'Ad-hoc Int' END
+        WHEN is_domestic = TRUE OR int_dom = 'DOM' THEN 'Domestic'
+        ELSE 'International'
+      END AS flight_category,
+      FORMAT_TIMESTAMP('%H:%M', TIMESTAMP_ADD(COALESCE(timestamp_arrived, timestamp_start), INTERVAL 5 HOUR)) AS arrived_time_mvt,
+      CASE
+        WHEN timestamp_arrived IS NOT NULL AND COALESCE(timestamp_clearance, timestamp_final_end, timestamp_initial_end) IS NOT NULL
+             AND TIMESTAMP_DIFF(COALESCE(timestamp_clearance, timestamp_final_end, timestamp_initial_end), timestamp_arrived, MINUTE) BETWEEN 1 AND 360
+        THEN TIMESTAMP_DIFF(COALESCE(timestamp_clearance, timestamp_final_end, timestamp_initial_end), timestamp_arrived, MINUTE)
+        ELSE 0
+      END AS occupied_mins,
+      CASE
+        WHEN timestamp_start IS NOT NULL AND COALESCE(timestamp_final_end, timestamp_initial_end) IS NOT NULL
+             AND TIMESTAMP_DIFF(COALESCE(timestamp_final_end, timestamp_initial_end), timestamp_start, MINUTE) BETWEEN 1 AND 300
+        THEN TIMESTAMP_DIFF(COALESCE(timestamp_final_end, timestamp_initial_end), timestamp_start, MINUTE)
+        ELSE 0
+      END AS refueling_mins
+    FROM dedup
+    WHERE rn = 1
+      AND (is_deleted IS NULL OR is_deleted = FALSE)
+      AND int_dom != 'VOID'
+      AND log_type NOT IN ('BRIDGING', 'FILLING_STATION', 'MARINE')
+      AND NOT STARTS_WITH(flight_number, 'LOAD-')
+      AND NOT STARTS_WITH(flight_number, 'GROUND-')
+      AND NOT STARTS_WITH(flight_number, 'VESSEL-')
+      AND LOWER(customer_name) NOT LIKE '%cancelled%'
+      AND LOWER(customer_name) NOT LIKE '%maldives airports company%'
+      AND volume > 0
+  )
+`;
+
+const shiftIsoYear = (iso: string, yearsBack: number): string => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const targetY = y - yearsBack;
+  // Handle Feb 29 on non-leap years safely
+  const dt = new Date(Date.UTC(targetY, m - 1, d));
+  if (dt.getUTCMonth() !== m - 1) {
+    return `${targetY}-02-28`;
+  }
+  return `${targetY}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+};
+
+// 1. Metadata (distinct airlines, flights, equipment IDs)
+app.get('/analytics/jet-sales/metadata', requireAuth, async (req: Request, res: Response) => {
+  const cacheKey = 'jet_sales_metadata_v1';
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const sql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        ARRAY(
+          SELECT DISTINCT customer_name FROM jet_clean
+          WHERE flight_category NOT IN ('Seaplane', 'Local Sales') AND customer_name != '' AND customer_name != 'Unknown'
+          ORDER BY customer_name LIMIT 500
+        ) AS airlines,
+        ARRAY(
+          SELECT DISTINCT flight_number FROM jet_clean
+          WHERE flight_number NOT IN ('', 'N/A', '-') AND NOT STARTS_WITH(flight_number, 'SEAPLANE')
+          ORDER BY flight_number LIMIT 1500
+        ) AS flights,
+        ARRAY(
+          SELECT DISTINCT equipment_id FROM jet_clean
+          WHERE equipment_id NOT IN ('', 'Unknown', 'N/A', 'SCADA', '-')
+          ORDER BY equipment_id LIMIT 150
+        ) AS equipment_ids
+    `;
+    const [rows] = await bigquery.query({ query: sql, location: 'US' });
+    const row = rows?.[0] ? cleanBigQueryRow(rows[0]) : {};
+    const payload = {
+      airlines: Array.isArray(row.airlines) ? row.airlines : [],
+      flights: Array.isArray(row.flights) ? row.flights : [],
+      equipmentIds: Array.isArray(row.equipment_ids) ? row.equipment_ids : [],
+    };
+    setCached(cacheKey, payload, 10 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/metadata error:', err.message);
+    res.status(500).json({ error: 'Failed to load Jet A-1 analytics metadata' });
+  }
+});
+
+// 2. Lightweight Jet A-1 operational records for Main Dashboard (no 500-row cap)
+app.get('/analytics/jet-sales/records', requireAuth, async (req: Request, res: Response) => {
+  const startDate = String(req.query.startDate || '').trim();
+  const endDate = String(req.query.endDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    res.status(400).json({ error: 'Valid startDate and endDate (YYYY-MM-DD) are required' });
+    return;
+  }
+
+  const cacheKey = `jet_sales_records_${startDate}_${endDate}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const sql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        customer_name AS airline,
+        flight_number,
+        aircraft_type,
+        volume,
+        flight_category,
+        arrived_time_mvt AS arrived_time,
+        occupied_mins,
+        refueling_mins,
+        equipment_id,
+        pit_number,
+        stand,
+        psi,
+        lpm
+      FROM jet_clean
+      WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+      ORDER BY op_date ASC, arrived_time_mvt ASC
+      LIMIT 45000
+    `;
+    const [rows] = await bigquery.query({
+      query: sql,
+      params: { startDate, endDate },
+      location: 'US',
+    });
+    const records = (rows || []).map((raw: any) => {
+      const r = cleanBigQueryRow(raw);
+      return {
+        txDate: String(r.tx_date || ''),
+        airline: String(r.airline || 'Unknown'),
+        flightNumber: String(r.flight_number || 'N/A'),
+        aircraftType: String(r.aircraft_type || 'N/A'),
+        volume: Number(r.volume || 0),
+        category: String(r.flight_category || 'International'),
+        arrivedTime: r.arrived_time ? String(r.arrived_time) : '',
+        occupiedMins: Number(r.occupied_mins || 0),
+        refuelingMins: Number(r.refueling_mins || 0),
+        equipmentId: String(r.equipment_id || 'Unknown'),
+        pitNumber: String(r.pit_number || ''),
+        stand: String(r.stand || '-'),
+        psi: Number(r.psi || 0),
+        lpm: Number(r.lpm || 0),
+      };
+    });
+
+    const payload = { records, count: records.length, startDate, endDate };
+    setCached(cacheKey, payload, 2 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/records error:', err.message);
+    res.status(500).json({ error: 'Failed to load Jet A-1 sales records' });
+  }
+});
+
+// 3. Weekly Summary (completed Sunday-to-Saturday weeks)
+app.get('/analytics/jet-sales/weekly-summary', requireAuth, async (req: Request, res: Response) => {
+  const numWeeks = Math.min(Math.max(2, parseInt(String(req.query.weeks || '4'), 10) || 4), 24);
+  const fetchWeeks = numWeeks + 1; // +1 for WoW baseline on earliest shown week
+  const cacheKey = `jet_sales_weekly_${numWeeks}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const mvtToday = getMaldivesTimePayload().mvtDate;
+    const sql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        FORMAT_DATE('%Y-%m-%d', DATE_TRUNC(op_date, WEEK(SUNDAY))) AS week_start,
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        CASE
+          WHEN flight_category IN ('Ad-hoc Int', 'Ad-hoc Dom') THEN 'Ad-hoc & Extra'
+          ELSE flight_category
+        END AS category,
+        customer_name AS customer,
+        SUM(volume) AS vol,
+        COUNT(DISTINCT CONCAT(FORMAT_DATE('%Y-%m-%d', op_date), '_', IF(flight_number NOT IN ('', 'N/A', '-'), flight_number, id))) AS flights,
+        STRING_AGG(CONCAT(flight_number, '::', CAST(ROUND(volume) AS STRING)), '||') AS details
+      FROM jet_clean
+      WHERE op_date >= DATE_TRUNC(DATE_SUB(DATE(@mvtToday), INTERVAL @fetchWeeks WEEK), WEEK(SUNDAY))
+        AND DATE_TRUNC(op_date, WEEK(SUNDAY)) < DATE_TRUNC(DATE(@mvtToday), WEEK(SUNDAY))
+      GROUP BY week_start, tx_date, category, customer
+      ORDER BY week_start DESC, tx_date DESC, category, customer
+    `;
+    const [rows] = await bigquery.query({
+      query: sql,
+      params: { mvtToday, fetchWeeks },
+      location: 'US',
+    });
+    const data = (rows || []).map((raw: any) => {
+      const r = cleanBigQueryRow(raw);
+      return {
+        weekStart: String(r.week_start || ''),
+        date: String(r.tx_date || ''),
+        category: String(r.category || 'International'),
+        customer: String(r.customer || 'Unknown'),
+        vol: Number(r.vol || 0),
+        flights: parseInt(String(r.flights || '0'), 10) || 0,
+        details: r.details ? String(r.details) : '',
+      };
+    });
+
+    const payload = { rows: data, numWeeks, generatedAt: new Date().toISOString() };
+    setCached(cacheKey, payload, 5 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/weekly-summary error:', err.message);
+    res.status(500).json({ error: 'Failed to compute Weekly Summary analytics' });
+  }
+});
+
+// 4. YoY Spike Analysis (Dynamic 4-year calendar-aligned window)
+app.get('/analytics/jet-sales/yoy-spike', requireAuth, async (req: Request, res: Response) => {
+  const startDate = String(req.query.startDate || '').trim();
+  const endDate = String(req.query.endDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    res.status(400).json({ error: 'Valid startDate and endDate (YYYY-MM-DD) are required' });
+    return;
+  }
+
+  const cacheKey = `jet_sales_spike_${startDate}_${endDate}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const s0 = startDate, e0 = endDate;
+    const s1 = shiftIsoYear(startDate, 1), e1 = shiftIsoYear(endDate, 1);
+    const s2 = shiftIsoYear(startDate, 2), e2 = shiftIsoYear(endDate, 2);
+    const s3 = shiftIsoYear(startDate, 3), e3 = shiftIsoYear(endDate, 3);
+
+    const sql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        EXTRACT(YEAR FROM op_date) AS yr,
+        FORMAT_DATE('%m-%d', op_date) AS day_key,
+        customer_name AS customer,
+        flight_category AS category,
+        flight_number,
+        SUM(volume) AS volume,
+        COUNT(1) AS refuelings
+      FROM jet_clean
+      WHERE (op_date BETWEEN DATE(@s0) AND DATE(@e0))
+         OR (op_date BETWEEN DATE(@s1) AND DATE(@e1))
+         OR (op_date BETWEEN DATE(@s2) AND DATE(@e2))
+         OR (op_date BETWEEN DATE(@s3) AND DATE(@e3))
+      GROUP BY tx_date, yr, day_key, customer, category, flight_number
+      ORDER BY tx_date ASC, customer ASC
+    `;
+    const [rows] = await bigquery.query({
+      query: sql,
+      params: { s0, e0, s1, e1, s2, e2, s3, e3 },
+      location: 'US',
+    });
+
+    const data = (rows || []).map((raw: any) => {
+      const r = cleanBigQueryRow(raw);
+      return {
+        txDate: String(r.tx_date || ''),
+        yr: parseInt(String(r.yr || '0'), 10) || 0,
+        dayKey: String(r.day_key || ''),
+        customer: String(r.customer || 'Unknown'),
+        category: String(r.category || 'International'),
+        flightNumber: String(r.flight_number || 'N/A'),
+        volume: Number(r.volume || 0),
+        refuelings: parseInt(String(r.refuelings || '0'), 10) || 0,
+      };
+    });
+
+    const payload = { rows: data, startDate, endDate };
+    setCached(cacheKey, payload, 5 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/yoy-spike error:', err.message);
+    res.status(500).json({ error: 'Failed to compute YoY Spike analytics' });
+  }
+});
+
+// 5. Equipment Comparison (Period A vs Period B)
+app.get('/analytics/jet-sales/equipment-compare', requireAuth, async (req: Request, res: Response) => {
+  const startA = String(req.query.startA || '').trim();
+  const endA = String(req.query.endA || '').trim();
+  const startB = String(req.query.startB || '').trim();
+  const endB = String(req.query.endB || '').trim();
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (![startA, endA, startB, endB].every(d => isoRe.test(d))) {
+    res.status(400).json({ error: 'Valid startA, endA, startB, endB (YYYY-MM-DD) are required' });
+    return;
+  }
+
+  const cacheKey = `jet_sales_eq_${startA}_${endA}_${startB}_${endB}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const eqBase = `
+      ${JET_SALES_CLEAN_CTE},
+      eq_period AS (
+        SELECT
+          CASE WHEN op_date BETWEEN DATE(@startA) AND DATE(@endA) THEN 'A' ELSE 'B' END AS period,
+          equipment_id,
+          FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+          flight_category AS category,
+          customer_name AS customer,
+          flight_number AS flight,
+          volume,
+          occupied_mins,
+          refueling_mins
+        FROM jet_clean
+        WHERE (op_date BETWEEN DATE(@startA) AND DATE(@endA) OR op_date BETWEEN DATE(@startB) AND DATE(@endB))
+          AND equipment_id NOT IN ('', 'Unknown', 'N/A', 'SCADA', '-')
+      )
+    `;
+
+    const dailySql = `${eqBase}
+      SELECT
+        period, equipment_id, tx_date, category,
+        SUM(volume) AS vol,
+        COUNT(1) AS refs,
+        SUM(occupied_mins) AS occ_mins,
+        SUM(refueling_mins) AS ref_mins,
+        SUM(IF(refueling_mins > 0, volume, 0)) AS flow_vol
+      FROM eq_period
+      GROUP BY period, equipment_id, tx_date, category
+      ORDER BY tx_date ASC
+    `;
+
+    const custSql = `${eqBase}
+      SELECT period, equipment_id, category, customer AS name, SUM(volume) AS vol, COUNT(1) AS refs
+      FROM eq_period
+      GROUP BY period, equipment_id, category, customer
+    `;
+
+    const flightSql = `${eqBase},
+      top_flights AS (
+        SELECT flight FROM eq_period WHERE flight NOT IN ('N/A', '', '-') GROUP BY flight ORDER BY SUM(volume) DESC LIMIT 200
+      )
+      SELECT period, equipment_id, category, flight AS name, SUM(volume) AS vol, COUNT(1) AS refs
+      FROM eq_period
+      WHERE flight IN (SELECT flight FROM top_flights)
+      GROUP BY period, equipment_id, category, flight
+    `;
+
+    const params = { startA, endA, startB, endB };
+    const [[dailyRows], [custRows], [flightRows]] = await Promise.all([
+      bigquery.query({ query: dailySql, params, location: 'US' }),
+      bigquery.query({ query: custSql, params, location: 'US' }),
+      bigquery.query({ query: flightSql, params, location: 'US' }),
+    ]);
+
+    const payload = {
+      daily: (dailyRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          period: String(r.period) as 'A' | 'B',
+          equipmentId: String(r.equipment_id || ''),
+          txDate: String(r.tx_date || ''),
+          category: String(r.category || 'International'),
+          vol: Number(r.vol || 0),
+          refs: parseInt(String(r.refs || '0'), 10) || 0,
+          occMins: Number(r.occ_mins || 0),
+          refMins: Number(r.ref_mins || 0),
+          flowVol: Number(r.flow_vol || 0),
+        };
+      }),
+      customers: (custRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          period: String(r.period) as 'A' | 'B',
+          equipmentId: String(r.equipment_id || ''),
+          category: String(r.category || 'International'),
+          name: String(r.name || 'Unknown'),
+          vol: Number(r.vol || 0),
+          refs: parseInt(String(r.refs || '0'), 10) || 0,
+        };
+      }),
+      flights: (flightRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          period: String(r.period) as 'A' | 'B',
+          equipmentId: String(r.equipment_id || ''),
+          category: String(r.category || 'International'),
+          name: String(r.name || 'N/A'),
+          vol: Number(r.vol || 0),
+          refs: parseInt(String(r.refs || '0'), 10) || 0,
+        };
+      }),
+    };
+
+    setCached(cacheKey, payload, 5 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/equipment-compare error:', err.message);
+    res.status(500).json({ error: 'Failed to compute Equipment Comparison analytics' });
+  }
+});
+
+// 6. Sales Pattern & Volatility Analysis
+app.get('/analytics/jet-sales/pattern-volatility', requireAuth, async (req: Request, res: Response) => {
+  const lookbackDays = Math.min(Math.max(14, parseInt(String(req.query.lookbackDays || '30'), 10) || 30), 365);
+  const cacheKey = `jet_sales_pattern_${lookbackDays}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached && req.query.force !== 'true') {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    const mvtToday = getMaldivesTimePayload().mvtDate;
+    const windowClause = `WHERE op_date >= DATE_SUB(DATE(@mvtToday), INTERVAL @lookbackDays DAY) AND op_date < DATE(@mvtToday)`;
+
+    const dailySql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        SUM(volume) AS daily_volume,
+        COUNT(DISTINCT IF(flight_number NOT IN ('', 'N/A', '-'), flight_number, NULL)) AS flight_count,
+        COUNT(1) AS refueling_count,
+        AVG(volume) AS avg_uplift
+      FROM jet_clean
+      ${windowClause}
+      GROUP BY tx_date
+      ORDER BY tx_date ASC
+    `;
+
+    const customerSql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        CASE
+          WHEN flight_category IN ('Ad-hoc Int', 'Ad-hoc Dom') THEN 'EXTRA / ADHOC FLIGHTS'
+          ELSE customer_name
+        END AS customer,
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        flight_category AS category,
+        SUM(volume) AS daily_volume,
+        COUNT(1) AS refueling_count
+      FROM jet_clean
+      ${windowClause}
+      GROUP BY customer, tx_date, category
+      ORDER BY customer, tx_date ASC
+    `;
+
+    const flightSql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        CASE
+          WHEN flight_category IN ('Ad-hoc Int', 'Ad-hoc Dom') THEN 'EXTRA / ADHOC FLIGHTS'
+          ELSE customer_name
+        END AS customer,
+        flight_number,
+        FORMAT_DATE('%Y-%m-%d', op_date) AS tx_date,
+        flight_category AS category,
+        aircraft_type,
+        SUM(volume) AS volume,
+        COUNT(1) AS refuelings
+      FROM jet_clean
+      ${windowClause}
+        AND flight_number NOT IN ('', 'N/A', '-')
+      GROUP BY customer, flight_number, tx_date, category, aircraft_type
+      ORDER BY customer, flight_number, tx_date ASC
+    `;
+
+    const aircraftSql = `
+      ${JET_SALES_CLEAN_CTE}
+      SELECT
+        aircraft_type,
+        SUM(volume) AS total_volume,
+        COUNT(1) AS refueling_count,
+        AVG(volume) AS avg_uplift,
+        COALESCE(STDDEV(volume), 0) AS uplift_std
+      FROM jet_clean
+      ${windowClause}
+      GROUP BY aircraft_type
+      HAVING total_volume > 0
+      ORDER BY total_volume DESC
+    `;
+
+    const params = { mvtToday, lookbackDays };
+    const [[dailyRows], [custRows], [flightRows], [acRows]] = await Promise.all([
+      bigquery.query({ query: dailySql, params, location: 'US' }),
+      bigquery.query({ query: customerSql, params, location: 'US' }),
+      bigquery.query({ query: flightSql, params, location: 'US' }),
+      bigquery.query({ query: aircraftSql, params, location: 'US' }),
+    ]);
+
+    const payload = {
+      daily: (dailyRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          txDate: String(r.tx_date || ''),
+          dailyVolume: Number(r.daily_volume || 0),
+          flightCount: parseInt(String(r.flight_count || '0'), 10) || 0,
+          refuelingCount: parseInt(String(r.refueling_count || '0'), 10) || 0,
+          avgUplift: Number(r.avg_uplift || 0),
+        };
+      }),
+      customers: (custRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        const dailyVol = Number(r.daily_volume || 0);
+        const refs = parseInt(String(r.refueling_count || '0'), 10) || 0;
+        return {
+          customer: String(r.customer || 'Unknown'),
+          txDate: String(r.tx_date || ''),
+          category: String(r.category || 'International'),
+          dailyVolume: dailyVol,
+          refuelingCount: refs,
+          avgUplift: refs > 0 ? dailyVol / refs : 0,
+        };
+      }),
+      flights: (flightRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          customer: String(r.customer || 'Unknown'),
+          flightNumber: String(r.flight_number || 'N/A'),
+          txDate: String(r.tx_date || ''),
+          category: String(r.category || 'International'),
+          aircraftType: String(r.aircraft_type || 'N/A'),
+          volume: Number(r.volume || 0),
+          refuelings: parseInt(String(r.refuelings || '0'), 10) || 0,
+        };
+      }),
+      aircraftTypes: (acRows || []).map((raw: any) => {
+        const r = cleanBigQueryRow(raw);
+        return {
+          aircraftType: String(r.aircraft_type || 'N/A'),
+          totalVolume: Number(r.total_volume || 0),
+          refuelingCount: parseInt(String(r.refueling_count || '0'), 10) || 0,
+          avgUplift: Number(r.avg_uplift || 0),
+          upliftStd: Number(r.uplift_std || 0),
+        };
+      }),
+    };
+
+    setCached(cacheKey, payload, 5 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] GET /analytics/jet-sales/pattern-volatility error:', err.message);
+    res.status(500).json({ error: 'Failed to compute Pattern & Volatility analytics' });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
 // filling_station_log Endpoints
 // ═══════════════════════════════════════════════════════════════════════════
 app.get('/filling-station-log', requireAuth, async (req: Request, res: Response) => {
