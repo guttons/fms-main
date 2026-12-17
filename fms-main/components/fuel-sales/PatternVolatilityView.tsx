@@ -2,10 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertOctagon,
+  ArrowUpDown,
   ChevronDown,
   Download,
+  Gauge,
   Lightbulb,
   RefreshCw,
+  TrendingUp,
+  Users,
   Zap,
 } from 'lucide-react';
 import {
@@ -64,7 +68,7 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
   const [category, setCategory] = useState<string>('All');
   const [customer, setCustomer] = useState<string>('All');
   const [sensitivity, setSensitivity] = useState<number>(2.0);
-  const [insightsOpen, setInsightsOpen] = useState<boolean>(true);
+  const [insightsOpen, setInsightsOpen] = useState<boolean>(false);
 
   const [raw, setRaw] = useState<PatternVolatilityPayload>({
     daily: [],
@@ -451,18 +455,23 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Bar */}
       <div className="card-premium p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3">
-          <div>
-            <h2 className="text-base font-black text-on-surface uppercase tracking-tight flex items-center gap-2">
-              <Zap className="w-4 h-4 text-amber-400" /> Sales Pattern &amp; Volatility Analysis
-            </h2>
-            <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider mt-0.5">
-              Automated statistical anomaly detection, rolling CV% control bands, customer volatility &amp; A–F flight scorecard
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3.5">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/25 shrink-0">
+              <Zap className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black text-on-surface uppercase tracking-tight leading-snug">
+                Sales Pattern &amp; Volatility Analysis
+              </h2>
+              <p className="text-xs font-medium text-on-surface-dim mt-0.5 leading-snug">
+                Automated statistical anomaly detection, rolling CV% control bands, customer volatility &amp; A–F flight scorecard
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span
-              className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${
+              className={`px-2.5 py-1 rounded-full text-[11px] font-black uppercase border ${
                 stats.anomalyDays.length > 0
                   ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
                   : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
@@ -472,16 +481,16 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
             </span>
             <button
               onClick={handleExportCsv}
-              className="px-2.5 py-1 rounded-lg bg-surface-dim hover:bg-primary hover:text-white border border-outline/50 text-[10px] font-black uppercase flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-surface-dim hover-kinetic-gradient border border-outline/50 text-[11px] font-black uppercase flex items-center gap-1.5 cursor-pointer"
             >
-              <Download className="w-3 h-3" /> Scorecard CSV
+              <Download className="w-3.5 h-3.5" /> Scorecard CSV
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Lookback Window
             </label>
             <select
@@ -499,7 +508,7 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Category
             </label>
             <select
@@ -517,7 +526,7 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Customer
             </label>
             <select
@@ -535,7 +544,7 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Anomaly Sensitivity
             </label>
             <select
@@ -561,19 +570,22 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       </div>
 
       {/* Collapsible Pattern Detection Summary */}
-      <div className="card-premium p-4 border-l-4 border-l-amber-500 bg-amber-500/[0.04]">
+      <div className="card-premium p-4 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-500/[0.08] via-surface-dim/40 to-transparent border border-amber-500/20">
         <button
           type="button"
           onClick={() => setInsightsOpen(o => !o)}
-          className="w-full flex items-center justify-between text-left cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
         >
-          <span className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
-            <Lightbulb className="w-4 h-4 text-amber-400" /> Pattern Detection Summary &amp; Statistical Brief
+          <span className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2.5">
+            <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/25 shrink-0">
+              <Lightbulb className="w-4 h-4" />
+            </span>
+            Pattern Detection Summary &amp; Statistical Brief
           </span>
-          <ChevronDown className={`w-4 h-4 text-amber-400 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
+          <ChevronDown className={`w-4 h-4 text-amber-400 shrink-0 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
         </button>
         {insightsOpen && (
-          <div className="mt-3 pt-3 border-t border-outline/40 space-y-1.5 text-xs">
+          <div className="mt-3 pt-3 border-t border-outline/40 space-y-2 text-xs sm:text-[13px]">
             {stats.insights.map((line, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className="text-amber-400 font-black">•</span>
@@ -584,45 +596,70 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
         )}
       </div>
 
-      {/* 5 Volatility KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-        <div className="card-premium p-4 border-t-2 border-t-amber-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">Overall Volatility (CV)</span>
-          <p className="text-2xl font-black font-mono text-amber-400 my-1.5">{stats.overallCv.toFixed(1)}%</p>
-          <span className="text-[10px] text-on-surface-dim">Normal &lt;15% · High &gt;30%</span>
+      {/* 5 Volatility KPI Cards (Vibrant Color-Coded Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-amber-500/[0.12] via-surface-dim/50 to-transparent border border-amber-500/25 border-l-4 border-l-amber-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-400">Overall Volatility (CV)</span>
+            <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/25 shrink-0">
+              <Gauge className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black font-mono text-on-surface my-2 tracking-tight">{stats.overallCv.toFixed(1)}%</p>
+          <span className="text-xs font-semibold text-on-surface-dim">Normal &lt;15% · High &gt;30%</span>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-rose-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">Anomaly Days Flagged</span>
-          <p className="text-2xl font-black font-mono text-rose-400 my-1.5">{stats.anomalyDays.length}</p>
-          <span className="text-[10px] text-on-surface-dim">Breached ±{sensitivity.toFixed(1)}σ threshold</span>
+        <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-rose-500/[0.12] via-surface-dim/50 to-transparent border border-rose-500/25 border-l-4 border-l-rose-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-400">Anomaly Days Flagged</span>
+            <div className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/25 shrink-0">
+              <AlertOctagon className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black font-mono text-rose-400 my-2 tracking-tight">{stats.anomalyDays.length}</p>
+          <span className="text-xs font-semibold text-on-surface-dim">Breached ±{sensitivity.toFixed(1)}σ threshold</span>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-indigo-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">Max Daily Volume Swing</span>
-          <p className="text-lg font-black font-mono text-indigo-400 my-1.5">
+        <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-indigo-500/[0.12] via-surface-dim/50 to-transparent border border-indigo-500/25 border-l-4 border-l-indigo-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400">Max Daily Swing</span>
+            <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className="text-xl sm:text-2xl font-black font-mono text-on-surface my-2 tracking-tight">
             {stats.maxSwing.swingVol >= 0 ? '+' : ''}
             {formatLiters(stats.maxSwing.swingVol)}
           </p>
-          <span className="text-[10px] font-mono text-on-surface-dim">
+          <span className="text-xs font-mono font-semibold text-on-surface-dim">
             {formatDateShort(stats.maxSwing.date)} ({stats.maxSwing.swingPct.toFixed(1)}%)
           </span>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-purple-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">Most Volatile Customer</span>
-          <p className="text-xs font-black uppercase text-purple-400 my-1.5 truncate" title={stats.mostErraticCust.customer}>
+        <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-purple-500/[0.12] via-surface-dim/50 to-transparent border border-purple-500/25 border-l-4 border-l-purple-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-400">Most Volatile Customer</span>
+            <div className="p-1.5 rounded-lg bg-purple-500/15 text-purple-400 border border-purple-500/25 shrink-0">
+              <Users className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className="text-sm sm:text-base font-black uppercase text-purple-400 my-2 truncate" title={stats.mostErraticCust.customer}>
             {stats.mostErraticCust.customer}
           </p>
-          <span className="text-[10px] font-mono text-on-surface-dim">
+          <span className="text-xs font-mono font-semibold text-on-surface-dim">
             Score: {stats.mostErraticCust.score}/100
           </span>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-emerald-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">Volatility Trend</span>
-          <p className={`text-xl font-black font-mono my-1.5 ${stats.trend.tone}`}>{stats.trend.label}</p>
-          <span className="text-[10px] text-on-surface-dim">Rolling 14-day CV momentum</span>
+        <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-emerald-500/[0.12] via-surface-dim/50 to-transparent border border-emerald-500/25 border-l-4 border-l-emerald-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">Volatility Trend</span>
+            <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+              <TrendingUp className="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p className={`text-xl sm:text-2xl font-black font-mono my-2 tracking-tight ${stats.trend.tone}`}>{stats.trend.label}</p>
+          <span className="text-xs font-semibold text-on-surface-dim">Rolling 14-day CV momentum</span>
         </div>
       </div>
 
@@ -630,12 +667,12 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       <div className="card-premium p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider">Daily Sales Volatility &amp; Anomaly Control Band</h3>
-            <p className="text-[10px] text-on-surface-dim">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Daily Sales Volatility &amp; Anomaly Control Band</h3>
+            <p className="text-xs text-on-surface-dim mt-0.5">
               Daily volume vs 7-day rolling mean with dynamic ±{sensitivity.toFixed(1)}σ expected corridor &amp; anomaly flags
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-[10px] font-bold text-on-surface-dim">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-on-surface-dim">
             <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> Daily Vol</span>
             <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-amber-500" /> 7d Mean</span>
             <span className="flex items-center gap-1"><span className="w-3 h-2.5 rounded bg-amber-500/25" /> ±{sensitivity.toFixed(1)}σ Band</span>
@@ -647,8 +684,8 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={stats.controlSeries}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-              <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-              <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+              <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
               <Tooltip
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
@@ -681,17 +718,17 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       {/* Rolling CV% Trend & Day-over-Day Swings */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <div className="card-premium p-5">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">Rolling Volatility (CV%) Trend</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">7-Day vs 14-Day Coefficient of Variation (%) with 15% stability baseline</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Rolling Volatility (CV%) Trend</h3>
+          <p className="text-xs text-on-surface-dim mb-4">7-Day vs 14-Day Coefficient of Variation (%) with 15% stability baseline</p>
           <div className="h-[270px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={stats.controlSeries}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis unit="%" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis unit="%" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <ReferenceLine y={15} stroke="#10b981" strokeDasharray="4 4" />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [`${v}%`, n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Line isAnimationActive={false} type="monotone" dataKey="cv7" name="7-Day CV%" stroke="#f59e0b" strokeWidth={2} dot={false} />
                 <Line isAnimationActive={false} type="monotone" dataKey="cv14" name="14-Day CV%" stroke="#6366f1" strokeWidth={2} dot={false} />
               </LineChart>
@@ -700,14 +737,14 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
         </div>
 
         <div className="card-premium p-5">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">Day-over-Day Volume Swings</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Daily net change (+ / -) highlighting extreme swings (&gt;2σ)</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Day-over-Day Volume Swings</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Daily net change (+ / -) highlighting extreme swings (&gt;2σ)</p>
           <div className="h-[270px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.controlSeries}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <ReferenceLine y={0} stroke="var(--color-outline)" />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any) => [`${Number(v) >= 0 ? '+' : ''}${formatLiters(Number(v))}`, 'Day Δ']} />
                 <Bar isAnimationActive={false} dataKey="swingVol" name="Day Δ Vol" radius={[3, 3, 3, 3]}>
@@ -732,20 +769,20 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
 
       {/* Day-of-Week Volatility Profile */}
       <div className="card-premium p-5">
-        <h3 className="text-xs font-black uppercase tracking-wider mb-1">Day-of-Week Volatility &amp; Peak Profile</h3>
-        <p className="text-[10px] text-on-surface-dim mb-4">Average daily volume vs standard deviation (σ) across Sun–Sat</p>
+        <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Day-of-Week Volatility &amp; Peak Profile</h3>
+        <p className="text-xs text-on-surface-dim mb-4">Average daily volume vs standard deviation (σ) across Sun–Sat</p>
         <div className="h-[260px]">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={stats.dowProfile}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
               <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="left" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-              <YAxis yAxisId="right" orientation="right" unit="%" tick={{ fontSize: 9, fill: '#f59e0b' }} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="left" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+              <YAxis yAxisId="right" orientation="right" unit="%" tick={{ fontSize: 11, fill: '#f59e0b' }} axisLine={false} tickLine={false} />
               <Tooltip
                 {...chartTooltipStyle}
                 formatter={(v: any, n: any) => [String(n).includes('CV') ? `${v}%` : formatLiters(Number(v)), n]}
               />
-              <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+              <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
               <Bar isAnimationActive={false} yAxisId="left" dataKey="avgVol" name="Avg Daily Vol" fill="#0ea5e9" fillOpacity={0.75} radius={[6, 6, 0, 0]} />
               <Bar isAnimationActive={false} yAxisId="left" dataKey="stdDev" name="Std Dev (σ)" fill="#f59e0b" fillOpacity={0.75} radius={[6, 6, 0, 0]} />
               <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="cv" name="Weekday CV%" stroke="#ef4444" strokeWidth={2.2} dot={{ r: 3.5 }} />
@@ -757,14 +794,14 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       {/* Top Customer Volatility Drivers (Chart + Table) */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 xl:col-span-7">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">Top Customer Volatility Drivers (σ L/day)</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Customers ranked by daily Litres standard deviation</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Top Customer Volatility Drivers (σ L/day)</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Customers ranked by daily Litres standard deviation</p>
           <div className="h-[290px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.topVolatileByLitres.slice(0, 8)} layout="vertical" margin={{ left: 6, right: 14 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis dataKey="shortName" type="category" width={115} tick={{ fontSize: 8, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis dataKey="shortName" type="category" width={115} tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any) => [formatLiters(Number(v)), 'Daily Std Dev (σ)']} />
                 <Bar isAnimationActive={false} dataKey="volStd" name="Daily Variance σ" fill="#f59e0b" radius={[0, 4, 4, 0]} />
               </BarChart>
@@ -774,12 +811,12 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
 
         <div className="card-premium overflow-hidden xl:col-span-5 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider">Top Customer Volatility Breakdown</h3>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Top Customer Volatility Breakdown</h3>
           </div>
           <div className="overflow-auto max-h-[330px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Customer</th>
                   <th className="px-2.5 py-2.5">Avg Daily</th>
                   <th className="px-2.5 py-2.5">Daily σ</th>
@@ -806,20 +843,20 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       {/* Top Volatile Flight Routes (REAL Min vs Max Uplift!) + Aircraft Type Variance */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 xl:col-span-7">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">
             Top Volatile Flight Routes (Observed Min vs Avg vs Max Uplift)
           </h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">
+          <p className="text-xs text-on-surface-dim mb-4">
             Real observed minimum &amp; maximum uplifts exposing extreme single-route demand swings
           </p>
           <div className="h-[290px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stats.topVolatileFlights} layout="vertical" margin={{ left: 6, right: 14 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis dataKey="flight" type="category" width={68} tick={{ fontSize: 9, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis dataKey="flight" type="category" width={68} tick={{ fontSize: 11, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} dataKey="minUplift" name="Observed Min (L)" fill="#0ea5e9" radius={[0, 3, 3, 0]} />
                 <Bar isAnimationActive={false} dataKey="avgUplift" name="Avg Uplift (L)" fill="#f59e0b" radius={[0, 3, 3, 0]} />
                 <Bar isAnimationActive={false} dataKey="maxUplift" name="Observed Max (L)" fill="#ef4444" radius={[0, 3, 3, 0]} />
@@ -830,12 +867,12 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
 
         <div className="card-premium overflow-hidden xl:col-span-5 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider">Aircraft Model Uplift Variance</h3>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Aircraft Model Uplift Variance</h3>
           </div>
           <div className="overflow-auto max-h-[330px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Aircraft</th>
                   <th className="px-2 py-2.5">Refs</th>
                   <th className="px-2.5 py-2.5">Avg (L)</th>
@@ -861,16 +898,16 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
 
       {/* Flagged Anomaly Days Detail Table */}
       <div className="card-premium overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex items-center justify-between">
-          <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
+        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
             <AlertOctagon className="w-4 h-4 text-rose-400" /> Flagged Anomaly Days Detail Table
           </h3>
-          <span className="text-[10px] font-mono text-on-surface-dim">Sorted by |Z-Score| severity</span>
+          <span className="text-xs font-mono text-on-surface-dim">Sorted by |Z-Score| severity</span>
         </div>
         <div className="overflow-auto max-h-[340px]">
           <table className="w-full text-xs text-right">
             <thead className="sticky top-0 bg-surface-dim z-10">
-              <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+              <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                 <th className="px-4 py-2.5 text-left">Date</th>
                 <th className="px-3 py-2.5">Actual Vol (L)</th>
                 <th className="px-3 py-2.5">7d Mean (L)</th>
@@ -925,13 +962,13 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium overflow-hidden xl:col-span-6 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider">Customer Volatility Leaderboard</h3>
-            <p className="text-[10px] text-on-surface-dim">Composite score: 50% Volume CV% + 50% Schedule Gap Variance</p>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Customer Volatility Leaderboard</h3>
+            <p className="text-xs text-on-surface-dim mt-0.5">Composite score: 50% Volume CV% + 50% Schedule Gap Variance</p>
           </div>
           <div className="overflow-auto max-h-[420px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Customer</th>
                   <th className="px-2 py-2.5">CV %</th>
                   <th className="px-2 py-2.5">Avg Gap</th>
@@ -973,15 +1010,15 @@ export const PatternVolatilityView: React.FC<PatternVolatilityViewProps> = ({ fl
 
         <div className="card-premium overflow-hidden xl:col-span-6 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2">
               <Activity className="w-4 h-4 text-primary" /> Flight Consistency Scorecard (A+ – F)
             </h3>
-            <p className="text-[10px] text-on-surface-dim">Regular routes (≥3 ops) graded by uplift predictability &amp; aircraft swaps</p>
+            <p className="text-xs text-on-surface-dim mt-0.5">Regular routes (≥3 ops) graded by uplift predictability &amp; aircraft swaps</p>
           </div>
           <div className="overflow-auto max-h-[420px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Flight</th>
                   <th className="px-2 py-2.5 text-left">Customer</th>
                   <th className="px-2 py-2.5 text-center">Aircraft</th>

@@ -4,12 +4,18 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  BarChart3,
   Check,
   ChevronDown,
+  Clock,
   Download,
+  Droplet,
+  Gauge,
   Lightbulb,
+  Plane,
   RefreshCw,
   SlidersHorizontal,
+  Timer,
   Truck,
   X,
 } from 'lucide-react';
@@ -140,7 +146,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
   const [metric, setMetric] = useState<EqMetricKey>('vol');
   const [trendMode, setTrendMode] = useState<'daily' | 'weekday'>('daily');
   const [topMode, setTopMode] = useState<'airlines' | 'flights'>('airlines');
-  const [insightsOpen, setInsightsOpen] = useState<boolean>(true);
+  const [insightsOpen, setInsightsOpen] = useState<boolean>(false);
 
   // Multi-select equipment picker
   const [selectedEq, setSelectedEq] = useState<Set<string>>(new Set());
@@ -402,7 +408,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
     let othB = 0;
     shareTop.forEach((r, idx) => {
       if (idx < 10) {
-        const col = getEquipmentHexColor(r.id) || SHARE_PALETTE[idx % SHARE_PALETTE.length];
+        const col = SHARE_PALETTE[idx % (SHARE_PALETTE.length - 1)];
         shareRingA.push({ name: r.id, value: Math.round(r.volA), color: col });
         shareRingB.push({ name: r.id, value: Math.round(r.volB), color: col });
       } else {
@@ -673,23 +679,28 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Card */}
       <div className="card-premium p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3">
-          <div>
-            <h2 className="text-base font-black text-on-surface uppercase tracking-tight flex items-center gap-2">
-              <Truck className="w-4 h-4 text-teal-400" /> Equipment Usage Comparison
-            </h2>
-            <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider mt-0.5">
-              Compare refuellers &amp; hydrant dispensers across two periods — workload, flow efficiency &amp; downtime diagnostics
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3.5">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-teal-500/15 text-teal-400 border border-teal-500/25 shrink-0">
+              <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black text-on-surface uppercase tracking-tight leading-snug">
+                Equipment Usage Comparison
+              </h2>
+              <p className="text-xs font-medium text-on-surface-dim mt-0.5 leading-snug">
+                Compare refuellers &amp; hydrant dispensers across two periods — workload, flow efficiency &amp; downtime diagnostics
+              </p>
+            </div>
           </div>
-          <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded-lg bg-teal-500/10 text-teal-400 border border-teal-500/25">
+          <span className="text-[11px] font-mono font-bold px-3 py-1.5 rounded-xl bg-teal-500/10 text-teal-400 border border-teal-500/25 shrink-0 self-start sm:self-center">
             A: {tagA} &nbsp;vs&nbsp; B: {tagB}
           </span>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-2.5 items-end">
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Comparison Preset
             </label>
             <select
@@ -706,7 +717,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-teal-400 mb-1">Period A Start</label>
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-teal-400 mb-1">Period A Start</label>
             <input
               type="date"
               value={aStart}
@@ -721,7 +732,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-teal-400 mb-1">Period A End</label>
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-teal-400 mb-1">Period A End</label>
             <input
               type="date"
               value={aEnd}
@@ -736,7 +747,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Period B Start
             </label>
             <input
@@ -751,7 +762,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Period B End
             </label>
             <input
@@ -766,7 +777,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
           </div>
 
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Category
             </label>
             <select
@@ -785,7 +796,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
 
           {/* Multi-select Equipment Dropdown */}
           <div className="relative" ref={eqWrapRef}>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Equipment ({selectedEq.size}/{allEquipmentIds.length})
             </label>
             <button
@@ -825,7 +836,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
                       key={q.id}
                       type="button"
                       onClick={() => quickSelect(q.id as any)}
-                      className="px-2 py-0.5 rounded bg-surface-dim hover:bg-teal-600 hover:text-white text-[10px] font-black uppercase cursor-pointer"
+                      className="px-2 py-0.5 rounded bg-surface-dim hover-kinetic-gradient text-[10px] font-black uppercase cursor-pointer"
                     >
                       {q.label}
                     </button>
@@ -912,19 +923,22 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
 
       {/* Collapsible Key Findings */}
       {computed.insights.length > 0 && (
-        <div className="card-premium p-4 border-l-4 border-l-teal-500 bg-teal-500/[0.04]">
+        <div className="card-premium p-4 border-l-4 border-l-teal-500 bg-gradient-to-r from-teal-500/[0.08] via-surface-dim/40 to-transparent border border-teal-500/20">
           <button
             type="button"
             onClick={() => setInsightsOpen(o => !o)}
-            className="w-full flex items-center justify-between text-left cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
           >
-            <span className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-teal-400" /> Fleet Key Findings &amp; Maintenance Alerts
+            <span className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2.5">
+              <span className="p-1.5 rounded-lg bg-teal-500/15 text-teal-400 border border-teal-500/25 shrink-0">
+                <Lightbulb className="w-4 h-4" />
+              </span>
+              Fleet Key Findings &amp; Maintenance Alerts
             </span>
-            <ChevronDown className={`w-4 h-4 text-teal-400 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
+            <ChevronDown className={`w-4 h-4 text-teal-400 shrink-0 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
           </button>
           {insightsOpen && (
-            <div className="mt-3 pt-3 border-t border-outline/40 space-y-1.5 text-xs">
+            <div className="mt-3 pt-3 border-t border-outline/40 space-y-2 text-xs sm:text-[13px]">
               {computed.insights.map((ins, i) => (
                 <div key={i} className="flex items-start gap-2">
                   <span
@@ -946,25 +960,33 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
         </div>
       )}
 
-      {/* 6 Fleet KPI Delta Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      {/* 6 Fleet KPI Delta Cards (Vibrant Color-Coded Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
         {[
-          { label: 'Total Volume', a: formatLiters(computed.fleetA.vol), b: formatLiters(computed.fleetB.vol), na: computed.fleetA.vol, nb: computed.fleetB.vol, col: 'text-sky-400', border: 'border-t-sky-500', inv: false },
-          { label: 'Refuelings', a: formatNum(computed.fleetA.refs), b: formatNum(computed.fleetB.refs), na: computed.fleetA.refs, nb: computed.fleetB.refs, col: 'text-indigo-400', border: 'border-t-indigo-500', inv: false },
-          { label: 'Daily Avg Vol', a: formatLiters(computed.fleetA.vol / computed.lenA), b: formatLiters(computed.fleetB.vol / computed.lenB), na: computed.fleetA.vol / computed.lenA, nb: computed.fleetB.vol / computed.lenB, col: 'text-teal-400', border: 'border-t-teal-500', inv: false },
-          { label: 'Avg Uplift', a: formatLiters(computed.fleetA.avgVol), b: formatLiters(computed.fleetB.avgVol), na: computed.fleetA.avgVol, nb: computed.fleetB.avgVol, col: 'text-emerald-400', border: 'border-t-emerald-500', inv: false },
-          { label: 'Avg Occupied Time', a: `${computed.fleetA.avgOcc.toFixed(1)} min`, b: `${computed.fleetB.avgOcc.toFixed(1)} min`, na: computed.fleetA.avgOcc, nb: computed.fleetB.avgOcc, col: 'text-amber-400', border: 'border-t-amber-500', inv: true },
-          { label: 'Total Occupied Hrs', a: `${computed.fleetA.occHrs.toFixed(1)} hrs`, b: `${computed.fleetB.occHrs.toFixed(1)} hrs`, na: computed.fleetA.occHrs, nb: computed.fleetB.occHrs, col: 'text-purple-400', border: 'border-t-purple-500', inv: false },
-        ].map(k => (
-          <div key={k.label} className={`card-premium p-4 border-t-2 ${k.border} flex flex-col justify-between`}>
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">{k.label}</span>
-            <p className={`text-lg font-black font-mono ${k.col} my-1.5`}>{k.a}</p>
-            <div className="flex items-center justify-between text-[10px] pt-1.5 border-t border-outline/30">
-              <span className="text-on-surface-dim font-mono truncate mr-1">B: {k.b}</span>
-              {renderDeltaBadge(k.na, k.nb, k.inv)}
+          { label: 'Total Volume', a: formatLiters(computed.fleetA.vol), b: formatLiters(computed.fleetB.vol), na: computed.fleetA.vol, nb: computed.fleetB.vol, style: 'from-sky-500/[0.12] border-sky-500/25 border-l-sky-500', labelCol: 'text-sky-400', iconBg: 'bg-sky-500/15 text-sky-400 border-sky-500/25', icon: Droplet, inv: false },
+          { label: 'Refuelings', a: formatNum(computed.fleetA.refs), b: formatNum(computed.fleetB.refs), na: computed.fleetA.refs, nb: computed.fleetB.refs, style: 'from-indigo-500/[0.12] border-indigo-500/25 border-l-indigo-500', labelCol: 'text-indigo-400', iconBg: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/25', icon: Plane, inv: false },
+          { label: 'Daily Avg Vol', a: formatLiters(computed.fleetA.vol / computed.lenA), b: formatLiters(computed.fleetB.vol / computed.lenB), na: computed.fleetA.vol / computed.lenA, nb: computed.fleetB.vol / computed.lenB, style: 'from-teal-500/[0.12] border-teal-500/25 border-l-teal-500', labelCol: 'text-teal-400', iconBg: 'bg-teal-500/15 text-teal-400 border-teal-500/25', icon: BarChart3, inv: false },
+          { label: 'Avg Uplift', a: formatLiters(computed.fleetA.avgVol), b: formatLiters(computed.fleetB.avgVol), na: computed.fleetA.avgVol, nb: computed.fleetB.avgVol, style: 'from-emerald-500/[0.12] border-emerald-500/25 border-l-emerald-500', labelCol: 'text-emerald-400', iconBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25', icon: Gauge, inv: false },
+          { label: 'Avg Occupied Time', a: `${computed.fleetA.avgOcc.toFixed(1)} min`, b: `${computed.fleetB.avgOcc.toFixed(1)} min`, na: computed.fleetA.avgOcc, nb: computed.fleetB.avgOcc, style: 'from-amber-500/[0.12] border-amber-500/25 border-l-amber-500', labelCol: 'text-amber-400', iconBg: 'bg-amber-500/15 text-amber-400 border-amber-500/25', icon: Timer, inv: true },
+          { label: 'Total Occupied Hrs', a: `${computed.fleetA.occHrs.toFixed(1)} hrs`, b: `${computed.fleetB.occHrs.toFixed(1)} hrs`, na: computed.fleetA.occHrs, nb: computed.fleetB.occHrs, style: 'from-purple-500/[0.12] border-purple-500/25 border-l-purple-500', labelCol: 'text-purple-400', iconBg: 'bg-purple-500/15 text-purple-400 border-purple-500/25', icon: Clock, inv: false },
+        ].map(k => {
+          const Icon = k.icon;
+          return (
+            <div key={k.label} className={`card-premium p-4 sm:p-5 bg-gradient-to-br ${k.style} via-surface-dim/50 to-transparent border border-l-4 flex flex-col justify-between`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className={`text-[11px] font-extrabold uppercase tracking-wider ${k.labelCol}`}>{k.label}</span>
+                <div className={`p-1.5 rounded-lg border shrink-0 ${k.iconBg}`}>
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
+              </div>
+              <p className="text-xl sm:text-2xl font-black font-mono text-on-surface my-2 tracking-tight">{k.a}</p>
+              <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-outline/30">
+                <span className="text-on-surface-dim font-mono font-semibold truncate">B: {k.b}</span>
+                <span className="shrink-0">{renderDeltaBadge(k.na, k.nb, k.inv)}</span>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Equipment Grouped Bar + Trend Overlay */}
@@ -972,8 +994,8 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
         <div className="card-premium p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider">Equipment by Period</h3>
-              <p className="text-[10px] text-on-surface-dim">Period A vs Period B per selected unit</p>
+              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Equipment by Period</h3>
+              <p className="text-xs text-on-surface-dim mt-0.5">Period A vs Period B per selected unit</p>
             </div>
             <select
               value={metric}
@@ -991,10 +1013,10 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={metricBarData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="id" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={v => (metric === 'vol' || metric === 'avgVol' ? formatCompactLiters(v) : String(v))} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="id" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={v => (metric === 'vol' || metric === 'avgVol' ? formatCompactLiters(v) : String(v))} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} dataKey="valA" name={`Period A (${METRIC_LABELS[metric]})`} fill="#14b8a6" radius={[4, 4, 0, 0]} />
                 <Bar isAnimationActive={false} dataKey="valB" name={`Period B (${METRIC_LABELS[metric]})`} fill="#64748b" fillOpacity={0.7} radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -1005,10 +1027,10 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
         <div className="card-premium p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider">
+              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">
                 {trendMode === 'daily' ? 'Daily Volume Trend (Aligned Day 1..N)' : 'Weekday Volume Profile'}
               </h3>
-              <p className="text-[10px] text-on-surface-dim">Selected fleet combined comparison</p>
+              <p className="text-xs text-on-surface-dim mt-0.5">Selected fleet combined comparison</p>
             </div>
             <select
               value={trendMode}
@@ -1024,8 +1046,8 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
               {trendMode === 'daily' ? (
                 <LineChart data={computed.dailyTrend}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                  <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                   <Tooltip
                     content={({ active, payload }) => {
                       if (!active || !payload?.length) return null;
@@ -1045,7 +1067,7 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
                       );
                     }}
                   />
-                  <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                   <Line isAnimationActive={false} type="monotone" dataKey="volA" name="Period A" stroke="#14b8a6" strokeWidth={2.4} dot={{ r: 2.5 }} connectNulls />
                   <Line isAnimationActive={false} type="monotone" dataKey="volB" name="Period B" stroke="#94a3b8" strokeWidth={1.8} strokeDasharray="4 4" dot={false} connectNulls />
                 </LineChart>
@@ -1053,9 +1075,9 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
                 <BarChart data={computed.weekdayTrend}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
                   <XAxis dataKey="label" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                   <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                  <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                   <Bar isAnimationActive={false} dataKey="volA" name="Period A Total" fill="#14b8a6" radius={[4, 4, 0, 0]} />
                   <Bar isAnimationActive={false} dataKey="volB" name="Period B Total" fill="#64748b" fillOpacity={0.7} radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -1069,18 +1091,18 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 xl:col-span-3 flex flex-col justify-between">
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider">Workload Share</h3>
-            <p className="text-[10px] text-on-surface-dim">Outer ring: Period A &middot; Inner: Period B</p>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Workload Share</h3>
+            <p className="text-xs text-on-surface-dim mt-0.5">Outer ring: Period A &middot; Inner: Period B</p>
           </div>
           <div className="h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={computed.shareRingB} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={32} outerRadius={52}>
+                <Pie data={computed.shareRingB} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={30} outerRadius={52} paddingAngle={2} stroke="var(--color-surface-container-lowest)" strokeWidth={1.5}>
                   {computed.shareRingB.map((e, i) => (
                     <Cell key={i} fill={e.color} fillOpacity={0.55} />
                   ))}
                 </Pie>
-                <Pie data={computed.shareRingA} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={84}>
+                <Pie data={computed.shareRingA} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={60} outerRadius={86} paddingAngle={2} stroke="var(--color-surface-container-lowest)" strokeWidth={1.5}>
                   {computed.shareRingA.map((e, i) => (
                     <Cell key={i} fill={e.color} />
                   ))}
@@ -1089,10 +1111,10 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="flex flex-wrap gap-2 pt-2 border-t border-outline/40">
-            {computed.shareRingA.slice(0, 6).map(x => (
-              <span key={x.name} className="text-[9px] font-mono font-bold flex items-center gap-1 text-on-surface-dim">
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: x.color }} />
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5 pt-3 border-t border-outline/40">
+            {computed.shareRingA.map(x => (
+              <span key={x.name} className="text-[11px] font-mono font-bold flex items-center gap-1.5 text-on-surface">
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: x.color }} />
                 {x.name}
               </span>
             ))}
@@ -1101,11 +1123,11 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
 
         <div className="card-premium overflow-hidden xl:col-span-5 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider">Category Mix (Selected Fleet)</h3>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Category Mix (Selected Fleet)</h3>
           </div>
           <div className="overflow-auto flex-1">
             <table className="w-full text-xs text-right">
-              <thead className="bg-surface-dim/60 border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+              <thead className="bg-surface-dim/60 border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                 <tr>
                   <th className="px-4 py-2.5 text-left">Category</th>
                   <th className="px-2.5 py-2.5">Vol A</th>
@@ -1153,8 +1175,8 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
                 margin={{ left: 4, right: 10 }}
               >
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis dataKey="shortName" type="category" width={105} tick={{ fontSize: 8, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis dataKey="shortName" type="category" width={105} tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
                 <Bar isAnimationActive={false} dataKey="volA" name="Period A" fill="#14b8a6" radius={[0, 4, 4, 0]} />
                 <Bar isAnimationActive={false} dataKey="volB" name="Period B" fill="#64748b" fillOpacity={0.65} radius={[0, 4, 4, 0]} />
@@ -1168,21 +1190,21 @@ export const EquipmentCompareView: React.FC<EquipmentCompareViewProps> = ({ flig
       <div className="card-premium overflow-hidden">
         <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-black uppercase tracking-wider">Equipment Detail Comparison</h3>
-            <p className="text-[10px] text-on-surface-dim">Click any column header to sort &middot; A = Current Period, B = Baseline</p>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Equipment Detail Comparison</h3>
+            <p className="text-xs text-on-surface-dim mt-0.5">Click any column header to sort &middot; A = Current Period, B = Baseline</p>
           </div>
           <button
             onClick={handleExportCsv}
-            className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" /> Export 25-Col CSV
           </button>
         </div>
 
         <div className="overflow-auto max-h-[480px]">
-          <table className="w-full text-[11px] text-right whitespace-nowrap">
+          <table className="w-full text-xs text-right whitespace-nowrap">
             <thead className="sticky top-0 bg-surface-dim z-10">
-              <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+              <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                 {[
                   { id: 'id', lbl: 'Unit', left: true },
                   { id: 'volA', lbl: 'Vol A (L)' },

@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
   ChevronDown,
   Download,
+  Droplet,
+  Flame,
   Lightbulb,
+  Plane,
   RefreshCw,
   Search,
   TrendingUp,
@@ -62,7 +66,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
   const [category, setCategory] = useState<string>('All');
   const [customer, setCustomer] = useState<string>('All');
   const [attributionTab, setAttributionTab] = useState<'airline' | 'flight'>('airline');
-  const [insightsOpen, setInsightsOpen] = useState<boolean>(true);
+  const [insightsOpen, setInsightsOpen] = useState<boolean>(false);
 
   const [rawRows, setRawRows] = useState<YoySpikeRow[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -491,8 +495,8 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
       const prev = getter(yr);
       const pct = prev > 0 ? ((curr - prev) / prev) * 100 : curr > 0 ? 100 : 0;
       return (
-        <div key={yr} className="flex items-center justify-between text-[10px] font-mono">
-          <span className="text-on-surface-dim">
+        <div key={yr} className="flex items-center justify-between text-xs font-mono">
+          <span className="text-on-surface-dim font-semibold">
             vs {yr} ({isLiters ? formatCompactLiters(prev) : formatNum(prev)})
           </span>
           <span className={`font-black ${pct > 0 ? 'text-emerald-400' : pct < 0 ? 'text-rose-400' : 'text-on-surface-dim'}`}>
@@ -508,16 +512,21 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls Bar */}
       <div className="card-premium p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3">
-          <div>
-            <h2 className="text-base font-black text-on-surface uppercase tracking-tight flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-purple-400" /> YoY Sales Spike Analysis
-            </h2>
-            <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider mt-0.5">
-              Dynamic 4-year calendar-aligned comparison ({y0} vs {y1}–{y3}) to isolate surge root causes
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3.5">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/25 shrink-0">
+              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black text-on-surface uppercase tracking-tight leading-snug">
+                YoY Sales Spike Analysis
+              </h2>
+              <p className="text-xs font-medium text-on-surface-dim mt-0.5 leading-snug">
+                Dynamic 4-year calendar-aligned comparison ({y0} vs {y1}–{y3}) to isolate surge root causes
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             {[
               { id: '14d', label: '14D' },
               { id: '30d', label: '30D' },
@@ -527,23 +536,23 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
               <button
                 key={p.id}
                 onClick={() => applyPreset(p.id as any)}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-surface-dim hover:bg-purple-500 hover:text-white border border-outline/50 transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-black uppercase bg-surface-dim hover-kinetic-gradient border border-outline/50 transition-colors cursor-pointer"
               >
                 {p.label}
               </button>
             ))}
             <button
               onClick={handleExportCsv}
-              className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-surface-dim hover:bg-primary hover:text-white border border-outline/50 flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-black uppercase bg-surface-dim hover-kinetic-gradient border border-outline/50 flex items-center gap-1 cursor-pointer"
             >
-              <Download className="w-3 h-3" /> CSV
+              <Download className="w-3.5 h-3.5" /> CSV
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Start Date
             </label>
             <input
@@ -554,7 +563,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
             />
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               End Date
             </label>
             <input
@@ -565,7 +574,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
             />
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Baseline Mode
             </label>
             <select
@@ -578,7 +587,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Category
             </label>
             <select
@@ -595,7 +604,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Customer / Airline
             </label>
             <select
@@ -630,19 +639,22 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
       </div>
 
       {/* Collapsible Spike Insights Box */}
-      <div className="card-premium p-4 border-l-4 border-l-purple-500 bg-purple-500/[0.04]">
+      <div className="card-premium p-4 border-l-4 border-l-purple-500 bg-gradient-to-r from-purple-500/[0.08] via-surface-dim/40 to-transparent border border-purple-500/20">
         <button
           type="button"
           onClick={() => setInsightsOpen(o => !o)}
-          className="w-full flex items-center justify-between text-left cursor-pointer"
+          className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
         >
-          <span className="text-xs font-black uppercase tracking-wider flex items-center gap-2 text-on-surface">
-            <Lightbulb className="w-4 h-4 text-purple-400" /> Sales Spike Insights &amp; Summary
+          <span className="text-xs sm:text-sm font-black uppercase tracking-wider flex items-center gap-2.5 text-on-surface">
+            <span className="p-1.5 rounded-lg bg-purple-500/15 text-purple-400 border border-purple-500/25 shrink-0">
+              <Lightbulb className="w-4 h-4" />
+            </span>
+            Sales Spike Insights &amp; Summary
           </span>
-          <ChevronDown className={`w-4 h-4 text-purple-400 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
+          <ChevronDown className={`w-4 h-4 text-purple-400 shrink-0 transition-transform ${insightsOpen ? '' : '-rotate-90'}`} />
         </button>
         {insightsOpen && (
-          <div className="mt-3 pt-3 border-t border-outline/40 space-y-1.5 text-xs text-on-surface">
+          <div className="mt-3 pt-3 border-t border-outline/40 space-y-2 text-xs sm:text-[13px] text-on-surface">
             {analysis.insights.map((line, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className="text-purple-400 font-black">•</span>
@@ -653,55 +665,77 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
         )}
       </div>
 
-      {/* 4 Multi-Year KPI Cards */}
+      {/* 4 Multi-Year KPI Cards (Vibrant Color-Coded Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="card-premium p-4 border-t-2 border-t-purple-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">
-            Total Period Volume ({y0})
-          </span>
-          <p className="text-2xl font-black font-mono text-purple-400 my-2">
+        <div className="card-premium p-5 bg-gradient-to-br from-purple-500/[0.12] via-surface-dim/50 to-transparent border border-purple-500/25 border-l-4 border-l-purple-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-purple-400">
+              Total Period Volume ({y0})
+            </span>
+            <div className="p-2 rounded-xl bg-purple-500/15 text-purple-400 border border-purple-500/25 shrink-0">
+              <Droplet className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black font-mono text-on-surface my-2.5 tracking-tight">
             {formatLiters(analysis.kpiByYear[y0].totalVol)}
           </p>
-          <div className="pt-2 border-t border-outline/30 space-y-1">
+          <div className="pt-2.5 border-t border-outline/30 space-y-1">
             {renderYoYSubRows(analysis.kpiByYear[y0].totalVol, yr => analysis.kpiByYear[yr].totalVol, true)}
           </div>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-sky-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">
-            Total Refuelings ({y0})
-          </span>
-          <p className="text-2xl font-black font-mono text-sky-400 my-2">
+        <div className="card-premium p-5 bg-gradient-to-br from-sky-500/[0.12] via-surface-dim/50 to-transparent border border-sky-500/25 border-l-4 border-l-sky-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-sky-400">
+              Total Refuelings ({y0})
+            </span>
+            <div className="p-2 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/25 shrink-0">
+              <Plane className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black font-mono text-on-surface my-2.5 tracking-tight">
             {formatNum(analysis.kpiByYear[y0].totalRefs)}
           </p>
-          <div className="pt-2 border-t border-outline/30 space-y-1">
+          <div className="pt-2.5 border-t border-outline/30 space-y-1">
             {renderYoYSubRows(analysis.kpiByYear[y0].totalRefs, yr => analysis.kpiByYear[yr].totalRefs, false)}
           </div>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-emerald-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">
-            Daily Avg Volume ({y0})
-          </span>
-          <p className="text-2xl font-black font-mono text-emerald-400 my-2">
+        <div className="card-premium p-5 bg-gradient-to-br from-emerald-500/[0.12] via-surface-dim/50 to-transparent border border-emerald-500/25 border-l-4 border-l-emerald-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+              Daily Avg Volume ({y0})
+            </span>
+            <div className="p-2 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+          </div>
+          <p className="text-2xl sm:text-3xl font-black font-mono text-on-surface my-2.5 tracking-tight">
             {formatLiters(analysis.kpiByYear[y0].avgVol)}
           </p>
-          <div className="pt-2 border-t border-outline/30 space-y-1">
+          <div className="pt-2.5 border-t border-outline/30 space-y-1">
             {renderYoYSubRows(analysis.kpiByYear[y0].avgVol, yr => analysis.kpiByYear[yr].avgVol, true)}
           </div>
         </div>
 
-        <div className="card-premium p-4 border-t-2 border-t-amber-500 flex flex-col justify-between">
-          <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim">
-            Peak Single Day ({y0})
-          </span>
-          <div className="my-2">
-            <p className="text-2xl font-black font-mono text-amber-400">
+        <div className="card-premium p-5 bg-gradient-to-br from-amber-500/[0.12] via-surface-dim/50 to-transparent border border-amber-500/25 border-l-4 border-l-amber-500 flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+              Peak Single Day ({y0})
+            </span>
+            <div className="p-2 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/25 shrink-0">
+              <Flame className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="my-2.5">
+            <p className="text-2xl sm:text-3xl font-black font-mono text-on-surface tracking-tight">
               {formatLiters(analysis.kpiByYear[y0].peakVol)}
             </p>
-            <span className="text-[10px] font-mono text-on-surface-dim">on {analysis.kpiByYear[y0].peakLabel}</span>
+            <span className="text-xs font-mono font-semibold text-amber-400/90 mt-0.5 block">
+              on {analysis.kpiByYear[y0].peakLabel}
+            </span>
           </div>
-          <div className="pt-2 border-t border-outline/30 space-y-1">
+          <div className="pt-2.5 border-t border-outline/30 space-y-1">
             {renderYoYSubRows(analysis.kpiByYear[y0].peakVol, yr => analysis.kpiByYear[yr].peakVol, true)}
           </div>
         </div>
@@ -711,13 +745,13 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium overflow-hidden xl:col-span-7 flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-xs font-black uppercase tracking-wider">Daily Comparison Table</h3>
-            <p className="text-[10px] text-on-surface-dim">Click any customer name to open Flight YoY drilldown</p>
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Daily Comparison Table</h3>
+            <p className="text-xs text-on-surface-dim mt-0.5">Click any customer name to open Flight YoY drilldown</p>
           </div>
           <div className="overflow-auto max-h-[400px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Day</th>
                   <th className="px-3 py-2.5 text-left">Top Customer</th>
                   <th className="px-2.5 py-2.5">{y0}</th>
@@ -789,10 +823,10 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
         <div className="card-premium overflow-hidden xl:col-span-5 flex flex-col">
           <div className="px-5 py-3 border-b border-outline bg-surface-dim/40 flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-xs font-black uppercase tracking-wider">Top Spike Days Attribution</h3>
-              <p className="text-[10px] text-on-surface-dim">Highest positive surge over baseline</p>
+              <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Top Spike Days Attribution</h3>
+              <p className="text-xs text-on-surface-dim mt-0.5">Highest positive surge over baseline</p>
             </div>
-            <div className="flex bg-surface-dim p-0.5 rounded-lg border border-outline/40 text-[9px] font-black uppercase">
+            <div className="flex bg-surface-dim p-0.5 rounded-lg border border-outline/40 text-[10px] font-black uppercase shrink-0">
               <button
                 onClick={() => setAttributionTab('airline')}
                 className={`px-2.5 py-1 rounded cursor-pointer ${
@@ -814,7 +848,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
           <div className="overflow-auto max-h-[400px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-3 py-2.5 text-left">Date</th>
                   <th className="px-2 py-2.5">{y0} Vol</th>
                   <th className="px-2 py-2.5">Spike</th>
@@ -854,8 +888,8 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
       {/* YoY Daily Overlay + Segment Spike Contribution */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 xl:col-span-9">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">YoY Daily Volume Overlay</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Day-by-day calendar-aligned Jet A-1 uplift comparison</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">YoY Daily Volume Overlay</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Day-by-day calendar-aligned Jet A-1 uplift comparison</p>
           <div className="h-[310px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={analysis.dailyRows}>
@@ -866,10 +900,10 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Area isAnimationActive={false} type="monotone" dataKey="v0" name={`${y0} Volume`} stroke="#8b5cf6" strokeWidth={2.4} fill="url(#spikeCurrGrad)" />
                 <Line isAnimationActive={false} type="monotone" dataKey="v1" name={`${y1} Volume`} stroke="#0ea5e9" strokeWidth={1.8} dot={false} />
                 {compareMode === 'prev_avg' && (
@@ -884,8 +918,8 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
         </div>
 
         <div className="card-premium p-5 xl:col-span-3 flex flex-col">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">Segment Spike Contribution</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Positive surge share by operational segment</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Segment Spike Contribution</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Positive surge share by operational segment</p>
           <div className="space-y-4 flex-1">
             {analysis.segmentContributions.map(seg => (
               <div key={seg.category}>
@@ -913,16 +947,16 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
       {/* Daily Customer Contribution + YoY DoW Profile */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 xl:col-span-7">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">Daily Customer Volume Contribution ({y0})</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Top daily airlines stacked to pinpoint who drove daily peaks</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Daily Customer Volume Contribution ({y0})</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Top daily airlines stacked to pinpoint who drove daily peaks</p>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analysis.customerBreakdownChart}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '8px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 {analysis.stackedCustomers.map((c, idx) => (
                   <Bar key={c} isAnimationActive={false} dataKey={c} stackId="c" fill={STACK_COLORS[idx % (STACK_COLORS.length - 1)]} />
                 ))}
@@ -933,16 +967,16 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
         </div>
 
         <div className="card-premium p-5 xl:col-span-5">
-          <h3 className="text-xs font-black uppercase tracking-wider mb-1">YoY Day-of-Week Sales Profile</h3>
-          <p className="text-[10px] text-on-surface-dim mb-4">Average weekday volume across years (Mon–Sun)</p>
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">YoY Day-of-Week Sales Profile</h3>
+          <p className="text-xs text-on-surface-dim mb-4">Average weekday volume across years (Mon–Sun)</p>
           <div className="h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analysis.yoyDowChart}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
                 <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), `${n} Avg`]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} dataKey={y0} name={String(y0)} fill="#8b5cf6" radius={[4, 4, 0, 0]} />
                 <Bar isAnimationActive={false} dataKey={y1} name={String(y1)} fill="#0ea5e9" radius={[4, 4, 0, 0]} />
                 {compareMode === 'prev_avg' && (
@@ -977,7 +1011,7 @@ export const YoySpikeAnalysisView: React.FC<YoySpikeAnalysisViewProps> = ({ flig
           <div className="overflow-auto max-h-[360px]">
             <table className="w-full text-xs text-right">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                   <th className="px-4 py-2.5 text-left">Flight Number</th>
                   <th className="px-3 py-2.5">{y0} Vol (L)</th>
                   <th className="px-3 py-2.5">{y1} Vol (L)</th>

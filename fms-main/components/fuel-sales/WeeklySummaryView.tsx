@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpRight,
+  BarChart3,
   ChevronDown,
   ChevronRight,
   Download,
+  Droplet,
   Info,
   Plane,
   RefreshCw,
+  TrendingDown,
   TrendingUp,
   Zap,
 } from 'lucide-react';
@@ -92,7 +96,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [refreshNonce, setRefreshNonce] = useState<number>(0);
 
-  const [insightsOpen, setInsightsOpen] = useState<boolean>(true);
+  const [insightsOpen, setInsightsOpen] = useState<boolean>(false);
   const [expandedWeek, setExpandedWeek] = useState<string | null>(null);
   const [expandedHeatmapCust, setExpandedHeatmapCust] = useState<string | null>(null);
   const [cfTab, setCfTab] = useState<'changed' | 'new' | 'lost'>('changed');
@@ -688,25 +692,30 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header + Filter Controls */}
       <div className="card-premium p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3">
-          <div>
-            <h2 className="text-base font-black text-on-surface uppercase tracking-tight flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-primary" /> Weekly Summary Intelligence
-            </h2>
-            <p className="text-[10px] font-bold text-on-surface-dim uppercase tracking-wider mt-0.5">
-              Completed Sunday–Saturday week-on-week executive performance &amp; contributing factors
-            </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-outline/40 pb-3.5">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="p-2.5 rounded-xl bg-sky-500/15 text-sky-400 border border-sky-500/25 shrink-0">
+              <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-black text-on-surface uppercase tracking-tight leading-snug">
+                Weekly Summary Intelligence
+              </h2>
+              <p className="text-xs font-medium text-on-surface-dim mt-0.5 leading-snug">
+                Completed Sunday–Saturday week-on-week executive performance &amp; contributing factors
+              </p>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handleExportCsv}
-              className="px-3 py-1.5 rounded-lg bg-surface-dim hover:bg-primary hover:text-white border border-outline/50 text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-surface-dim hover-kinetic-gradient border border-outline/50 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> CSV
             </button>
             <button
               onClick={() => setRefreshNonce(n => n + 1)}
-              className="px-3 py-1.5 rounded-lg kinetic-gradient text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow cursor-pointer"
+              className="px-3 py-1.5 rounded-lg kinetic-gradient text-white text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5 shadow cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} /> Refresh
             </button>
@@ -715,7 +724,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Category
             </label>
             <select
@@ -732,7 +741,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Customer / Airline
             </label>
             <select
@@ -749,7 +758,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             </select>
           </div>
           <div>
-            <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mb-1">
               Completed Weeks Window
             </label>
             <select
@@ -769,27 +778,29 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
 
       {/* Collapsible Executive Insights Banner */}
       {contributingFactors.insights.length > 0 && (
-        <div className="card-premium p-4 border-l-4 border-l-primary bg-primary/[0.03]">
+        <div className="card-premium p-4 border-l-4 border-l-sky-500 bg-gradient-to-r from-sky-500/[0.08] via-surface-dim/40 to-transparent border border-sky-500/20">
           <button
             type="button"
             onClick={() => setInsightsOpen(o => !o)}
             className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
           >
-            <div className="flex items-center gap-2">
-              <Info className="w-4 h-4 text-primary shrink-0" />
-              <span className="text-xs font-black uppercase tracking-wider text-on-surface">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="p-1.5 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/25 shrink-0">
+                <Info className="w-4 h-4" />
+              </div>
+              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-on-surface truncate">
                 Contributing Factors &amp; Key Findings
               </span>
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary hidden sm:inline">
+              <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/25 hidden sm:inline shrink-0">
                 {contributingFactors.periodLabel}
               </span>
             </div>
             <ChevronDown
-              className={`w-4 h-4 text-primary transition-transform duration-200 ${insightsOpen ? '' : '-rotate-90'}`}
+              className={`w-4 h-4 text-sky-400 shrink-0 transition-transform duration-200 ${insightsOpen ? '' : '-rotate-90'}`}
             />
           </button>
           {insightsOpen && (
-            <div className="mt-3 pt-3 border-t border-outline/40 space-y-2 text-xs text-on-surface">
+            <div className="mt-3 pt-3 border-t border-outline/40 space-y-2 text-xs sm:text-[13px] text-on-surface">
               {contributingFactors.insights.map((ins, idx) => (
                 <div key={idx} className="flex items-start gap-2.5">
                   <span
@@ -811,16 +822,23 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
         </div>
       )}
 
-      {/* 6 Executive KPI Cards */}
+      {/* 6 Executive KPI Cards (Vibrant Color-Coded Cards) */}
       {kpis ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-          <div className="card-premium p-4 border-t-2 border-t-sky-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Latest Week Vol
-            </span>
-            <p className="text-lg font-black font-mono text-sky-400 my-1.5">{formatLiters(kpis.latest.totalVol)}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-sky-500/[0.12] via-surface-dim/50 to-transparent border border-sky-500/25 border-l-4 border-l-sky-500 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
+                Latest Week Vol
+              </span>
+              <div className="p-1.5 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/25 shrink-0">
+                <Droplet className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-black font-mono text-on-surface my-2 tracking-tight">
+              {formatLiters(kpis.latest.totalVol)}
+            </p>
             <span
-              className={`text-[10px] font-mono font-bold ${
+              className={`text-xs font-mono font-bold ${
                 kpis.latest.wowPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
@@ -829,21 +847,35 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             </span>
           </div>
 
-          <div className="card-premium p-4 border-t-2 border-t-indigo-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Avg Weekly Vol
-            </span>
-            <p className="text-lg font-black font-mono text-indigo-400 my-1.5">{formatLiters(kpis.avgWeeklyVol)}</p>
-            <span className="text-[10px] font-bold text-on-surface-dim">Across {weeks.length} completed wks</span>
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-indigo-500/[0.12] via-surface-dim/50 to-transparent border border-indigo-500/25 border-l-4 border-l-indigo-500 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400">
+                Avg Weekly Vol
+              </span>
+              <div className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 shrink-0">
+                <BarChart3 className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-black font-mono text-on-surface my-2 tracking-tight">
+              {formatLiters(kpis.avgWeeklyVol)}
+            </p>
+            <span className="text-xs font-semibold text-on-surface-dim">Across {weeks.length} completed wks</span>
           </div>
 
-          <div className="card-premium p-4 border-t-2 border-t-cyan-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Avg Uplift / Flt
-            </span>
-            <p className="text-lg font-black font-mono text-cyan-400 my-1.5">{formatLiters(kpis.latestUplift)}</p>
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-cyan-500/[0.12] via-surface-dim/50 to-transparent border border-cyan-500/25 border-l-4 border-l-cyan-400 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400">
+                Avg Uplift / Flt
+              </span>
+              <div className="p-1.5 rounded-lg bg-cyan-500/15 text-cyan-400 border border-cyan-500/25 shrink-0">
+                <Plane className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-black font-mono text-on-surface my-2 tracking-tight">
+              {formatLiters(kpis.latestUplift)}
+            </p>
             <span
-              className={`text-[10px] font-mono font-bold ${
+              className={`text-xs font-mono font-bold ${
                 kpis.upliftPct >= 0 ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
@@ -852,36 +884,55 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             </span>
           </div>
 
-          <div className="card-premium p-4 border-t-2 border-t-emerald-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Top Growth Driver
-            </span>
-            <p className="text-xs font-black uppercase text-emerald-400 my-1.5 truncate" title={kpis.latest.topGainer.name}>
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-emerald-500/[0.12] via-surface-dim/50 to-transparent border border-emerald-500/25 border-l-4 border-l-emerald-500 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                Top Growth Driver
+              </span>
+              <div className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 shrink-0">
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-sm sm:text-base font-black uppercase text-emerald-400 my-2 truncate" title={kpis.latest.topGainer.name}>
               {kpis.latest.topGainer.diff > 0 ? kpis.latest.topGainer.name : 'None'}
             </p>
-            <span className="text-[10px] font-mono text-on-surface-dim truncate">
+            <span className="text-xs font-mono font-semibold text-on-surface-dim truncate">
               {kpis.latest.topGainer.diff > 0
                 ? `+${formatLiters(kpis.latest.topGainer.diff)} (+${kpis.latest.topGainer.pct.toFixed(1)}%)`
                 : 'No positive mover'}
             </span>
           </div>
 
-          <div className="card-premium p-4 border-t-2 border-t-emerald-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Biggest Spike
-            </span>
-            <p className="text-lg font-black font-mono text-emerald-400 my-1.5">{kpis.biggestSpike.val}</p>
-            <span className="text-[10px] text-on-surface-dim truncate" title={kpis.biggestSpike.detail}>
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-teal-500/[0.12] via-surface-dim/50 to-transparent border border-teal-500/25 border-l-4 border-l-teal-500 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-400">
+                Biggest Spike
+              </span>
+              <div className="p-1.5 rounded-lg bg-teal-500/15 text-teal-400 border border-teal-500/25 shrink-0">
+                <TrendingUp className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-black font-mono text-emerald-400 my-2 tracking-tight">
+              {kpis.biggestSpike.val}
+            </p>
+            <span className="text-xs font-medium text-on-surface-dim truncate" title={kpis.biggestSpike.detail}>
               {kpis.biggestSpike.detail}
             </span>
           </div>
 
-          <div className="card-premium p-4 border-t-2 border-t-rose-500 flex flex-col justify-between">
-            <span className="text-[9px] font-black uppercase tracking-wider text-on-surface-dim opacity-70">
-              Biggest Drop
-            </span>
-            <p className="text-lg font-black font-mono text-rose-400 my-1.5">{kpis.biggestDrop.val}</p>
-            <span className="text-[10px] text-on-surface-dim truncate" title={kpis.biggestDrop.detail}>
+          <div className="card-premium p-4 sm:p-5 bg-gradient-to-br from-rose-500/[0.12] via-surface-dim/50 to-transparent border border-rose-500/25 border-l-4 border-l-rose-500 flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-rose-400">
+                Biggest Drop
+              </span>
+              <div className="p-1.5 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/25 shrink-0">
+                <TrendingDown className="w-3.5 h-3.5" />
+              </div>
+            </div>
+            <p className="text-xl sm:text-2xl font-black font-mono text-rose-400 my-2 tracking-tight">
+              {kpis.biggestDrop.val}
+            </p>
+            <span className="text-xs font-medium text-on-surface-dim truncate" title={kpis.biggestDrop.detail}>
               {kpis.biggestDrop.detail}
             </span>
           </div>
@@ -896,14 +947,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
       {weeks.length >= 2 && (
         <div className="card-premium p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h3 className="text-xs font-black uppercase tracking-wider text-on-surface flex items-center gap-2">
+            <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-on-surface flex items-center gap-2">
               <Zap className="w-4 h-4 text-primary" /> Latest Week Trend Drivers
             </h3>
-            <span className="text-[10px] font-mono text-on-surface-dim">{trendDrivers.label}</span>
+            <span className="text-xs font-mono text-on-surface-dim">{trendDrivers.label}</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="rounded-xl bg-emerald-500/[0.04] border border-emerald-500/20 p-3.5">
-              <h4 className="text-[10px] font-black uppercase tracking-wider text-emerald-400 mb-2">
+            <div className="rounded-xl bg-gradient-to-br from-emerald-500/[0.08] via-surface-dim/30 to-transparent border border-emerald-500/25 p-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-emerald-400 mb-2.5">
                 ▲ Top Volume Gainers
               </h4>
               <div className="divide-y divide-outline/30 text-xs">
@@ -924,8 +975,8 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
               </div>
             </div>
 
-            <div className="rounded-xl bg-rose-500/[0.04] border border-rose-500/20 p-3.5">
-              <h4 className="text-[10px] font-black uppercase tracking-wider text-rose-400 mb-2">
+            <div className="rounded-xl bg-gradient-to-br from-rose-500/[0.08] via-surface-dim/30 to-transparent border border-rose-500/25 p-4">
+              <h4 className="text-xs font-black uppercase tracking-wider text-rose-400 mb-2.5">
                 ▼ Top Volume Decline Drivers
               </h4>
               <div className="divide-y divide-outline/30 text-xs">
@@ -957,10 +1008,10 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stackedWeeklyData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="week" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 {WS_CATEGORIES.map(c => (
                   <Bar key={c} isAnimationActive={false} dataKey={c} stackId="wk" fill={CATEGORY_COLORS[c]} />
                 ))}
@@ -985,9 +1036,9 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
           </div>
           <div className="space-y-1.5 border-t border-outline/40 pt-3">
             {categoryMixData.map(item => (
-              <div key={item.name} className="flex items-center justify-between text-[10px] font-bold">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+              <div key={item.name} className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                   <span className="uppercase">{item.name}</span>
                 </span>
                 <span className="font-mono text-on-surface-dim">
@@ -1008,7 +1059,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
               <BarChart data={dowProfileData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
                 <XAxis dataKey="day" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any) => [formatLiters(Number(v)), 'Avg Daily Vol']} />
                 <Bar isAnimationActive={false} dataKey="avgVol" name="Avg Daily Volume" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -1022,14 +1073,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={upliftComboData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="week" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="left" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   {...chartTooltipStyle}
                   formatter={(v: any, n: any) => [String(n).includes('Uplift') ? formatLiters(Number(v)) : formatNum(Number(v)), n]}
                 />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} yAxisId="left" dataKey="flights" name="Unique Flights" fill="#6366f1" fillOpacity={0.75} radius={[6, 6, 0, 0]} />
                 <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="avgUplift" name="Avg Uplift (L/flt)" stroke="#f59e0b" strokeWidth={2.4} dot={{ r: 3.5 }} />
               </ComposedChart>
@@ -1040,14 +1091,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
 
       {/* Expandable Week-on-Week Breakdown Table */}
       <div className="card-premium overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex items-center justify-between">
-          <h3 className="text-xs font-black uppercase tracking-wider">Week-on-Week Breakdown</h3>
-          <span className="text-[10px] text-on-surface-dim">Click any week to inspect category mix</span>
+        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Week-on-Week Breakdown</h3>
+          <span className="text-xs text-on-surface-dim">Click any week to inspect category mix</span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right">
             <thead>
-              <tr className="bg-surface-dim/60 border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+              <tr className="bg-surface-dim/60 border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                 <th className="px-4 py-2.5 text-left">Week</th>
                 <th className="px-3 py-2.5">Total Volume</th>
                 <th className="px-3 py-2.5">WoW Change</th>
@@ -1111,14 +1162,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
 
       {/* Customer Volume Heatmap */}
       <div className="card-premium overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex items-center justify-between">
-          <h3 className="text-xs font-black uppercase tracking-wider">Customer Volume Heatmap</h3>
-          <span className="text-[10px] text-on-surface-dim">Click any airline to expand per-flight matrix</span>
+        <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider">Customer Volume Heatmap</h3>
+          <span className="text-xs text-on-surface-dim">Click any airline to expand per-flight matrix</span>
         </div>
         <div className="overflow-auto max-h-[480px]">
           <table className="w-full text-xs">
             <thead className="sticky top-0 bg-surface-dim z-10">
-              <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+              <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                 <th className="px-4 py-2.5 text-left min-w-[200px]">Customer / Airline</th>
                 {weeks.map(w => (
                   <th key={w.weekStart} className="px-3 py-2.5 text-right whitespace-nowrap">
@@ -1215,14 +1266,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Waterfall / Customer Delta Bar Chart */}
             <div className="card-premium p-5">
-              <h4 className="text-xs font-black uppercase tracking-wider mb-1">Volume Change Breakdown by Customer</h4>
-              <p className="text-[10px] text-on-surface-dim mb-4">Top positive &amp; negative contributors vs prior weeks avg</p>
+              <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Volume Change Breakdown by Customer</h4>
+              <p className="text-xs text-on-surface-dim mb-4">Top positive &amp; negative contributors vs prior weeks avg</p>
               <div className="h-[340px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={contributingFactors.waterfall} layout="vertical" margin={{ left: 8, right: 16 }}>
                     <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                    <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                    <YAxis dataKey="shortName" type="category" width={115} tick={{ fontSize: 8, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                    <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="shortName" type="category" width={115} tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                     <ReferenceLine x={0} stroke="var(--color-outline)" />
                     <Tooltip {...chartTooltipStyle} formatter={(v: any) => [`${Number(v) >= 0 ? '+' : ''}${formatLiters(Number(v))}`, 'Net Volume Δ']} />
                     <Bar isAnimationActive={false} dataKey="delta" radius={[4, 4, 4, 4]}>
@@ -1237,14 +1288,14 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
 
             {/* Growth Drivers: Frequency vs Uplift Scatter */}
             <div className="card-premium p-5">
-              <h4 className="text-xs font-black uppercase tracking-wider mb-1">Growth Drivers: Frequency vs Uplift</h4>
-              <p className="text-[10px] text-on-surface-dim mb-4">X = Flight Freq Δ &middot; Y = Avg Uplift Δ (L/flt) &middot; Bubble = |Volume Δ|</p>
+              <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider mb-1">Growth Drivers: Frequency vs Uplift</h4>
+              <p className="text-xs text-on-surface-dim mb-4">X = Flight Freq Δ &middot; Y = Avg Uplift Δ (L/flt) &middot; Bubble = |Volume Δ|</p>
               <div className="h-[340px]">
                 <ResponsiveContainer width="100%" height="100%">
                   <ScatterChart margin={{ top: 10, right: 16, bottom: 10, left: 6 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--color-outline-variant)" />
-                    <XAxis type="number" dataKey="x" name="Flights Δ" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                    <YAxis type="number" dataKey="y" name="Uplift Δ" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                    <XAxis type="number" dataKey="x" name="Flights Δ" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                    <YAxis type="number" dataKey="y" name="Uplift Δ" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                     <ZAxis type="number" dataKey="z" range={[45, 420]} />
                     <ReferenceLine x={0} stroke="var(--color-outline)" strokeDasharray="4 4" />
                     <ReferenceLine y={0} stroke="var(--color-outline)" strokeDasharray="4 4" />
@@ -1264,7 +1315,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
                         );
                       }}
                     />
-                    <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                     <Scatter isAnimationActive={false} name="Volume Increase" data={contributingFactors.scatterPos} fill="#10b981" fillOpacity={0.75} />
                     <Scatter isAnimationActive={false} name="Volume Decrease" data={contributingFactors.scatterNeg} fill="#ef4444" fillOpacity={0.75} />
                   </ScatterChart>
@@ -1299,7 +1350,7 @@ export const WeeklySummaryView: React.FC<WeeklySummaryViewProps> = ({ flightLogs
             <div className="overflow-auto max-h-[380px]">
               <table className="w-full text-xs text-right">
                 <thead className="sticky top-0 bg-surface-dim z-10">
-                  <tr className="border-b border-outline text-[9px] font-black uppercase text-on-surface-dim">
+                  <tr className="border-b border-outline text-[11px] font-black uppercase text-on-surface-dim">
                     <th className="px-4 py-2.5 text-left">Customer</th>
                     <th className="px-3 py-2.5 text-left">Flight</th>
                     <th className="px-3 py-2.5">Prev Avg Vol</th>

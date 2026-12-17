@@ -1,10 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { 
-  FileText, Download, Calendar, Search, ShieldCheck, RefreshCw, 
-  Layers, TrendingUp, TrendingDown, ClipboardList, Anchor, 
+import {
+  FileText, Download, Calendar, Search, ShieldCheck, RefreshCw,
+  Layers, TrendingUp, TrendingDown, ClipboardList, Anchor,
   Database, User as UserIcon, X, PlusCircle, CheckCircle, BarChart2,
-  Droplet, Fuel, Info, Sailboat, Truck, Flame, Gauge, ArrowDownToLine, BookOpen, Scale
+  Droplet, Fuel, Info, Sailboat, Truck, Flame, Gauge, ArrowDownToLine, BookOpen, Scale,
+  LayoutDashboard, CalendarRange, ArrowLeftRight, Zap
 } from 'lucide-react';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { FuelType, FlightLog, User } from '../types';
@@ -22,6 +23,7 @@ import {
   NormalizedMarineDischarge
 } from '../utils/marineDischarges';
 import { JetSalesAnalyticsSuite } from './fuel-sales/JetSalesAnalyticsSuite';
+import { JetSalesViewMode } from './fuel-sales/types';
 
 interface FuelReportsProps {
   user?: User | null;
@@ -110,6 +112,9 @@ export const FuelReports: React.FC<FuelReportsProps> = ({ user }) => {
 
   // Fuel Sales sub-tab selection (Jet A-1 vs Diesel & Petrol Combined)
   const [salesFuelType, setSalesFuelType] = useState<'JET_A1' | 'GROUND_FUELS'>('JET_A1');
+  const [jetSalesView, setJetSalesView] = useState<JetSalesViewMode>('overview');
+  const [jetViewTooltip, setJetViewTooltip] = useState<string | null>(null);
+  const jetViewPill = useSlidingPill(jetSalesView, [activeTab, salesFuelType]);
 
   // Turnaround View selection (Ground Fuels)
   const [turnaroundViewGround, setTurnaroundViewGround] = useState<'individual' | 'aggregate'>('individual');
@@ -2394,10 +2399,10 @@ const emptyGroundData = {
           <h1 className="headline-lg tracking-tight mb-2 uppercase flex items-center">
             FUEL <span className="text-primary font-semibold ml-3">REPORTS</span>
           </h1>
-          <div className="flex items-center space-x-3">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: FUEL DISPATCH</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Operational Stock Audits</span>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+             <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.16em] sm:tracking-[0.3em] font-mono whitespace-nowrap">Registry: FUEL DISPATCH</span>
+             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30 shrink-0"></div>
+             <span className="text-[10px] font-black text-primary uppercase tracking-[0.16em] sm:tracking-[0.3em] whitespace-nowrap">Operational Stock Audits</span>
           </div>
         </div>
 
@@ -2439,62 +2444,125 @@ const emptyGroundData = {
 
       {/* ── TAB 1: FUEL SALES BREAKDOWN ── */}
       {activeTab === 'sales' && (
-        <div className="space-y-8 animate-in fade-in duration-300">
-          
-          {/* Segmented control for Fuel Type switcher with slide animation */}
-          <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline shrink-0 overflow-hidden w-full max-w-[420px] shadow-inner mb-6">
-            <div 
-              className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
-                ${salesFuelType === 'JET_A1' ? 'left-1.5 translate-x-[0%]' : 'left-1.5 translate-x-[100%]'}
-              `}
-            />
-            <button 
-              onClick={() => setSalesFuelType('JET_A1')}
-              className={`flex-1 flex items-center justify-center py-2 text-[10px] font-black uppercase tracking-widest transition-all relative z-10 overflow-hidden ${
-                salesFuelType === 'JET_A1' ? 'text-white font-black' : 'text-on-surface-dim opacity-50 hover:opacity-85'
-              }`}
-            >
-              <Droplet className="w-3.5 h-3.5 mr-2" />
-              Jet A-1 (Aviation)
-            </button>
-            <button 
-              onClick={() => setSalesFuelType('GROUND_FUELS')}
-              className={`flex-1 flex items-center justify-center py-2 text-[10px] font-black uppercase tracking-widest transition-all relative z-10 overflow-hidden ${
-                salesFuelType === 'GROUND_FUELS' ? 'text-white font-black' : 'text-on-surface-dim opacity-50 hover:opacity-85'
-              }`}
-            >
-              <Fuel className="w-3.5 h-3.5 mr-2" />
-              Diesel & Petrol (Ground)
-            </button>
-          </div>
+        <div className="space-y-6 animate-in fade-in duration-300">
 
-          {/* High Fidelity Header */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-outline pb-4 mb-6">
-            <div className="flex items-center gap-4">
-              <h2 className="text-xl font-black text-on-surface tracking-tight uppercase">
+          {/* High Fidelity Header (Above Fuel Type & Analytics View Switcher Row) */}
+          <div className="flex items-center justify-between gap-3 border-b border-outline pb-4">
+            <div className="flex items-center justify-between sm:justify-start gap-2.5 sm:gap-3.5 min-w-0 flex-1 md:flex-initial">
+              <h2 className="text-[15px] sm:text-xl font-black text-on-surface tracking-tight uppercase whitespace-nowrap truncate">
                 FUEL SERVICES DASHBOARD
               </h2>
-              <span className="px-3 py-1 bg-black text-white text-xs font-mono font-black tracking-widest uppercase rounded flex items-center">
-                <span className="w-1.5 h-3 bg-[#56c8eb] mr-2 inline-block"></span>
+              <span className="px-2.5 sm:px-3 py-1 bg-surface-container-highest/90 border border-primary/30 text-on-surface text-[11px] sm:text-xs font-mono font-black tracking-wider uppercase rounded-lg flex items-center whitespace-nowrap shrink-0">
+                <span className="w-1.5 h-3 bg-primary mr-2 inline-block rounded-full shrink-0"></span>
                 {salesFuelType === 'JET_A1' ? 'JET A-1' : 'DIESEL & PETROL'}
               </span>
             </div>
-            <div className="hidden md:flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-3 shrink-0">
               <div className="text-right">
-                <span className="text-[10px] font-extrabold text-[#56c8eb] tracking-wider block">MALDIVES AIRPORTS Co.</span>
-                <span className="text-[8px] italic text-slate-400 block">your journey • our business</span>
+                <span className="text-[11px] font-extrabold text-primary tracking-wider block leading-tight">MALDIVES AIRPORTS Co.</span>
+                <span className="text-[10px] italic text-on-surface-dim opacity-75 block leading-tight mt-0.5">your journey • our business</span>
               </div>
-              <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-primary font-bold text-xs border border-outline">
-                VIA
-              </div>
+              <span
+                role="img"
+                aria-label="MACL"
+                className="h-9 macl-icon-masked select-none shrink-0"
+              />
             </div>
+          </div>
+
+          {/* Inline Fuel Type Switcher (Left) + Jet A-1 Analytics View Switcher (Right on Desktop, Icon+Tooltip on Mobile) */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            {/* Segmented control for Fuel Type switcher */}
+            <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline shrink-0 overflow-hidden w-full lg:w-[290px] shadow-inner">
+              <div 
+                className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+                  ${salesFuelType === 'JET_A1' ? 'left-1.5 translate-x-[0%]' : 'left-1.5 translate-x-[100%]'}
+                `}
+              />
+              <button 
+                onClick={() => setSalesFuelType('JET_A1')}
+                className={`flex-1 flex items-center justify-center py-2 text-[11px] font-black uppercase tracking-wider transition-all relative z-10 overflow-hidden cursor-pointer whitespace-nowrap ${
+                  salesFuelType === 'JET_A1' ? 'text-white font-black' : 'text-on-surface-dim opacity-65 hover:opacity-100'
+                }`}
+              >
+                <Droplet className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                Jet A-1
+              </button>
+              <button 
+                onClick={() => setSalesFuelType('GROUND_FUELS')}
+                className={`flex-1 flex items-center justify-center py-2 text-[11px] font-black uppercase tracking-wider transition-all relative z-10 overflow-hidden cursor-pointer whitespace-nowrap ${
+                  salesFuelType === 'GROUND_FUELS' ? 'text-white font-black' : 'text-on-surface-dim opacity-65 hover:opacity-100'
+                }`}
+              >
+                <Fuel className="w-3.5 h-3.5 mr-1.5 shrink-0" />
+                Diesel &amp; Petrol
+              </button>
+            </div>
+
+            {/* Jet A-1 5-View Switcher: Right-aligned inline on desktop, icon-only with aligned tooltips on mobile */}
+            {salesFuelType === 'JET_A1' && (
+              <div
+                ref={jetViewPill.containerRef}
+                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline w-full lg:w-auto shadow-inner shrink-0"
+              >
+                <div
+                  className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                  style={{ left: jetViewPill.style.left, width: jetViewPill.style.width, opacity: jetViewPill.style.opacity }}
+                />
+                {([
+                  { id: 'overview', label: 'Overview', fullLabel: 'Overview Dashboard', icon: LayoutDashboard, accent: 'text-sky-400' },
+                  { id: 'weekly', label: 'Weekly', fullLabel: 'Weekly Summary', icon: CalendarRange, accent: 'text-blue-400' },
+                  { id: 'spike', label: 'YoY Spike', fullLabel: 'YoY Spike Analysis', icon: TrendingUp, accent: 'text-purple-400' },
+                  { id: 'equipment', label: 'Equipment', fullLabel: 'Equipment Compare', icon: ArrowLeftRight, accent: 'text-teal-400' },
+                  { id: 'volatility', label: 'Volatility', fullLabel: 'Pattern & Volatility', icon: Zap, accent: 'text-amber-400' },
+                ] as const).map((tab, idx, arr) => {
+                  const Icon = tab.icon;
+                  const active = jetSalesView === tab.id;
+                  const isFirst = idx === 0;
+                  const isLast = idx === arr.length - 1;
+                  const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : 'left-1/2 -translate-x-1/2';
+                  const arrowPos = isFirst ? 'left-4' : isLast ? 'right-4' : 'left-1/2 -translate-x-1/2';
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={jetViewPill.setItemRef(tab.id)}
+                      type="button"
+                      title={tab.fullLabel}
+                      aria-label={tab.fullLabel}
+                      onClick={() => {
+                        setJetSalesView(tab.id);
+                        setJetViewTooltip(tab.id);
+                        setTimeout(() => setJetViewTooltip(prev => (prev === tab.id ? null : prev)), 1800);
+                      }}
+                      className={`relative z-10 min-h-[38px] md:min-h-[34px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-1.5 rounded-xl text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer group focus:outline-none ${
+                        active
+                          ? 'text-white'
+                          : 'text-on-surface-dim opacity-75 hover:opacity-100 hover:text-on-surface'
+                      }`}
+                    >
+                      <div
+                        className={`absolute bottom-full mb-2.5 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[10px] font-black text-on-surface uppercase tracking-wider shadow-premium z-50 whitespace-nowrap pointer-events-none transition-opacity duration-200 md:hidden ${
+                          jetViewTooltip === tab.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'
+                        }`}
+                      >
+                        {tab.fullLabel}
+                        <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline`} />
+                      </div>
+                      <Icon className={`w-4 h-4 md:w-3.5 md:h-3.5 shrink-0 ${active ? 'text-white' : tab.accent}`} />
+                      <span className="hidden md:inline xl:hidden">{tab.label}</span>
+                      <span className="hidden xl:inline">{tab.fullLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* ───────────────────────────────────────────────────────────── */}
           {/* JET A-1 ANALYTICS SUITE (Overview + Weekly + YoY Spike + Equipment Compare + Volatility) */}
           {/* ───────────────────────────────────────────────────────────── */}
           {salesFuelType === 'JET_A1' ? (
-            <JetSalesAnalyticsSuite flightLogs={flightLogs} equipment={equipment} />
+            <JetSalesAnalyticsSuite flightLogs={flightLogs} equipment={equipment} activeView={jetSalesView} />
           ) : (
             <div className="flex flex-wrap items-end gap-3 bg-surface-dim/40 p-4 rounded-2xl border border-outline w-full">
               <div className="flex flex-col flex-none w-[130px]">

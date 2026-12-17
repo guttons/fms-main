@@ -7,15 +7,22 @@ import {
   Calendar,
   Clock,
   Download,
+  Droplet,
   FileText,
   Filter,
   Gauge,
+  Globe,
+  Home,
+  Plane,
   RefreshCw,
   RotateCcw,
+  Sailboat,
   Search,
+  Store,
   TrendingDown,
   TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   Area,
@@ -1235,37 +1242,52 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
     const isPos = !isNull && pct >= 0;
     const isGood = isNull ? true : invertColor ? pct <= 0 : pct >= 0;
 
-    const borderTop = isNull ? 'border-t-slate-400' : isGood ? 'border-t-emerald-500' : 'border-t-rose-500';
-    const bgTint = isNull
-      ? 'bg-surface-dim/40 border-outline/40'
+    const borderClass = isNull
+      ? 'border-outline/50 border-l-slate-400 from-slate-500/[0.08]'
       : isGood
-      ? 'bg-emerald-500/[0.04] border-emerald-500/20'
-      : 'bg-rose-500/[0.04] border-rose-500/20';
-    const textCol = isNull ? 'text-on-surface-dim' : isGood ? 'text-emerald-500' : 'text-rose-500';
+      ? 'border-emerald-500/25 border-l-emerald-500 from-emerald-500/[0.12]'
+      : 'border-rose-500/25 border-l-rose-500 from-rose-500/[0.12]';
+    const labelCol = isNull ? 'text-on-surface-dim' : isGood ? 'text-emerald-400' : 'text-rose-400';
+    const textCol = isNull ? 'text-on-surface-dim' : isGood ? 'text-emerald-400' : 'text-rose-400';
+    const badgeBg = isNull
+      ? 'bg-slate-500/15 text-slate-400 border-slate-500/25'
+      : isGood
+      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25'
+      : 'bg-rose-500/15 text-rose-400 border-rose-500/25';
 
     return (
-      <div className={`p-4 rounded-xl border border-t-2 ${borderTop} ${bgTint} flex flex-col justify-between transition-all hover:shadow-md`}>
-        <span className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider">{title}</span>
-        <div className="mt-2 flex items-baseline gap-1.5">
+      <div className={`p-4 sm:p-5 rounded-2xl bg-gradient-to-br ${borderClass} via-surface-dim/50 to-transparent border border-l-4 flex flex-col justify-between transition-all hover:shadow-md`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-wider ${labelCol}`}>{title}</span>
+          <div className={`p-1.5 rounded-lg border shrink-0 ${badgeBg}`}>
+            {isNull ? (
+              <Activity className="w-3.5 h-3.5" />
+            ) : isPos ? (
+              <TrendingUp className="w-3.5 h-3.5" />
+            ) : (
+              <TrendingDown className="w-3.5 h-3.5" />
+            )}
+          </div>
+        </div>
+        <div className="mt-2.5 flex items-baseline gap-1.5">
           {isNull ? (
-            <span className="text-xl font-black font-mono text-on-surface-dim">
+            <span className="text-xl sm:text-2xl font-black font-mono text-on-surface-dim">
               {hasCompBaseline && curr > 0 ? 'NEW' : 'N/A'}
             </span>
           ) : (
-            <span className={`text-2xl font-black font-mono flex items-center ${textCol}`}>
-              {isPos ? <TrendingUp className="w-5 h-5 mr-1 shrink-0" /> : <TrendingDown className="w-5 h-5 mr-1 shrink-0" />}
+            <span className={`text-2xl sm:text-3xl font-black font-mono tracking-tight ${textCol}`}>
               {pct > 0 ? '+' : ''}
               {pct}%
             </span>
           )}
         </div>
-        <div className="mt-3 pt-2 border-t border-outline/20 text-[10px] font-bold space-y-1 text-on-surface-dim">
+        <div className="mt-3 pt-2.5 border-t border-outline/25 text-xs font-semibold space-y-1 text-on-surface-dim">
           <div className="flex justify-between items-center gap-2">
-            <span className="opacity-75 truncate">{compLabel1}:</span>
+            <span className="opacity-80 truncate">{compLabel1}:</span>
             <span className="font-mono text-on-surface font-black shrink-0">{fmt(curr)}</span>
           </div>
           <div className="flex justify-between items-center gap-2">
-            <span className="opacity-75 truncate">{compLabel2}:</span>
+            <span className="opacity-80 truncate">{compLabel2}:</span>
             <span className="font-mono text-on-surface-dim shrink-0">
               {hasCompBaseline ? fmt(prev) : 'No prior data'}
             </span>
@@ -1287,8 +1309,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {/* Top Row: Quick Date Presets + Data Source Status */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-outline/40">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[9px] font-black uppercase tracking-widest text-on-surface-dim opacity-60 mr-1 flex items-center gap-1">
-              <Calendar className="w-3 h-3" /> Quick Range:
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-dim mr-1 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-primary" /> Quick Range:
             </span>
             {[
               { id: 'today', label: 'Today' },
@@ -1301,7 +1323,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
               <button
                 key={p.id}
                 onClick={() => applyDatePreset(p.id as any)}
-                className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-surface-dim hover:bg-primary hover:text-white border border-outline/50 transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg text-[11px] font-black uppercase tracking-wider bg-surface-dim hover-kinetic-gradient border border-outline/50 transition-colors cursor-pointer"
               >
                 {p.label}
               </button>
@@ -1309,19 +1331,19 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-surface-dim border border-outline/50 text-on-surface-dim">
+            <span className="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-sky-500/10 border border-sky-500/25 text-sky-400">
               {isLoading ? 'Syncing BigQuery…' : `${formatNum(activeRecords.length)} ops · ${dataSource === 'bigquery-analytics' ? 'BQ Analytics' : 'Live Sync'}`}
             </span>
             <button
               onClick={() => setRefreshNonce(n => n + 1)}
-              className="p-1.5 rounded-lg bg-surface-dim hover:bg-primary/15 text-on-surface-dim hover:text-primary border border-outline/40 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg bg-surface-dim hover-kinetic-gradient text-on-surface-dim border border-outline/40 transition-colors cursor-pointer"
               title="Force refresh from BigQuery"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={handleResetFilters}
-              className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider bg-surface-dim hover:bg-rose-500/15 hover:text-rose-500 border border-outline/40 transition-colors flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg text-[11px] font-black uppercase tracking-wider bg-surface-dim hover:bg-rose-500/15 hover:text-rose-400 border border-outline/40 transition-colors flex items-center gap-1 cursor-pointer"
               title="Reset all filters"
             >
               <RotateCcw className="w-3 h-3" /> Reset
@@ -1332,7 +1354,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {/* Filter Inputs Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-2.5 items-end">
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Start Date
             </label>
             <input
@@ -1344,7 +1366,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               End Date
             </label>
             <input
@@ -1356,7 +1378,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Compare To
             </label>
             <select
@@ -1378,7 +1400,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Category
             </label>
             <select
@@ -1396,7 +1418,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Day of Week
             </label>
             <select
@@ -1414,7 +1436,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Airline Name
             </label>
             <input
@@ -1433,7 +1455,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 mb-1">
+            <label className="block text-[11px] font-extrabold text-on-surface-dim uppercase tracking-wider mb-1">
               Flight Number
             </label>
             <input
@@ -1537,38 +1559,42 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           </div>
           <button
             onClick={() => setSelectedDayIso(null)}
-            className="px-3 py-1 rounded-lg bg-primary text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer"
+            className="px-3 py-1 rounded-lg kinetic-gradient text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <X className="w-3 h-3" /> Clear Day Focus
           </button>
         </div>
       )}
 
-      {/* ── 7 Category Volume KPI Cards ── */}
+      {/* ── 7 Category Volume KPI Cards (Vibrant Color-Coded Cards) ── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7 gap-3">
         {[
-          { label: 'Total Volume', val: segmentKpis.total, border: 'border-l-primary', tint: 'bg-primary/[0.03]', text: 'text-sky-400', showPct: false },
-          { label: 'International', val: segmentKpis.International, border: 'border-l-sky-500', tint: 'bg-sky-500/[0.03]', text: 'text-blue-400', showPct: true },
-          { label: 'Domestic', val: segmentKpis.Domestic, border: 'border-l-emerald-500', tint: 'bg-emerald-500/[0.03]', text: 'text-emerald-400', showPct: true },
-          { label: 'Ad-hoc Int', val: segmentKpis['Ad-hoc Int'], border: 'border-l-amber-500', tint: 'bg-amber-500/[0.03]', text: 'text-amber-400', showPct: true },
-          { label: 'Ad-hoc Dom', val: segmentKpis['Ad-hoc Dom'], border: 'border-l-rose-500', tint: 'bg-rose-500/[0.03]', text: 'text-rose-400', showPct: true },
-          { label: 'Seaplane', val: segmentKpis.Seaplane, border: 'border-l-purple-500', tint: 'bg-purple-500/[0.03]', text: 'text-purple-400', showPct: true },
-          { label: 'Local Sales', val: segmentKpis['Local Sales'], border: 'border-l-slate-400', tint: 'bg-slate-500/[0.03]', text: 'text-slate-400', showPct: true },
+          { label: 'Total Volume', val: segmentKpis.total, style: 'from-sky-500/[0.14] border-sky-500/30 border-l-sky-500', labelCol: 'text-sky-400', iconBg: 'bg-sky-500/15 text-sky-400 border-sky-500/25', icon: Droplet, showPct: false },
+          { label: 'International', val: segmentKpis.International, style: 'from-blue-500/[0.12] border-blue-500/25 border-l-blue-500', labelCol: 'text-blue-400', iconBg: 'bg-blue-500/15 text-blue-400 border-blue-500/25', icon: Globe, showPct: true },
+          { label: 'Domestic', val: segmentKpis.Domestic, style: 'from-emerald-500/[0.12] border-emerald-500/25 border-l-emerald-500', labelCol: 'text-emerald-400', iconBg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/25', icon: Home, showPct: true },
+          { label: 'Ad-hoc Int', val: segmentKpis['Ad-hoc Int'], style: 'from-amber-500/[0.12] border-amber-500/25 border-l-amber-500', labelCol: 'text-amber-400', iconBg: 'bg-amber-500/15 text-amber-400 border-amber-500/25', icon: Zap, showPct: true },
+          { label: 'Ad-hoc Dom', val: segmentKpis['Ad-hoc Dom'], style: 'from-rose-500/[0.12] border-rose-500/25 border-l-rose-500', labelCol: 'text-rose-400', iconBg: 'bg-rose-500/15 text-rose-400 border-rose-500/25', icon: Plane, showPct: true },
+          { label: 'Seaplane', val: segmentKpis.Seaplane, style: 'from-purple-500/[0.12] border-purple-500/25 border-l-purple-500', labelCol: 'text-purple-400', iconBg: 'bg-purple-500/15 text-purple-400 border-purple-500/25', icon: Sailboat, showPct: true },
+          { label: 'Local Sales', val: segmentKpis['Local Sales'], style: 'from-slate-500/[0.12] border-slate-500/25 border-l-slate-400', labelCol: 'text-slate-400', iconBg: 'bg-slate-500/15 text-slate-400 border-slate-500/25', icon: Store, showPct: true },
         ].map(k => {
           const share = segmentKpis.total > 0 ? ((k.val / segmentKpis.total) * 100).toFixed(1) : '0.0';
+          const Icon = k.icon;
           return (
-            <div key={k.label} className={`card-premium p-4 border-l-4 ${k.border} ${k.tint} flex flex-col justify-between`}>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-wider opacity-65">
+            <div key={k.label} className={`card-premium p-4 bg-gradient-to-br ${k.style} via-surface-dim/50 to-transparent border border-l-4 flex flex-col justify-between`}>
+              <div className="flex items-center justify-between gap-1.5">
+                <span className={`text-[11px] font-extrabold uppercase tracking-wider truncate ${k.labelCol}`}>
                   {k.label}
                 </span>
-                {k.showPct && (
-                  <span className="text-[9px] font-mono font-bold text-on-surface-dim opacity-70">{share}%</span>
-                )}
+                <div className={`p-1.5 rounded-lg border shrink-0 ${k.iconBg}`}>
+                  <Icon className="w-3.5 h-3.5" />
+                </div>
               </div>
-              <div className="mt-2">
-                <span className={`text-lg sm:text-xl font-black font-mono ${k.text}`}>
-                  {Math.round(k.val).toLocaleString()} L
+              <div className="mt-2.5">
+                <span className="text-lg sm:text-xl font-black font-mono text-on-surface tracking-tight block">
+                  {Math.round(k.val).toLocaleString()} <span className={`text-xs font-bold ${k.labelCol}`}>L</span>
+                </span>
+                <span className="text-[11px] font-mono font-bold text-on-surface-dim mt-1 block">
+                  {k.showPct ? `${share}% of total` : 'All Jet A-1 Ops'}
                 </span>
               </div>
             </div>
@@ -1578,19 +1604,19 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
 
       {/* ── Comparison Analysis (8 Cards + Flow Rate & Long Turnarounds) ── */}
       <div className="card-premium p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-outline pb-3 mb-5">
-          <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-outline pb-3.5 mb-5">
+          <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">
             Comparison Analysis{' '}
-            <span className="text-on-surface-dim font-bold font-mono normal-case ml-1">({compSubtitle})</span>
+            <span className="text-on-surface-dim font-bold font-mono normal-case text-xs ml-1">({compSubtitle})</span>
           </h3>
-          <div className="flex flex-wrap items-center gap-3 text-[10px] font-mono">
-            <span className="px-2.5 py-1 rounded-lg bg-surface-dim border border-outline/40 font-bold text-on-surface">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <span className="px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/25 font-bold text-on-surface">
               Avg Flow: <strong className="text-sky-400">{formatNum(currMetrics.avgFlowRate)} L/min</strong>
               {hasCompBaseline && prevMetrics.avgFlowRate > 0 && (
                 <span className="text-on-surface-dim ml-1">(vs {formatNum(prevMetrics.avgFlowRate)})</span>
               )}
             </span>
-            <span className="px-2.5 py-1 rounded-lg bg-surface-dim border border-outline/40 font-bold text-on-surface">
+            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/25 font-bold text-on-surface">
               Turnarounds &gt;45m: <strong className="text-amber-400">{currMetrics.longRefCount}</strong>
               {hasCompBaseline && <span className="text-on-surface-dim ml-1">(vs {prevMetrics.longRefCount})</span>}
             </span>
@@ -1614,8 +1640,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         <div className="card-premium p-5 sm:p-6">
           <div className="flex items-start justify-between gap-2 mb-4">
             <div>
-              <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Daily Fueling Pattern</h3>
-              <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+              <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Daily Fueling Pattern</h3>
+              <p className="text-xs text-on-surface-dim font-medium mt-0.5">
                 Click any day to open 24h Equipment Timeline &amp; hourly drilldown
               </p>
             </div>
@@ -1643,13 +1669,13 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="dateLabel" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="dateLabel" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   {...chartTooltipStyle}
                   formatter={(v: any, name: any) => [v != null ? formatLiters(Number(v)) : '—', name]}
                 />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Area
                   isAnimationActive={false}
                   type="monotone"
@@ -1691,8 +1717,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {!selectedDayIso && (
           <div className="card-premium p-5 sm:p-6">
             <div className="mb-4">
-              <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Sales — Last 30 Days</h3>
-              <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+              <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Sales — Last 30 Days</h3>
+              <p className="text-xs text-on-surface-dim font-medium mt-0.5">
                 Rolling 30-day Jet A-1 uplift trajectory &amp; 7-day trend
               </p>
             </div>
@@ -1706,10 +1732,10 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                  <XAxis dataKey="dateLabel" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="dateLabel" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                   <Tooltip {...chartTooltipStyle} formatter={(v: any, name: any) => [formatLiters(Number(v)), name]} />
-                  <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                   <Area
                     isAnimationActive={false}
                     type="monotone"
@@ -1883,8 +1909,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
       <div className="card-premium p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div>
-            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Turnaround Efficiency</h3>
-            <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+            <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Turnaround Efficiency</h3>
+            <p className="text-xs text-on-surface-dim font-medium mt-0.5">
               Volume (L) vs Occupied Duration (mins)
             </p>
           </div>
@@ -1923,7 +1949,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                 dataKey="x"
                 name="Duration"
                 unit="m"
-                tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -1932,13 +1958,13 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                 dataKey="y"
                 name="Volume"
                 tickFormatter={formatCompactLiters}
-                tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }}
+                tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }}
                 axisLine={false}
                 tickLine={false}
               />
               <ZAxis type="number" range={[36, 36]} />
               <Tooltip content={<CustomScatterTooltip />} cursor={{ strokeDasharray: '3 3' }} />
-              {isEntityCompMode && <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />}
+              {isEntityCompMode && <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />}
               <Scatter
                 isAnimationActive={false}
                 name={isEntityCompMode ? compLabel1 : turnaroundView === 'individual' ? 'Individual Flights' : 'Flight/Carrier Avg'}
@@ -1957,8 +1983,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card-premium p-5 sm:p-6">
           <div className="mb-4">
-            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Hourly Fueling Pattern</h3>
-            <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+            <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Hourly Fueling Pattern</h3>
+            <p className="text-xs text-on-surface-dim font-medium mt-0.5">
               24-Hour MVT operational distribution (Volume &amp; Refuelings)
             </p>
           </div>
@@ -1966,11 +1992,11 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={hourlyPatternData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="hour" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="left" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="hour" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [String(n).includes('Vol') ? formatLiters(Number(v)) : formatNum(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} yAxisId="left" dataKey="count" name="Refuelings" fill="#ef4444" fillOpacity={0.65} radius={[4, 4, 0, 0]} />
                 <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="volume" name="Volume (L)" stroke="#0ea5e9" strokeWidth={2.2} dot={false} />
               </ComposedChart>
@@ -1980,8 +2006,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
 
         <div className="card-premium p-5 sm:p-6">
           <div className="mb-4">
-            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Equipment Usage</h3>
-            <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+            <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Equipment Usage</h3>
+            <p className="text-xs text-on-surface-dim font-medium mt-0.5">
               Refuellers &amp; hydrant dispensers ranked by uplift volume
             </p>
           </div>
@@ -1989,11 +2015,11 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={eqUsageData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="name" tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="left" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="left" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="right" orientation="right" tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [String(n).includes('Vol') ? formatLiters(Number(v)) : formatNum(Number(v)), n]} />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Bar isAnimationActive={false} yAxisId="left" dataKey="count" name="Refuelings" fill="#f59e0b" fillOpacity={0.75} radius={[4, 4, 0, 0]} />
                 <Line isAnimationActive={false} yAxisId="right" type="monotone" dataKey="volume" name="Total Volume (L)" stroke="#0ea5e9" strokeWidth={2.2} dot={{ r: 3 }} />
               </ComposedChart>
@@ -2006,15 +2032,15 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="card-premium p-5 sm:p-6 xl:col-span-4">
           <div className="mb-4">
-            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Weekly Fueling Pattern</h3>
-            <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">Volume by week start</p>
+            <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Weekly Fueling Pattern</h3>
+            <p className="text-xs text-on-surface-dim font-medium mt-0.5">Volume by week start</p>
           </div>
           <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={weeklyPatternData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="week" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="week" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any) => [formatLiters(Number(v)), 'Weekly Volume']} />
                 <Bar isAnimationActive={false} dataKey="volume" name="Weekly Volume" fill="#10b981" fillOpacity={0.8} radius={[6, 6, 0, 0]} />
               </BarChart>
@@ -2025,8 +2051,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         <div className="card-premium p-5 sm:p-6 xl:col-span-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Stand &amp; Pit Utilization</h3>
-              <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+              <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider">Stand &amp; Pit Utilization</h3>
+              <p className="text-xs text-on-surface-dim font-medium mt-0.5">
                 {standChartMode === 'category'
                   ? 'Volume stacked by operational category per stand'
                   : 'Hydrant pit refueling count per stand with unused pit visibility'}
@@ -2064,10 +2090,10 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
               {standChartMode === 'category' ? (
                 <BarChart data={standByCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                  <XAxis dataKey="stand" tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="stand" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <YAxis tickFormatter={formatCompactLiters} tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                   <Tooltip {...chartTooltipStyle} formatter={(v: any, n: any) => [formatLiters(Number(v)), n]} />
-                  <Legend wrapperStyle={{ fontSize: '8px', fontWeight: 900 }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                   {JET_CATEGORIES.map(c => (
                     <Bar key={c} isAnimationActive={false} dataKey={c} stackId="s" fill={CATEGORY_COLORS[c]} />
                   ))}
@@ -2075,8 +2101,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
               ) : (
                 <BarChart data={standByPitData}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                  <XAxis dataKey="stand" tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="stand" tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                   <Tooltip
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
@@ -2124,11 +2150,11 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
       <div className="card-premium p-5 sm:p-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4 pb-3 border-b border-outline/40">
           <div>
-            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider flex items-center gap-2">
-              <Gauge className="w-4 h-4 text-amber-500" />
+            <h3 className="text-xs sm:text-sm font-black text-on-surface uppercase tracking-wider flex items-center gap-2">
+              <Gauge className="w-4 h-4 text-amber-400 shrink-0" />
               Pressure &amp; Flow Rate Analysis (PSI vs LPM)
             </h3>
-            <p className="text-[10px] text-on-surface-dim font-bold uppercase mt-0.5">
+            <p className="text-xs text-on-surface-dim font-medium mt-0.5">
               Delivery pressure telemetry vs pumping rate per refueller / hydrant dispenser
             </p>
           </div>
@@ -2175,9 +2201,9 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={pressureAnalysis.points}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-outline-variant)" />
-                <XAxis dataKey="label" tick={{ fontSize: 9, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="psi" tick={{ fontSize: 9, fill: '#f59e0b' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="lpm" orientation="right" tick={{ fontSize: 9, fill: '#0ea5e9' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="psi" tick={{ fontSize: 11, fill: '#f59e0b' }} axisLine={false} tickLine={false} />
+                <YAxis yAxisId="lpm" orientation="right" tick={{ fontSize: 11, fill: '#0ea5e9' }} axisLine={false} tickLine={false} />
                 <Tooltip
                   {...chartTooltipStyle}
                   formatter={(v: any, name: any) => [
@@ -2185,7 +2211,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                     name,
                   ]}
                 />
-                <Legend wrapperStyle={{ fontSize: '9px', fontWeight: 900 }} />
+                <Legend wrapperStyle={{ fontSize: '11px', fontWeight: 900 }} />
                 <Line isAnimationActive={false} yAxisId="psi" type="monotone" dataKey="psi" name="PSI" stroke="#f59e0b" strokeWidth={2} dot={{ r: 2.5 }} />
                 <Line isAnimationActive={false} yAxisId="lpm" type="monotone" dataKey="lpm" name="LPM" stroke="#0ea5e9" strokeWidth={2} dot={{ r: 2.5 }} />
               </LineChart>
@@ -2202,12 +2228,12 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topCustomers} layout="vertical" margin={{ left: 6, right: 12 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <YAxis
                   dataKey="airline"
                   type="category"
                   width={105}
-                  tick={{ fontSize: 8, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }}
+                  tick={{ fontSize: 10, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }}
                   axisLine={false}
                   tickLine={false}
                   tickFormatter={(v: string) => (v.length > 16 ? `${v.slice(0, 15)}…` : v)}
@@ -2225,8 +2251,8 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={topFlights} layout="vertical" margin={{ left: 6, right: 12 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--color-outline-variant)" />
-                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 8, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
-                <YAxis dataKey="flight" type="category" width={68} tick={{ fontSize: 9, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <XAxis type="number" tickFormatter={formatCompactLiters} tick={{ fontSize: 10, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
+                <YAxis dataKey="flight" type="category" width={68} tick={{ fontSize: 11, fontWeight: 700, fill: 'var(--color-on-surface-dim)' }} axisLine={false} tickLine={false} />
                 <Tooltip {...chartTooltipStyle} formatter={(v: any) => [formatLiters(Number(v)), 'Volume']} />
                 <Bar isAnimationActive={false} dataKey="volume" name="Volume (L)" fill="#8b5cf6" radius={[0, 4, 4, 0]} />
               </BarChart>
@@ -2248,13 +2274,13 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
               </PieChart>
             </ResponsiveContainer>
           </div>
-          <div className="grid grid-cols-2 gap-2 border-t border-outline/40 pt-3 mt-2">
+          <div className="grid grid-cols-2 gap-2.5 border-t border-outline/40 pt-3 mt-2">
             {pieData.map(item => {
               const pct = segmentKpis.total > 0 ? ((item.value / segmentKpis.total) * 100).toFixed(1) : '0.0';
               return (
-                <div key={item.name} className="flex items-center justify-between gap-1 text-[9px] font-black uppercase text-on-surface-dim">
+                <div key={item.name} className="flex items-center justify-between gap-1.5 text-[11px] font-extrabold uppercase text-on-surface-dim">
                   <span className="flex items-center gap-1.5 truncate">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
                     <span className="truncate">{item.name}</span>
                   </span>
                   <span className="font-mono text-on-surface">{pct}%</span>
@@ -2270,14 +2296,14 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {/* Table 1: International Airlines */}
         <div className="lg:col-span-5 card-premium overflow-hidden flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40 flex items-center justify-between">
-            <h3 className="text-[10px] font-black text-on-surface uppercase tracking-wider">
+            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">
               International Airline Breakdown ({intAirlinesTable.length})
             </h3>
           </div>
           <div className="overflow-auto max-h-[420px]">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black text-on-surface-dim uppercase">
+                <tr className="border-b border-outline text-[11px] font-black text-on-surface-dim uppercase">
                   <th onClick={() => toggleSort(airlineSort, setAirlineSort, 'airline')} className="px-4 py-2.5 cursor-pointer select-none">
                     Airline <SortIcon active={airlineSort.col === 'airline'} dir={airlineSort.dir} />
                   </th>
@@ -2318,14 +2344,14 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {/* Table 2: Flight Numbers */}
         <div className="lg:col-span-3 card-premium overflow-hidden flex flex-col">
           <div className="px-5 py-3.5 border-b border-outline bg-surface-dim/40">
-            <h3 className="text-[10px] font-black text-on-surface uppercase tracking-wider">
+            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">
               Flight Number Breakdown ({flightTable.length})
             </h3>
           </div>
           <div className="overflow-auto max-h-[420px]">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black text-on-surface-dim uppercase">
+                <tr className="border-b border-outline text-[11px] font-black text-on-surface-dim uppercase">
                   <th onClick={() => toggleSort(flightSort, setFlightSort, 'flight')} className="px-3 py-2.5 cursor-pointer select-none">
                     Flight <SortIcon active={flightSort.col === 'flight'} dir={flightSort.dir} />
                   </th>
@@ -2364,11 +2390,11 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
         {/* Table 3: Pit & Stand Usage + Monthly PDF Export */}
         <div className="lg:col-span-4 card-premium overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-outline bg-surface-dim/40 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[10px] font-black text-on-surface uppercase tracking-wider">Pit &amp; Stand Usage</h3>
+            <h3 className="text-xs font-black text-on-surface uppercase tracking-wider">Pit &amp; Stand Usage</h3>
             <div className="flex items-center gap-2">
-              <div className="flex bg-surface-dim p-0.5 rounded-lg relative w-32 h-[24px] items-center border border-outline/40 shrink-0">
+              <div className="flex bg-surface-dim p-0.5 rounded-lg relative w-32 h-[26px] items-center border border-outline/40 shrink-0">
                 <div
-                  className="absolute h-[18px] kinetic-gradient rounded transition-transform duration-300 ease-out shadow"
+                  className="absolute h-[20px] kinetic-gradient rounded transition-transform duration-300 ease-out shadow"
                   style={{
                     width: 'calc(50% - 2px)',
                     transform: `translateX(${showUnusedPits ? '100%' : '0%'})`,
@@ -2376,7 +2402,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                 />
                 <button
                   onClick={() => setShowUnusedPits(false)}
-                  className={`flex-1 text-[8px] font-black uppercase relative z-10 cursor-pointer ${
+                  className={`flex-1 text-[10px] font-black uppercase relative z-10 cursor-pointer ${
                     !showUnusedPits ? 'text-white' : 'text-on-surface-dim'
                   }`}
                 >
@@ -2384,7 +2410,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
                 </button>
                 <button
                   onClick={() => setShowUnusedPits(true)}
-                  className={`flex-1 text-[8px] font-black uppercase relative z-10 cursor-pointer ${
+                  className={`flex-1 text-[10px] font-black uppercase relative z-10 cursor-pointer ${
                     showUnusedPits ? 'text-white' : 'text-on-surface-dim'
                   }`}
                 >
@@ -2393,7 +2419,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
               </div>
               <button
                 onClick={() => setShowPitPdfModal(true)}
-                className="px-2 py-1 rounded-lg bg-surface-container-lowest hover:bg-primary hover:text-white border border-outline/60 text-[9px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-surface-container-lowest hover-kinetic-gradient border border-outline/60 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-colors cursor-pointer"
                 title="Export Monthly Hydrant Pit Usage PDF"
               >
                 <FileText className="w-3 h-3" /> PDF
@@ -2404,7 +2430,7 @@ export const JetSalesOverviewView: React.FC<JetSalesOverviewViewProps> = ({
           <div className="overflow-auto max-h-[420px]">
             <table className="w-full text-left text-xs">
               <thead className="sticky top-0 bg-surface-dim z-10">
-                <tr className="border-b border-outline text-[9px] font-black text-on-surface-dim uppercase">
+                <tr className="border-b border-outline text-[11px] font-black text-on-surface-dim uppercase">
                   <th onClick={() => toggleSort(pitSort, setPitSort, 'pit')} className="px-4 py-2.5 cursor-pointer select-none">
                     Pit ID <SortIcon active={pitSort.col === 'pit'} dir={pitSort.dir} />
                   </th>
