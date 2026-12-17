@@ -75,8 +75,8 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     'Content-Type': 'application/json'
   };
 
-  // 1. Prefer signed MACL FMS Staff JWT when available
-  const staffToken = getStaffAuthToken();
+  // 1. Prefer signed MACL FMS Staff JWT or active Staff Session Token (sb.…)
+  const staffToken = getStaffAuthToken() || (typeof window !== 'undefined' ? localStorage.getItem('fms_session_token') : null);
   if (staffToken) {
     headers['Authorization'] = `Bearer ${staffToken}`;
     return headers;

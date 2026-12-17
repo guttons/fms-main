@@ -1,6 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
+import { supabase } from '../lib/supabaseClient';
+
+// Short-lived cache (60s) for verified opaque FMS staff session tokens (sb.…) keyed by SHA-256 hash
+const staffSessionCache = new Map<string, { user: any; expiresAt: number }>();
+const STAFF_SESSION_CACHE_TTL_MS = 60 * 1000;
 
 interface Jwk {
   kty: string;
@@ -174,6 +179,50 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   if (!idToken) {
     res.status(401).json({ error: 'Empty Bearer token.' });
     return;
+  }
+
+  // Support real MACL FMS opaque staff session tokens (any non-JWT token) verified server-side via Supabase fms_get_me
+  const isJwtShape = idToken.startsWith('eyJ') && idToken.split('.').length === 3;
+  if (!isJwtShape) {
+    try {
+      const tokenHash = crypto.createHash('sha256').update(idToken).digest('hex');
+      const now = Date.now();
+      const cached = staffSessionCache.get(tokenHash);
+      if (cached && now < cached.expiresAt) {
+        (req as any).user = cached.user;
+        next();
+        return;
+      }
+
+      const { data, error } = await supabase.rpc('fms_get_me', { p_token: idToken });
+      if (!error && data?.authenticated && data?.staff) {
+        const s = data.staff;
+        const verifiedUser = {
+          sub: String(s.id || s.employee_id || s.employeeId || 'staff'),
+          staffId: String(s.id || ''),
+          role: String(s.role || 'ITP_OPERATOR').toUpperCase(),
+          name: String(s.name || ''),
+          employeeId: s.employee_id || s.employeeId || undefined,
+          iss: 'macl-fms-staff-session',
+        };
+        if (staffSessionCache.size > 2000) {
+          for (const [k, v] of staffSessionCache.entries()) {
+            if (now >= v.expiresAt) staffSessionCache.delete(k);
+          }
+        }
+        staffSessionCache.set(tokenHash, { user: verifiedUser, expiresAt: now + STAFF_SESSION_CACHE_TTL_MS });
+        (req as any).user = verifiedUser;
+        next();
+        return;
+      }
+
+      res.status(401).json({ error: 'Unauthorized: staff session expired or invalid.' });
+      return;
+    } catch (err: any) {
+      console.error('[Auth] Staff session verification error:', err?.message || err);
+      res.status(401).json({ error: 'Unauthorized: failed to verify staff session.' });
+      return;
+    }
   }
 
   try {

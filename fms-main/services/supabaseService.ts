@@ -10,7 +10,7 @@ import { INITIAL_MOCK_SCHEDULES, scheduleImportService } from './scheduleImportS
 import { isRouteDomestic, extractIataAirlineCode, isScheduleExpired } from '../utils/airportClassification';
 import { lookupHistoricalBacklogUplift } from './historicalUpliftBaselines';
 import { activityLogService, LogModule, LogAction } from './activityLogService';
-import { api, isBigQueryApiAvailable } from './apiClient';
+import { api, getStaffAuthToken, isBigQueryApiAvailable } from './apiClient';
 import { serverTimeService } from './serverTimeService';
 import { resolveAlertRoute } from '../utils/notificationRouting';
 
@@ -735,13 +735,20 @@ export const supabaseService = {
       'Content-Type': 'application/json'
     };
 
+    // 1. Prefer signed MACL FMS Staff JWT or active Staff Session Token (sb.…)
+    const staffToken = getStaffAuthToken() || (typeof window !== 'undefined' ? localStorage.getItem('fms_session_token') : null);
+    if (staffToken) {
+      headers['Authorization'] = `Bearer ${staffToken}`;
+      return headers;
+    }
+
+    // 2. Fallback to verified Supabase Auth session
     try {
-      let { data: { session } } = await supabase.auth.getSession();
-      if (!session) {
-        const { data, error } = await supabase.auth.signInAnonymously();
-        if (!error && data?.session) {
-          session = data.session;
-        }
+      const { data: { session } } = await supabase.auth.getSession();
+      const isAnonSession = Boolean((session?.user as any)?.is_anonymous);
+      if (session?.access_token && !isAnonSession) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
+        return headers;
       }
       if (session?.access_token) {
         headers['Authorization'] = `Bearer ${session.access_token}`;
