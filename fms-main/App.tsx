@@ -38,6 +38,7 @@ const FuelReports = lazy(() => import('./components/FuelReports').then(m => ({ d
 const CommercialReports = lazy(() => import('./components/CommercialReports').then(m => ({ default: m.CommercialReports })));
 const CustomerPortal = lazy(() => import('./components/CustomerPortal').then(m => ({ default: m.CustomerPortal })));
 const ShiftBriefing = lazy(() => import('./components/ShiftBriefing').then(m => ({ default: m.ShiftBriefing })));
+const AssignmentLogsHub = lazy(() => import('./components/assignment-logs/AssignmentLogsHub').then(m => ({ default: m.AssignmentLogsHub })));
 const QualityControl = lazy(() => import('./components/QualityControl').then(m => ({ default: m.QualityControl })));
 const LogHistory = lazy(() => import('./components/LogHistory').then(m => ({ default: m.LogHistory })));
 const StaffTracker = lazy(() => import('./components/StaffTracker').then(m => ({ default: m.StaffTracker })));
@@ -1351,7 +1352,32 @@ const AppContextContent: React.FC<any> = ({
           />
         );
       case 'briefing':
-        return <ShiftBriefing user={currentUser} isSidebarCollapsed={isSidebarCollapsed} onOpenQcForm={handleOpenQcForm} />;
+        return (
+          <ShiftBriefing
+            user={currentUser}
+            isSidebarCollapsed={isSidebarCollapsed}
+            onOpenQcForm={handleOpenQcForm}
+            onOpenAssignmentLogs={
+              (currentUser.role === UserRole.ADMIN || currentUser.role === UserRole.ITP_MANAGER)
+                ? () => setActiveView('assignment-logs')
+                : undefined
+            }
+          />
+        );
+      case 'assignment-logs':
+        return (currentUser.role === UserRole.ADMIN || currentUser.role === UserRole.ITP_MANAGER || canView('assignment-logs'))
+          ? <AssignmentLogsHub user={currentUser} canEdit={currentUser.role === UserRole.ADMIN} />
+          : (
+            <div className="flex flex-col items-center justify-center h-full p-8 text-center animate-in fade-in duration-300">
+              <div className="w-24 h-24 bg-error/10 rounded-[32px] flex items-center justify-center mb-6 border border-error/20 shadow-premium">
+                <AlertCircle className="w-10 h-10 text-error shadow-glow" />
+              </div>
+              <h2 className="text-xl sm:text-2xl font-[900] text-on-surface mb-2 tracking-tighter uppercase italic">ACCESS RESTRICTED</h2>
+              <p className="text-on-surface-dim max-w-sm uppercase tracking-widest text-[9px] font-black opacity-60">
+                This module is restricted to ITP Managers and System Administrators.
+              </p>
+            </div>
+          );
       case 'qc-checks':
         return (
           <QualityControl

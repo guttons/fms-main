@@ -97,6 +97,12 @@ export function resolveAlertRoute(alert: Partial<Alert> & { id?: string }): Aler
   } else if (alertType === 'QC_REJECTED') {
     targetView = 'qc-checks';
     title = vehicleId ? `QC ACTION REQUIRED: ${vehicleId}` : 'QC Check Returned';
+  } else if (alertType === 'BRIEFING_HANDOVER') {
+    targetView = 'briefing';
+    title = 'Shift Handover Sign-Off Required';
+  } else if (alertType === 'FLIGHT_CARRIED_FORWARD') {
+    targetView = 'briefing';
+    title = flightNumber ? `FLIGHT CARRIED FORWARD: ${flightNumber}` : 'Flights Carried Forward to Shift';
   } else if (alertType === 'FORECAST_PR_RAISED') {
     targetView = 'finance';
     title = 'Procurement PR Raised';

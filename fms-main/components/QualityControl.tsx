@@ -1035,18 +1035,17 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                   return (
                     <tr key={eq.id} className="hover:bg-surface-dim/40 transition-colors">
                       <td className="p-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-[900] text-sm text-on-surface">{eq.id}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded text-[8.5px] font-black uppercase ${
-                              isHd ? 'bg-amber-500/10 text-amber-400' : 'bg-sky-500/10 text-sky-400'
-                            }`}
-                          >
-                            {isHd ? 'HD' : 'RF'}
-                          </span>
-                        </div>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs font-[900] tracking-tight border ${
+                            isHd
+                              ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                              : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                          }`}
+                        >
+                          {eq.id}
+                        </span>
                         <div
-                          className={`text-[9.5px] font-mono mt-0.5 ${
+                          className={`text-[9.5px] font-mono mt-1 ${
                             eq.status === EqStatus.OUT_OF_SERVICE || eq.status === EqStatus.MAINTENANCE
                               ? 'text-error font-black uppercase'
                               : eq.status === EqStatus.REFUELLING || eq.status === EqStatus.IN_USE
@@ -1093,7 +1092,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                           }}
                           className="text-[10px] font-black uppercase px-2.5 py-1 rounded-lg border border-outline bg-surface-lowest hover:border-primary cursor-pointer"
                         >
-                          {summary.samplingLog ? `${summary.samplingLog.status} (${summary.samplingLog.formNumber})` : isHd ? 'PENDING (O-003)' : 'PENDING (O-003-I)'}
+                          {summary.samplingLog ? summary.samplingLog.status : 'PENDING'}
                         </button>
                       </td>
 
@@ -1127,10 +1126,10 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                               OM-001 PDF
                             </button>
                           )}
-                          {isHd && (
+                          {isHd && summary.samplingLog && (
                             <button
                               type="button"
-                              onClick={() => qcPdfService.printO003Monthly(eq.id, operationalDate.slice(0, 7), qcSamplingLogs)}
+                              onClick={() => qcPdfService.printO003Monthly(eq.id, operationalDate.slice(0, 7), qcSamplingLogs, operationalDate)}
                               className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[9.5px] font-black uppercase cursor-pointer"
                               title="Export Monthly O-003 PDF"
                             >

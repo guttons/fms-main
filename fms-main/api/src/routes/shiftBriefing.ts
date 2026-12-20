@@ -166,4 +166,104 @@ router.post('/assignments/equipment', requireAuth, async (req: Request, res: Res
   }
 });
 
+// ── Shift Briefing Handovers & Archived Signed PDFs ──────────────────────────
+const HANDOVER_META_COLUMNS = [
+  'id',
+  'operational_date',
+  'shift',
+  'previous_shift_date',
+  'previous_shift',
+  'status',
+  'revision',
+  'outgoing_signer_id',
+  'outgoing_signer_name',
+  'outgoing_signer_rc',
+  'outgoing_signer_designation',
+  'outgoing_signer_role',
+  'outgoing_signer_shift_label',
+  'outgoing_verified_via',
+  'outgoing_signed_at',
+  'outgoing_notes',
+  'incoming_signer_id',
+  'incoming_signer_name',
+  'incoming_signer_rc',
+  'incoming_signer_designation',
+  'incoming_signer_role',
+  'incoming_signer_shift_label',
+  'incoming_verified_via',
+  'incoming_signed_at',
+  'incoming_notes',
+  'carried_forward_flights',
+  'pdf_filename',
+  'pdf_storage_path',
+  'pdf_size_bytes',
+  'pdf_sha256',
+  'pdf_generated_at',
+  'created_at',
+  'updated_at',
+].join(', ');
+
+// GET /shift-briefing/handovers (lists recent records excluding heavy pdf_base64)
+router.get('/handovers', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const shift = req.query.shift ? String(req.query.shift) : '';
+
+    let query = supabase
+      .from('shift_briefing_handovers')
+      .select(HANDOVER_META_COLUMNS)
+      .order('operational_date', { ascending: false })
+      .order('updated_at', { ascending: false })
+      .limit(limit);
+
+    if (shift && ['Morning', 'Evening', 'Night'].includes(shift)) {
+      query = query.eq('shift', shift);
+    }
+
+    const { data, error } = await query;
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ handovers: data || [] });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+// GET /shift-briefing/handovers/:id (fetches single record including pdf_base64)
+router.get('/handovers/:id', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    if (!id) return res.status(400).json({ error: 'id is required' });
+
+    const { data, error } = await supabase
+      .from('shift_briefing_handovers')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ handover: data || null });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
+// POST /shift-briefing/handovers (upserts handover record including pdf_base64)
+router.post('/handovers', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const body = req.body;
+    if (!body || !body.id || !body.operational_date || !body.shift) {
+      return res.status(400).json({ error: 'id, operational_date, and shift are required' });
+    }
+
+    const { error } = await supabase
+      .from('shift_briefing_handovers')
+      .upsert(body, { onConflict: 'id' });
+
+    if (error) return res.status(500).json({ error: error.message });
+    return res.json({ success: true, id: body.id });
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Internal server error' });
+  }
+});
+
 export default router;

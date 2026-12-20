@@ -12,6 +12,7 @@ export const ALL_MODULES: ModuleDefinition[] = [
   { key: 'schedule', label: 'Flight Schedule & Assign', group: 'Operations', description: 'Schedule flights, dispatch refuellers and assign ITP crew' },
   { key: 'intoplane', label: 'Into-Plane Fueling', group: 'Operations', description: 'Digital fuel delivery tickets, meter logs and crew sign-off' },
   { key: 'briefing', label: 'Shift Briefing', group: 'Operations', description: 'Shift handovers, crew briefings, and daily operational notes' },
+  { key: 'assignment-logs', label: 'Assignments & In-Charge Logs', group: 'Operations', description: 'Domestic, Daily, Diesel, Jet Transfer & Stock assignment matrices, staff rotation overview, and Duty In-Charge refuelling logs' },
   { key: 'qc-checks', label: 'Quality Control Checks', group: 'Operations', description: 'Daily RF/HD equipment safety checks (OM-001), daily fuel sampling logs (O-003-I / O-003), and Duty Incharge reviews' },
   { key: 'history', label: 'Flight Log History', group: 'Operations', description: 'Comprehensive searchable historical flight refueling archive' },
   

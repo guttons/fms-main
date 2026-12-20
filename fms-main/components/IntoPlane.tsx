@@ -753,9 +753,42 @@ const ScreenDashboard: React.FC<{
     });
   }
 
+  // Merge carried-forward international flights from previous shift
+  ((briefingInfo?.staffAssignments?.carriedForwardIn || []) as any[])
+    .filter((cf: any) => cf && cf.category === 'intl')
+    .forEach((cf: any) => {
+      const cleanNo = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      const flightDate = cf.originalDate || cf.sourceDate || selectedBriefingDate;
+      const computedStatus = getStatusForFlightDate(cleanNo, flightDate, cf.statusAtHandover || 'PENDING');
+      const existing = intlJobsMap.get(cleanNo);
+      intlJobsMap.set(cleanNo, {
+        ...(existing || {}),
+        id: existing?.id || cf.flightId || cf.id,
+        flightNumber: cf.flightNumber,
+        aircraftReg: existing?.aircraftReg || cf.aircraftReg,
+        aircraftType: existing?.aircraftType || cf.aircraftType,
+        stand: existing?.stand || cf.stand,
+        sta: existing?.sta || cf.sta,
+        eta: existing?.eta || cf.eta,
+        std: cf.revisedStd || existing?.std || cf.std || '',
+        route: existing?.route || cf.route || cf.destination,
+        status: computedStatus,
+        fidsStatus: existing?.fidsStatus || cf.statusAtHandover,
+        isCarriedForward: true,
+        carriedFromShift: cf.sourceShift,
+        carryForwardReason: cf.reason,
+        carryForwardNote: cf.handoverNote,
+      });
+    });
+
   const intlJobs = Array.from(intlJobsMap.values())
     .filter((f: any) => f.fidsStatus?.toUpperCase() !== 'CANCELLED')
-    .sort((a: any, b: any) => (a.std || '').localeCompare(b.std || ''));
+    .sort((a: any, b: any) => {
+      if (Boolean(a.isCarriedForward) !== Boolean(b.isCarriedForward)) {
+        return a.isCarriedForward ? -1 : 1;
+      }
+      return (a.std || '').localeCompare(b.std || '');
+    });
   
   const liveDomList = (domesticFlights || []).filter(f => f.type === 'departure' && isFlightInShift(f.std) && (!f.date || f.date.split('T')[0] === selectedBriefingDate));
   const domJobsMap = new Map<string, any>();
@@ -821,6 +854,34 @@ const ScreenDashboard: React.FC<{
     });
   }
 
+  // Merge carried-forward domestic flights from previous shift
+  ((briefingInfo?.staffAssignments?.carriedForwardIn || []) as any[])
+    .filter((cf: any) => cf && cf.category === 'domestic')
+    .forEach((cf: any) => {
+      const cleanNo = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      const flightDate = cf.originalDate || cf.sourceDate || selectedBriefingDate;
+      const computedStatus = getStatusForFlightDate(cleanNo, flightDate, cf.statusAtHandover || 'PENDING');
+      const existing = domJobsMap.get(cleanNo);
+      domJobsMap.set(cleanNo, {
+        ...(existing || {}),
+        id: existing?.id || cf.flightId || cf.id,
+        flightNumber: cf.flightNumber,
+        aircraftReg: existing?.aircraftReg || cf.aircraftReg,
+        aircraftType: existing?.aircraftType || cf.aircraftType,
+        stand: existing?.stand || cf.stand,
+        std: cf.revisedStd || existing?.std || cf.std || '',
+        route: existing?.route || cf.route || cf.destination,
+        assignedTeam: existing?.assignedTeam || cf.assignedTeam,
+        status: computedStatus,
+        fidsStatus: existing?.fidsStatus || cf.statusAtHandover,
+        isDomestic: true,
+        isCarriedForward: true,
+        carriedFromShift: cf.sourceShift,
+        carryForwardReason: cf.reason,
+        carryForwardNote: cf.handoverNote,
+      });
+    });
+
   const domesticJobsRaw = Array.from(domJobsMap.values())
     .filter((f: any) => f.fidsStatus?.toUpperCase() !== 'CANCELLED');
 
@@ -843,11 +904,57 @@ const ScreenDashboard: React.FC<{
           vehicleId: df.vehicleId,
           route: df.route,
           isDomestic: true,
+          isCarriedForward: df.isCarriedForward,
+          carriedFromShift: df.carriedFromShift,
+          carryForwardReason: df.carryForwardReason,
+          carryForwardNote: df.carryForwardNote,
       };
-  }).sort((a: any, b: any) => (a.std || '').localeCompare(b.std || ''));
+  }).sort((a: any, b: any) => {
+    if (Boolean(a.isCarriedForward) !== Boolean(b.isCarriedForward)) {
+      return a.isCarriedForward ? -1 : 1;
+    }
+    return (a.std || '').localeCompare(b.std || '');
+  });
 
-  const adhocJobsRaw = (briefingInfo?.staffAssignments?.adhocFlights || [])
-    .filter((f: any) => f && f.id !== 'ah1' && f.id !== 'ah2');
+  const adhocCarriedIn = ((briefingInfo?.staffAssignments?.carriedForwardIn || []) as any[])
+    .filter((cf: any) => cf && cf.category === 'adhoc')
+    .map((cf: any) => ({
+      id: cf.flightId || cf.id,
+      flightNumber: cf.flightNumber,
+      aircraftReg: cf.aircraftReg,
+      aircraftType: cf.aircraftType,
+      stand: cf.stand,
+      sta: cf.sta,
+      eta: cf.eta,
+      std: cf.revisedStd || cf.std,
+      route: cf.route || cf.destination,
+      status: cf.statusAtHandover,
+      date: cf.originalDate || cf.sourceDate,
+      co: cf.co,
+      operatorName: cf.operatorName,
+      isAdhoc: true,
+      isCarriedForward: true,
+      carriedFromShift: cf.sourceShift,
+      carryForwardReason: cf.reason,
+      carryForwardNote: cf.handoverNote,
+    }));
+
+  const adhocRawMerged = (() => {
+    const map = new Map<string, any>();
+    (briefingInfo?.staffAssignments?.adhocFlights || [])
+      .filter((f: any) => f && f.id !== 'ah1' && f.id !== 'ah2')
+      .forEach((f: any) => {
+        const k = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+        map.set(k, f);
+      });
+    adhocCarriedIn.forEach((cf: any) => {
+      const k = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      map.set(k, { ...(map.get(k) || {}), ...cf });
+    });
+    return Array.from(map.values());
+  })();
+
+  const adhocJobsRaw = adhocRawMerged;
 
   const adhocJobs = adhocJobsRaw.map((f: any) => {
     const cleanNo = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
@@ -1167,6 +1274,34 @@ const ScreenDashboard: React.FC<{
 
                                   {/* Flight Number */}
                                   <h3 className="text-2xl sm:text-3xl font-[900] text-on-surface tracking-tighter leading-none shrink-0 whitespace-nowrap">{job.flightNumber}</h3>
+
+                                  {/* VVIP Badge from Shift Briefing */}
+                                  {(() => {
+                                    const vvipList = (briefingInfo?.staffAssignments?.vvipFlights || []) as any[];
+                                    const normFn = (job.flightNumber || '').replace(/\s+/g, '').toUpperCase();
+                                    const vvipMatch = vvipList.find(
+                                      (v) => v && String(v.flightNumber || '').replace(/\s+/g, '').toUpperCase() === normFn
+                                    );
+                                    if (!vvipMatch) return null;
+                                    return (
+                                      <span
+                                        className="inline-flex items-center px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-400/45 text-[9px] font-black uppercase tracking-wider shrink-0"
+                                        title={`VVIP Flight • Fuel Check: ${vvipMatch.fuelCheckTime || 'TBD'}${vvipMatch.vvipDetails ? ` — ${vvipMatch.vvipDetails}` : ''}`}
+                                      >
+                                        VVIP{vvipMatch.fuelCheckTime ? ` • ${vvipMatch.fuelCheckTime}` : ''}
+                                      </span>
+                                    );
+                                  })()}
+
+                                  {/* Carried-Forward Handover Badge */}
+                                  {(job as any).isCarriedForward && (
+                                    <span
+                                      className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-400 border border-amber-500/40 text-[9px] font-black uppercase tracking-wider shrink-0"
+                                      title={`Carried from ${(job as any).carriedFromShift || 'prev shift'}${(job as any).carryForwardReason ? ` (${String((job as any).carryForwardReason).replace(/_/g, ' ')})` : ''}${(job as any).carryForwardNote ? ` — ${(job as any).carryForwardNote}` : ''}`}
+                                    >
+                                      CARRIED • {(job as any).carriedFromShift || 'PREV'}
+                                    </span>
+                                  )}
 
                                   {/* Tail Logo right next to flight number (enlarged on mobile) */}
                                   {!(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && logoUrl && (

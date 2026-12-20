@@ -434,7 +434,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
             l.id !== currentDraft.id
         ),
       ];
-      const ok = qcPdfService.printO003Monthly(selectedEquipmentId, monthKey, monthLogs);
+      const ok = qcPdfService.printO003Monthly(selectedEquipmentId, monthKey, monthLogs, operationalDate);
       if (!ok) notify('Please allow pop-ups to generate O-003 PDF.', 'warning');
     }
   };
@@ -666,7 +666,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                       -- Select Equipment --
                     </option>
                     {rfOptions.length > 0 && (
-                      <optgroup label="Refuellers (RF) — O-003-I">
+                      <optgroup label="Refuellers (RF)">
                         {rfOptions.map((v) => (
                           <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
                             {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}
@@ -675,7 +675,7 @@ export const SamplingQcForm: React.FC<SamplingQcFormProps> = ({
                       </optgroup>
                     )}
                     {hdOptions.length > 0 && (
-                      <optgroup label="Hydrant Dispensers (HD) — O-003">
+                      <optgroup label="Hydrant Dispensers (HD)">
                         {hdOptions.map((v) => (
                           <option key={v.id} value={v.id} className="bg-surface-dim text-on-surface">
                             {v.id} — {v.status}{assignedSet.has(v.id.toUpperCase()) ? ' ★' : ''}

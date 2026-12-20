@@ -578,7 +578,7 @@ export const QcReviewDesk: React.FC<QcReviewDeskProps> = ({
                     if (log.formType === 'RF_OFFICER_O003I') {
                       qcPdfService.printO003I(officerSampling, operationalDate, log.qcUnitReviewedBy);
                     } else {
-                      qcPdfService.printO003Monthly(log.equipmentId, log.monthKey, samplingLogs);
+                      qcPdfService.printO003Monthly(log.equipmentId, log.monthKey, samplingLogs, log.operationalDate || operationalDate);
                     }
                   }}
                   className="px-3 py-2 rounded-xl bg-surface-dim border border-outline hover:border-primary text-[10px] font-black uppercase tracking-wider text-on-surface flex items-center gap-1.5 cursor-pointer"

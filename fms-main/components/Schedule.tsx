@@ -1364,9 +1364,19 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center w-full sm:w-auto">
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
             {/* Date Picker */}
-            <div className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors flex-1 sm:flex-none w-full sm:w-auto min-w-[200px] sm:min-w-[230px] px-3.5 py-2.5 cursor-pointer ${isHistoricalView ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' : 'bg-surface-dim border-outline'}`}>
-              <Calendar className={`w-4 h-4 mr-2.5 shrink-0 ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
-              <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap">
+            <div
+              onClick={() => {
+                const el = document.getElementById('schedule-date-picker') as HTMLInputElement | null;
+                if (!el) return;
+                try {
+                  if (typeof el.showPicker === 'function') el.showPicker();
+                  else el.click();
+                } catch {}
+              }}
+              className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors w-auto shrink-0 px-3.5 py-2.5 cursor-pointer ${isHistoricalView ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' : 'bg-surface-dim border-outline hover:border-primary/40'}`}
+            >
+              <Calendar className={`w-4 h-4 mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
+              <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap pointer-events-none">
                 {formatDateWithWeekday(selectedBriefingDate)}
               </span>
               <input
@@ -1375,9 +1385,14 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                 value={selectedBriefingDate}
                 max={todayStr}
                 onChange={(e) => setSelectedBriefingDate(e.target.value)}
-                onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
-                className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10"
-                style={{ colorScheme: 'dark' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  try {
+                    if (typeof e.currentTarget.showPicker === 'function') e.currentTarget.showPicker();
+                  } catch {}
+                }}
+                className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                style={{ position: 'absolute', colorScheme: 'dark' }}
               />
             </div>
 

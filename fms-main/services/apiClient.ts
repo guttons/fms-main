@@ -450,6 +450,19 @@ export const api = {
     saveEquipmentAssignment: (date: string, eqId: string, shiftType: string, op1: string, op2: string) => apiFetch<{ success: boolean }>('/shift-briefing/assignments/equipment', {
       method: 'POST',
       body: JSON.stringify({ date, eqId, shiftType, op1, op2 })
+    }),
+    getHandover: async (id: string) => {
+      const data = await apiFetch<{ handover: any | null }>(`/shift-briefing/handovers/${encodeURIComponent(id)}`);
+      return data.handover;
+    },
+    listHandovers: async (limit = 50, shift?: string) => {
+      const shiftParam = shift ? `&shift=${encodeURIComponent(shift)}` : '';
+      const data = await apiFetch<{ handovers: any[] }>(`/shift-briefing/handovers?limit=${encodeURIComponent(String(limit))}${shiftParam}`);
+      return data.handovers || [];
+    },
+    saveHandover: (payload: any) => apiFetch<{ success: boolean; id: string }>('/shift-briefing/handovers', {
+      method: 'POST',
+      body: JSON.stringify(payload)
     })
   },
 

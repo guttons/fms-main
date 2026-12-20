@@ -7,7 +7,7 @@ import {
   RefreshCw, Download, Clock, ShieldAlert, AlertTriangle, TrendingUp,
   Sliders, Gauge, ArrowUpRight, Plane, Ship, RotateCcw, Droplets,
   Layers, ChevronDown, ChevronUp, Info, ShieldCheck, Calendar,
-  Search, Sparkles, Briefcase, Activity, Flame
+  Search, Briefcase, Activity, Flame
 } from 'lucide-react';
 import { FuelType, User, UserRole, FlightJob } from '../types';
 import {
@@ -1116,11 +1116,6 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     ))}
                   </div>
                 )}
-
-                <div className="text-xs text-on-surface-dim flex items-center gap-1.5 pt-1 border-t border-outline/50">
-                  <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <span>Calibrated from MACL historical refueling backlog (reflects actual airline tankering).</span>
-                </div>
               </div>
             </div>
 

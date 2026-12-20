@@ -1,6 +1,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig, QcEquipmentCheck, QcSamplingLog, DailyVehicleQcSummary } from '../types';
+import { Equipment, Tank, FlightJob, EquipmentStatus as EqStatus, Alert, FlightLog, BridgingLog, StaffMember, UserRole, Vessel, ShipmentData, InternationalSchedule, ScheduleCrossCheckResult, PredictiveUpliftForecast, isDomesticFlight, DelayLog, TicketCategory, TicketSequenceConfig, QcEquipmentCheck, QcSamplingLog, DailyVehicleQcSummary, CarriedForwardFlight, BriefingHandoverSummary, VvipBriefingEntry } from '../types';
 import { EQUIPMENT, TANKS } from '../constants';
 import { supabaseService } from '../services/supabaseService';
 import { qcService } from '../services/qcService';
@@ -39,6 +39,12 @@ interface ShiftBriefingInfo {
     dieselAssignments?: Record<string, { op1: string; op2: string }>;
     stockAssignment?: { staffId: string };
     jetTransfer?: { op1: string; op2: string; enabled: boolean };
+    remarks?: string;
+    dutyAttendance?: Record<string, boolean>;
+    vvipFlights?: VvipBriefingEntry[];
+    carriedForwardIn?: CarriedForwardFlight[];
+    carriedForwardOut?: CarriedForwardFlight[];
+    handoverSignOff?: BriefingHandoverSummary | null;
   };
 }
 
@@ -797,14 +803,24 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         ...prev,
         staffAssignments: prev.staffAssignments ? {
           ...prev.staffAssignments,
-          adhocFlights: []
+          adhocFlights: [],
+          dutyAttendance: {},
+          vvipFlights: [],
+          carriedForwardIn: [],
+          carriedForwardOut: [],
+          handoverSignOff: null,
         } : {
           activeOperators: [],
           activeOfficers: [],
           hydrantOpsOfficers: [],
           dutySupervisor: '',
           shiftInCharge: '',
-          adhocFlights: []
+          adhocFlights: [],
+          dutyAttendance: {},
+          vvipFlights: [],
+          carriedForwardIn: [],
+          carriedForwardOut: [],
+          handoverSignOff: null,
         }
       };
     });
@@ -818,14 +834,24 @@ export const OperationalDataProvider: React.FC<{ children: React.ReactNode; user
         ...prev,
         staffAssignments: prev.staffAssignments ? {
           ...prev.staffAssignments,
-          adhocFlights: []
+          adhocFlights: [],
+          dutyAttendance: {},
+          vvipFlights: [],
+          carriedForwardIn: [],
+          carriedForwardOut: [],
+          handoverSignOff: null,
         } : {
           activeOperators: [],
           activeOfficers: [],
           hydrantOpsOfficers: [],
           dutySupervisor: '',
           shiftInCharge: '',
-          adhocFlights: []
+          adhocFlights: [],
+          dutyAttendance: {},
+          vvipFlights: [],
+          carriedForwardIn: [],
+          carriedForwardOut: [],
+          handoverSignOff: null,
         }
       };
     });

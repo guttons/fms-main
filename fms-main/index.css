@@ -87,6 +87,10 @@ svg *:focus,
   --color-primary-gradient-start: #002046;
   --color-primary-gradient-end: #0284c7;
   --color-primary-gradient-shadow: rgba(0, 32, 70, 0.25);
+
+  --color-vvip: #7e22ce;
+  --color-vvip-bg: rgba(126, 34, 206, 0.10);
+  --color-vvip-border: rgba(126, 34, 206, 0.28);
 }
 
 /* Dark Theme Overrides */
@@ -116,6 +120,10 @@ svg *:focus,
   --color-primary-gradient-start: #0ea5e9;
   --color-primary-gradient-end: #0369a1;
   --color-primary-gradient-shadow: rgba(3, 105, 161, 0.25);
+
+  --color-vvip: #d8b4fe;
+  --color-vvip-bg: rgba(168, 85, 247, 0.15);
+  --color-vvip-border: rgba(168, 85, 247, 0.35);
 }
 
 /* Pitch Black Theme (Extra Dark — OLED / High Contrast) */
@@ -145,6 +153,10 @@ svg *:focus,
   --color-primary-gradient-start: #e0e0e0;
   --color-primary-gradient-end: #9e9e9e;
   --color-primary-gradient-shadow: rgba(255, 255, 255, 0.08);
+
+  --color-vvip: #d8b4fe;
+  --color-vvip-bg: rgba(168, 85, 247, 0.15);
+  --color-vvip-border: rgba(168, 85, 247, 0.35);
 
   --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4);
   --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5), 0 2px 6px -2px rgb(0 0 0 / 0.3);
@@ -628,7 +640,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 
 /* Global Date Picker Webkit Indicator Hider & Full Area Trigger */
-input[type="date"] {
+input[type="date"]:not(.absolute) {
   position: relative;
 }
 input[type="date"]::-webkit-calendar-picker-indicator {
@@ -658,6 +670,25 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   background-color: rgba(var(--color-warning-rgb), 0.1) !important;
   border: 1px solid rgba(var(--color-warning-rgb), 0.2) !important;
   color: var(--color-warning) !important;
+}
+
+.text-vvip {
+  color: var(--color-vvip);
+}
+
+.badge-vvip {
+  background-color: var(--color-vvip-bg);
+  border: 1px solid var(--color-vvip-border);
+  color: var(--color-vvip);
+}
+
+.badge-vvip:hover {
+  filter: brightness(0.95);
+}
+
+[data-theme='dark'] .badge-vvip:hover,
+[data-theme='black'] .badge-vvip:hover {
+  filter: brightness(1.12);
 }
 
 /* Custom Hover Border Highlights (No box-shadow glow) */

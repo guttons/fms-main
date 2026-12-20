@@ -38,14 +38,47 @@ import {
   ArrowUpDown,
   Sliders,
   Bell,
-  ClipboardCheck
+  ClipboardCheck,
+  Forward,
+  Archive,
+  ArrowRight,
+  RotateCcw,
+  Crown,
+  FlaskConical,
+  TableProperties
 } from 'lucide-react';
 import { supabaseService } from '../services/supabaseService';
 import { MOCK_USERS, EQUIPMENT } from '../constants';
-import { User, UserRole, EquipmentType, EquipmentStatus, isDomesticFlight } from '../types';
+import {
+  User,
+  UserRole,
+  EquipmentType,
+  EquipmentStatus,
+  isDomesticFlight,
+  CarriedForwardFlight,
+  BriefingHandoverSummary,
+  BriefingSnapshotData,
+  ShiftBriefingHandoverRecord,
+  VvipBriefingEntry,
+  VvipSampleBottleRecord,
+} from '../types';
 import { useNotification } from '../context/NotificationContext';
 import { useOperationalData, BriefingShift } from '../context/OperationalDataContext';
 import { AddAdhocFlightModal, AdhocFlightData } from './AddAdhocFlightModal';
+import { ManualTimeInput } from './ManualTimeInput';
+import { ShiftHandoverSignOffCard } from './briefing/ShiftHandoverSignOffCard';
+import { CarryForwardFlightsModal, CarryCandidateFlight } from './briefing/CarryForwardFlightsModal';
+import { BriefingArchiveModal } from './briefing/BriefingArchiveModal';
+import { VvipSampleBottleModal } from './briefing/VvipSampleBottleModal';
+import { vvipBottleService } from '../services/vvipBottleService';
+import {
+  briefingHandoverService,
+  buildHandoverSummary,
+  canUserActAsDutyIncharge,
+  formatShiftBadge,
+  getNextShiftTarget,
+  getPreviousShiftSource,
+} from '../services/briefingHandoverService';
 import { haptic } from '../utils/haptics';
 import {
   fetchStaffAssignmentHistory,
@@ -70,6 +103,7 @@ const STAFF_STATUS_PRESETS = [
   { id: 'FRL', label: 'FRL', color: 'bg-cyan-500/10 text-cyan-500 border border-cyan-500/30' },
   { id: 'UNFIT', label: 'UNFIT', color: 'bg-red-500/10 text-red-500 border border-red-500/30' },
   { id: 'EXTRA', label: 'EXTRA', color: 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/30' },
+  { id: 'EXTENDED', label: 'EXTENDED', color: 'bg-purple-500/10 text-purple-400 border border-purple-500/30' },
   { id: 'OFF', label: 'OFF', color: 'bg-slate-500/10 text-slate-400 border border-slate-500/30' },
   { id: 'CLASS', label: 'CLASS', color: 'bg-indigo-500/10 text-indigo-400 border border-indigo-400/40' },
   { id: 'TRAIN', label: 'TRAIN', color: 'bg-blue-500/10 text-blue-400 border border-blue-500/30' },
@@ -77,18 +111,36 @@ const STAFF_STATUS_PRESETS = [
   { id: 'LATE', label: 'LATE', color: 'bg-orange-500/10 text-orange-500 border border-orange-500/30' }
 ];
 
+const VVIP_DETAILS_PRESETS = [
+  'PRESIDENT OF MALDIVES',
+  'VICE PRESIDENT OF MALDIVES',
+  'SPEAKER OF THE PARLIAMENT OF MALDIVES',
+];
+
+const isFlightFinishedForCarry = (status?: string) => {
+  const s = String(status || '').toUpperCase().replace('_', ' ');
+  return (
+    s.includes('COMPLETED') ||
+    s.includes('DONE') ||
+    s.includes('DEPART') ||
+    s.includes('CANCEL') ||
+    s.includes('CNL')
+  );
+};
+
 interface ShiftBriefingProps {
   user?: any;
   isSidebarCollapsed?: boolean;
   onOpenQcForm?: (vehicleId?: string, form?: string) => void;
+  onOpenAssignmentLogs?: () => void;
 }
 
-export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCollapsed, onOpenQcForm }) => {
+export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCollapsed, onOpenQcForm, onOpenAssignmentLogs }) => {
   const { notify } = useNotification();
   const { 
     equipment, 
     briefingInfo, 
-    updateBriefingInfo, 
+    updateBriefingInfo: rawUpdateBriefingInfo, 
     selectedBriefingShift, 
     setSelectedBriefingShift, 
     staff,
@@ -261,6 +313,67 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
   const frozenFlights = briefingInfo?.staffAssignments?.frozenFlights;
 
+  const [carriedForwardIn, setCarriedForwardIn] = useState<CarriedForwardFlight[]>(
+    briefingInfo?.staffAssignments?.carriedForwardIn || []
+  );
+  const [carriedForwardOut, setCarriedForwardOut] = useState<CarriedForwardFlight[]>(
+    briefingInfo?.staffAssignments?.carriedForwardOut || []
+  );
+  const [handoverSummary, setHandoverSummary] = useState<BriefingHandoverSummary | null>(
+    briefingInfo?.staffAssignments?.handoverSignOff || null
+  );
+  const [handoverRecord, setHandoverRecord] = useState<ShiftBriefingHandoverRecord | null>(null);
+  const [previousShiftBriefing, setPreviousShiftBriefing] = useState<any>(null);
+  const [isCarryForwardModalOpen, setIsCarryForwardModalOpen] = useState(false);
+  const [carryForwardModalMode, setCarryForwardModalMode] = useState<'PUSH_NEXT' | 'PULL_PREV'>('PUSH_NEXT');
+  const [preselectedCarryFlightId, setPreselectedCarryFlightId] = useState<string | null>(null);
+  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
+
+  // Duty Attendance (color lights) & VVIP Operations / Sample Bottles
+  const [dutyAttendance, setDutyAttendance] = useState<Record<string, boolean>>(
+    briefingInfo?.staffAssignments?.dutyAttendance || {}
+  );
+  const [vvipFlights, setVvipFlights] = useState<VvipBriefingEntry[]>(
+    briefingInfo?.staffAssignments?.vvipFlights || []
+  );
+  const [vvipBottles, setVvipBottles] = useState<VvipSampleBottleRecord[]>([]);
+  const [isVvipBottleModalOpen, setIsVvipBottleModalOpen] = useState(false);
+  const [vvipBottlePrefill, setVvipBottlePrefill] = useState<{
+    flightNumber?: string;
+    vvipDetails?: string;
+    fuelCheckTime?: string;
+  } | null>(null);
+  const [showAddVvipForm, setShowAddVvipForm] = useState(false);
+  const [vvipFlightInput, setVvipFlightInput] = useState('');
+  const [vvipFuelCheckTime, setVvipFuelCheckTime] = useState('');
+  const [vvipDetailsInput, setVvipDetailsInput] = useState('');
+  const [showVvipDetailsMenu, setShowVvipDetailsMenu] = useState(false);
+
+  const OFF_DUTY_TAGS = new Set(['SL', 'FRL', 'UNFIT', 'OFF', 'AB']);
+
+  const vvipByFlightKey = new Map<string, VvipBriefingEntry>();
+  vvipFlights.forEach((v) => {
+    if (v?.flightNumber) {
+      vvipByFlightKey.set(v.flightNumber.replace(/\s+/g, '').toUpperCase(), v);
+    }
+  });
+
+  useEffect(() => {
+    let alive = true;
+    vvipBottleService.getBottles(30).then((rows) => {
+      if (alive) setVvipBottles(rows);
+    });
+    const unsub = vvipBottleService.subscribeToVvipBottleChanges(() => {
+      vvipBottleService.getBottles(30).then((rows) => {
+        if (alive) setVvipBottles(rows);
+      });
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [selectedBriefingDate, selectedBriefingShift]);
+
   const isAdhocFlight = (f: any) => {
     if (!f) return false;
     if (f.isAdhoc) return true;
@@ -271,7 +384,31 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     );
   };
 
-  const intlFlightsToRender = frozenFlights?.intl 
+  const carriedOutFlightKeySet = new Set(
+    (carriedForwardOut || []).map((cf) => (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase())
+  );
+
+  const resolveCarriedLiveStatus = (cf: CarriedForwardFlight) => {
+    const cleanNo = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+    const liveJob = (flightJobs || []).find((j) => {
+      if (!j || !j.flightNumber) return false;
+      const jNo = (j.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      if (jNo !== cleanNo) return false;
+      const jDate = j.date ? j.date.split('T')[0] : '';
+      return !jDate || jDate === cf.originalDate || jDate === selectedBriefingDate;
+    });
+    return {
+      ...cf,
+      ...(liveJob || {}),
+      id: liveJob?.id || cf.flightId || cf.id,
+      std: cf.revisedStd || liveJob?.std || cf.std,
+      status: liveJob?.status || cf.statusAtHandover || 'PENDING',
+      isCarriedForward: true,
+      carryForwardInfo: cf,
+    };
+  };
+
+  const intlFlightsBase = frozenFlights?.intl 
     ? (() => {
         const frozenMap = new Map<string, any>();
         frozenFlights.intl.filter((ff: any) => !isDomesticFlight(ff) && !isAdhocFlight(ff)).forEach((ff: any) => {
@@ -290,14 +427,37 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         return Array.from(frozenMap.values()).filter((f: any) => {
           const isDep = f.type ? f.type === 'departure' : !!f.std;
           return !isDomesticFlight(f) && !isAdhocFlight(f) && isDep && isFlightInShift(f.std) && (!f.date || f.date.split('T')[0] === selectedBriefingDate) && (isHistoricalView || (f.status !== 'COMPLETED' && f.status?.toUpperCase() !== 'CANCELLED'));
-        }).sort((a: any, b: any) => (a.std || '').localeCompare(b.std || ''));
+        });
       })()
     : (flightJobs || []).filter(f => {
         const isDep = f.type ? f.type === 'departure' : !!f.std;
         return !isDomesticFlight(f) && !isAdhocFlight(f) && isDep && isFlightInShift(f.std) && (!f.date || f.date.split('T')[0] === selectedBriefingDate) && (isHistoricalView || (f.status !== 'COMPLETED' && f.status?.toUpperCase() !== 'CANCELLED'));
-      }).sort((a, b) => (a.std || '').localeCompare(b.std || ''));
+      });
 
-  const domesticFlightsToRender = frozenFlights?.domestic 
+  const intlFlightsToRender = (() => {
+    const map = new Map<string, any>();
+    intlFlightsBase.forEach((f: any) => {
+      const k = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      map.set(k, f);
+    });
+    (carriedForwardIn || [])
+      .filter((cf) => cf.category === 'intl')
+      .forEach((cf) => {
+        const k = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+        const resolved = resolveCarriedLiveStatus(cf);
+        if (isHistoricalView || (resolved.status !== 'COMPLETED' && resolved.status?.toUpperCase() !== 'CANCELLED')) {
+          map.set(k, { ...(map.get(k) || {}), ...resolved });
+        }
+      });
+    return Array.from(map.values()).sort((a: any, b: any) => {
+      if (Boolean(a.isCarriedForward) !== Boolean(b.isCarriedForward)) {
+        return a.isCarriedForward ? -1 : 1;
+      }
+      return (a.std || '').localeCompare(b.std || '');
+    });
+  })();
+
+  const domesticFlightsBase = frozenFlights?.domestic 
     ? (() => {
         const frozenMap = new Map<string, any>();
         frozenFlights.domestic.forEach((ff: any) => {
@@ -323,7 +483,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         });
         return Array.from(frozenMap.values()).filter((f: any) => {
           return f.type === 'departure' && isFlightInShift(f.std) && (!f.date || f.date.split('T')[0] === selectedBriefingDate) && (isHistoricalView || (f.status !== 'COMPLETED' && f.status?.toUpperCase() !== 'CANCELLED'));
-        }).sort((a: any, b: any) => (a.std || '').localeCompare(b.std || ''));
+        });
       })()
     : (domesticFlights || []).map(f => {
         const cleanNo = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
@@ -337,21 +497,61 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         return liveJob ? { ...f, ...liveJob, status: liveJob.status || f.status } : f;
       }).filter(f => {
         return f.type === 'departure' && isFlightInShift(f.std) && (!f.date || f.date.split('T')[0] === selectedBriefingDate) && (isHistoricalView || (f.status !== 'COMPLETED' && f.status?.toUpperCase() !== 'CANCELLED'));
-      }).sort((a, b) => (a.std || '').localeCompare(b.std || ''));
-
-  const adhocFlightsToRender = (briefingInfo?.staffAssignments?.adhocFlights || [])
-    .filter((f: any) => f && f.id !== 'ah1' && f.id !== 'ah2')
-    .map((f: any) => {
-      const cleanNo = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
-      const liveJob = (flightJobs || []).find(j => {
-        if (!j || !j.flightNumber) return false;
-        const jNo = (j.flightNumber || '').replace(/\s+/g, '').toLowerCase();
-        if (jNo !== cleanNo) return false;
-        const jDate = j.date ? j.date.split('T')[0] : '';
-        return !jDate || jDate === selectedBriefingDate;
       });
-      return liveJob ? { ...f, ...liveJob, status: liveJob.status || f.status } : f;
+
+  const domesticFlightsToRender = (() => {
+    const map = new Map<string, any>();
+    domesticFlightsBase.forEach((f: any) => {
+      const k = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      map.set(k, f);
     });
+    (carriedForwardIn || [])
+      .filter((cf) => cf.category === 'domestic')
+      .forEach((cf) => {
+        const k = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+        const resolved = resolveCarriedLiveStatus(cf);
+        if (isHistoricalView || (resolved.status !== 'COMPLETED' && resolved.status?.toUpperCase() !== 'CANCELLED')) {
+          map.set(k, { ...(map.get(k) || {}), ...resolved, isDomestic: true });
+        }
+      });
+    return Array.from(map.values()).sort((a: any, b: any) => {
+      if (Boolean(a.isCarriedForward) !== Boolean(b.isCarriedForward)) {
+        return a.isCarriedForward ? -1 : 1;
+      }
+      return (a.std || '').localeCompare(b.std || '');
+    });
+  })();
+
+  const adhocFlightsToRender = (() => {
+    const base = (briefingInfo?.staffAssignments?.adhocFlights || [])
+      .filter((f: any) => f && f.id !== 'ah1' && f.id !== 'ah2')
+      .map((f: any) => {
+        const cleanNo = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+        const liveJob = (flightJobs || []).find(j => {
+          if (!j || !j.flightNumber) return false;
+          const jNo = (j.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+          if (jNo !== cleanNo) return false;
+          const jDate = j.date ? j.date.split('T')[0] : '';
+          return !jDate || jDate === selectedBriefingDate;
+        });
+        return liveJob ? { ...f, ...liveJob, status: liveJob.status || f.status } : f;
+      });
+    const map = new Map<string, any>();
+    base.forEach((f: any) => {
+      const k = (f.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+      map.set(k, f);
+    });
+    (carriedForwardIn || [])
+      .filter((cf) => cf.category === 'adhoc')
+      .forEach((cf) => {
+        const k = (cf.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+        const resolved = resolveCarriedLiveStatus(cf);
+        if (isHistoricalView || (resolved.status !== 'COMPLETED' && resolved.status?.toUpperCase() !== 'CANCELLED')) {
+          map.set(k, { ...(map.get(k) || {}), ...resolved, isAdhoc: true });
+        }
+      });
+    return Array.from(map.values());
+  })();
 
   const formatDateShort = (dateStr: string) => {
     if (!dateStr) return '';
@@ -432,6 +632,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
     dieselAssignments?: Record<string, { op1: string; op2: string }>;
     stockAssignment?: { staffId: string };
     jetTransfer?: { op1: string; op2: string; enabled: boolean };
+    remarks?: string;
+    dutyAttendance?: Record<string, boolean>;
+    vvipFlights?: VvipBriefingEntry[];
+    carriedForwardIn?: CarriedForwardFlight[];
+    carriedForwardOut?: CarriedForwardFlight[];
+    handoverSignOff?: BriefingHandoverSummary | null;
   }
 
   const getInitialStaffAssignments = (): StaffAssignments => {
@@ -618,6 +824,15 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         } else {
           setJetTransfer({ op1: '', op2: '', enabled: false });
         }
+
+        if (typeof s.remarks === 'string') {
+          setRemarks(s.remarks);
+        }
+        setCarriedForwardIn(Array.isArray(s.carriedForwardIn) ? s.carriedForwardIn : []);
+        setCarriedForwardOut(Array.isArray(s.carriedForwardOut) ? s.carriedForwardOut : []);
+        setHandoverSummary(s.handoverSignOff || null);
+        setDutyAttendance(s.dutyAttendance && typeof s.dutyAttendance === 'object' ? s.dutyAttendance : {});
+        setVvipFlights(Array.isArray(s.vvipFlights) ? s.vvipFlights : []);
       } else {
         setStaffAssignments(prev => {
           const empty = { activeOperators: [], activeOfficers: [], hydrantOpsOfficers: [], dutySupervisors: [], shiftInCharges: [] };
@@ -636,9 +851,49 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         setDieselAssignments({});
         setStockAssignment({ staffId: '' });
         setJetTransfer({ op1: '', op2: '', enabled: false });
+        setCarriedForwardIn([]);
+        setCarriedForwardOut([]);
+        setHandoverSummary(null);
+        setDutyAttendance({});
+        setVvipFlights([]);
       }
     }
   }, [briefingInfo, domesticAssignments, selectedBriefingShift]);
+
+  // Load previous shift briefing & handover sign-off record + Realtime subscription
+  useEffect(() => {
+    let alive = true;
+    const loadHandoverContext = async () => {
+      const [prevData, record] = await Promise.all([
+        briefingHandoverService.fetchPreviousShiftBriefing(selectedBriefingDate, selectedBriefingShift),
+        briefingHandoverService.getHandover(selectedBriefingDate, selectedBriefingShift),
+      ]);
+      if (!alive) return;
+      setPreviousShiftBriefing(prevData?.briefing || null);
+      setHandoverRecord(record || null);
+      if (record) {
+        setHandoverSummary(buildHandoverSummary(record, true));
+      }
+    };
+    void loadHandoverContext();
+
+    const unsub = briefingHandoverService.subscribeToHandoverChanges(
+      selectedBriefingDate,
+      selectedBriefingShift,
+      (latest) => {
+        if (!alive) return;
+        setHandoverRecord(latest);
+        if (latest) {
+          setHandoverSummary(buildHandoverSummary(latest, true));
+        }
+      }
+    );
+
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [selectedBriefingDate, selectedBriefingShift]);
 
   // Effect to sync equipment assignments from DB (equipment_assignments table)
   useEffect(() => {
@@ -781,6 +1036,416 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
 
   const [remarks, setRemarks] = useState('Safety first. Ensure all grounding cables are checked before each operation.');
+
+  const isStaffOnDuty = (staffId: string) => {
+    return dutyAttendance[staffId] === true;
+  };
+
+  const handleToggleDutyAttendance = async (staffId: string) => {
+    if (!canEdit && !canSignHandover) return;
+    const nextVal = !isStaffOnDuty(staffId);
+    const nextMap = { ...dutyAttendance, [staffId]: nextVal };
+    setDutyAttendance(nextMap);
+    try {
+      haptic('TOGGLE');
+    } catch { /* ignore */ }
+    await updateBriefingInfo(additionalInfo, dieselNeeds, {
+      ...staffAssignments,
+      attendees,
+      staffStatuses,
+      dutyAttendance: nextMap,
+      vvipFlights,
+      dailyCompleted,
+      domesticTeams,
+      equipmentAssignments,
+      frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+      adhocFlights: adhocFlightsToRender,
+    });
+  };
+
+  const handleAddVvipEntry = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fn = vvipFlightInput.trim().toUpperCase();
+    if (!fn) {
+      notify('Please enter or select a VVIP flight number.', 'warning');
+      return;
+    }
+    const cleanKey = fn.replace(/\s+/g, '');
+    const allCand = [
+      ...intlFlightsToRender.map((f: any) => ({ ...f, _cat: 'intl' as const })),
+      ...domesticFlightsToRender.map((f: any) => ({ ...f, _cat: 'domestic' as const })),
+      ...adhocFlightsToRender.map((f: any) => ({ ...f, _cat: 'adhoc' as const })),
+    ];
+    const match = allCand.find(
+      (f) => String(f.flightNumber || '').replace(/\s+/g, '').toUpperCase() === cleanKey
+    );
+    const entry: VvipBriefingEntry = {
+      id: `vvip-${serverTimeService.getServerEpochMs()}-${Math.random().toString(36).slice(2, 5)}`,
+      flightNumber: fn,
+      flightId: match?.id,
+      category: match?._cat,
+      aircraftReg: match?.aircraftReg,
+      stand: match?.stand,
+      std: match?.std,
+      fuelCheckTime: vvipFuelCheckTime.trim() || 'TBD',
+      vvipDetails: vvipDetailsInput.trim() || 'VVIP Flight Operations',
+      fuelCheckCompleted: false,
+      addedById: user?.id,
+      addedByName: user?.name,
+      addedAt: serverTimeService.getServerIso(),
+    };
+    const nextList = [
+      entry,
+      ...vvipFlights.filter((v) => v.flightNumber.replace(/\s+/g, '').toUpperCase() !== cleanKey),
+    ];
+    setVvipFlights(nextList);
+    setVvipFlightInput('');
+    setVvipFuelCheckTime('');
+    setVvipDetailsInput('');
+    setShowAddVvipForm(false);
+    await updateBriefingInfo(additionalInfo, dieselNeeds, {
+      ...staffAssignments,
+      attendees,
+      staffStatuses,
+      dutyAttendance,
+      vvipFlights: nextList,
+      dailyCompleted,
+      domesticTeams,
+      equipmentAssignments,
+      frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+      adhocFlights: adhocFlightsToRender,
+    });
+    notify(`${fn} marked as VVIP for fuel check at ${entry.fuelCheckTime}.`, 'success');
+  };
+
+  const handleToggleVvipCheckDone = async (id: string) => {
+    const nowIso = serverTimeService.getServerIso();
+    const nextList = vvipFlights.map((v) =>
+      v.id === id
+        ? {
+            ...v,
+            fuelCheckCompleted: !v.fuelCheckCompleted,
+            fuelCheckCompletedAt: !v.fuelCheckCompleted ? nowIso : undefined,
+            fuelCheckCompletedBy: !v.fuelCheckCompleted ? user?.name : undefined,
+          }
+        : v
+    );
+    setVvipFlights(nextList);
+    await updateBriefingInfo(additionalInfo, dieselNeeds, {
+      ...staffAssignments,
+      attendees,
+      staffStatuses,
+      dutyAttendance,
+      vvipFlights: nextList,
+      dailyCompleted,
+      domesticTeams,
+      equipmentAssignments,
+      frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+      adhocFlights: adhocFlightsToRender,
+    });
+  };
+
+  const handleRemoveVvipEntry = async (id: string) => {
+    const nextList = vvipFlights.filter((v) => v.id !== id);
+    setVvipFlights(nextList);
+    await updateBriefingInfo(additionalInfo, dieselNeeds, {
+      ...staffAssignments,
+      attendees,
+      staffStatuses,
+      dutyAttendance,
+      vvipFlights: nextList,
+      dailyCompleted,
+      domesticTeams,
+      equipmentAssignments,
+      frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+      adhocFlights: adhocFlightsToRender,
+    });
+    notify('VVIP flag removed.', 'info');
+  };
+
+  const openVvipBottleModal = (entry?: VvipBriefingEntry) => {
+    setVvipBottlePrefill(
+      entry
+        ? {
+            flightNumber: entry.flightNumber,
+            vvipDetails: entry.vvipDetails,
+            fuelCheckTime: entry.fuelCheckTime,
+          }
+        : null
+    );
+    setIsVvipBottleModalOpen(true);
+  };
+
+  // Wrapper ensuring every briefing update preserves remarks, duty attendance, VVIP flights, carry-forward lists, handover summary, and assignments
+  const updateBriefingInfo = async (info: any[], nextDieselNeeds: string[], sa?: any) => {
+    const mergedSa =
+      sa === undefined
+        ? undefined
+        : {
+            ...sa,
+            dieselAssignments: sa.dieselAssignments ?? dieselAssignments,
+            stockAssignment: sa.stockAssignment ?? stockAssignment,
+            jetTransfer: sa.jetTransfer ?? jetTransfer,
+            remarks: sa.remarks !== undefined ? sa.remarks : remarks,
+            dutyAttendance: sa.dutyAttendance !== undefined ? sa.dutyAttendance : dutyAttendance,
+            vvipFlights: sa.vvipFlights !== undefined ? sa.vvipFlights : vvipFlights,
+            carriedForwardIn: sa.carriedForwardIn !== undefined ? sa.carriedForwardIn : carriedForwardIn,
+            carriedForwardOut: sa.carriedForwardOut !== undefined ? sa.carriedForwardOut : carriedForwardOut,
+            handoverSignOff: sa.handoverSignOff !== undefined ? sa.handoverSignOff : handoverSummary,
+          };
+    return rawUpdateBriefingInfo(info, nextDieselNeeds, mergedSa);
+  };
+
+  const canSignHandover =
+    !isHistoricalView &&
+    canUserActAsDutyIncharge(
+      user,
+      previousShiftBriefing?.staffAssignments?.shiftInCharges || [],
+      previousShiftBriefing?.staffAssignments?.dutySupervisors || [],
+      staffAssignments.shiftInCharges || [],
+      staffAssignments.dutySupervisors || []
+    );
+
+  const isAdminUser = userRoleStr === UserRole.ADMIN || userRoleStr === 'ADMIN';
+  const nextShiftTarget = getNextShiftTarget(selectedBriefingDate, selectedBriefingShift);
+  const prevShiftSource = getPreviousShiftSource(selectedBriefingDate, selectedBriefingShift);
+
+  const buildBriefingSnapshot = (): BriefingSnapshotData => {
+    const staffDirectory: BriefingSnapshotData['staffDirectory'] = {};
+    (activeStaff || []).forEach((s: any) => {
+      if (s && s.id) {
+        staffDirectory[s.id] = {
+          name: s.name || s.id,
+          employeeId: s.employeeId || undefined,
+          designation: s.designation || undefined,
+          role: s.role || undefined,
+        };
+      }
+    });
+    return {
+      operationalDate: selectedBriefingDate,
+      shift: selectedBriefingShift,
+      previousShiftDate: prevShiftSource.date,
+      previousShift: prevShiftSource.shift,
+      info: additionalInfo || [],
+      dieselNeeds: dieselNeeds || [],
+      remarks: remarks || '',
+      attendees: attendees || [],
+      dutyAttendance: dutyAttendance || {},
+      staffStatuses: staffStatuses || {},
+      activeOperators: staffAssignments.activeOperators || [],
+      activeOfficers: staffAssignments.activeOfficers || [],
+      hydrantOpsOfficers: staffAssignments.hydrantOpsOfficers || [],
+      dutySupervisors: staffAssignments.dutySupervisors || [],
+      shiftInCharges: staffAssignments.shiftInCharges || [],
+      domesticTeams: domesticTeams || [],
+      equipmentAssignments: equipmentAssignments || {},
+      dieselAssignments: dieselAssignments || {},
+      stockAssignment: stockAssignment || { staffId: '' },
+      jetTransfer: jetTransfer || { op1: '', op2: '', enabled: false },
+      dailyCompleted: dailyCompleted || [],
+      equipmentSummary: (rfHdEquipment || []).map((eq) => ({
+        id: eq.id,
+        type: String(eq.type || ''),
+        status: String(eq.status || ''),
+      })),
+      intlFlights: intlFlightsToRender || [],
+      domesticFlights: domesticFlightsToRender || [],
+      adhocFlights: adhocFlightsToRender || [],
+      carriedForwardIn: carriedForwardIn || [],
+      carriedForwardOut: carriedForwardOut || [],
+      vvipFlights: vvipFlights || [],
+      staffDirectory,
+    };
+  };
+
+  const handleHandoverUpdated = async (
+    updatedRecord: ShiftBriefingHandoverRecord,
+    summary: BriefingHandoverSummary
+  ) => {
+    setHandoverRecord(updatedRecord);
+    setHandoverSummary(summary);
+    const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
+    await updateBriefingInfo(additionalInfo, dieselNeeds, {
+      ...staffAssignments,
+      attendees,
+      staffStatuses,
+      dailyCompleted,
+      domesticTeams,
+      equipmentAssignments,
+      dieselAssignments,
+      stockAssignment,
+      jetTransfer,
+      remarks,
+      carriedForwardIn,
+      carriedForwardOut,
+      handoverSignOff: summary,
+      frozenFlights: existingFrozen !== undefined ? existingFrozen : {
+        intl: intlFlightsToRender,
+        domestic: domesticFlightsToRender,
+        adhoc: [],
+      },
+      adhocFlights: adhocFlightsToRender,
+    });
+  };
+
+  const buildPushCandidates = (): CarryCandidateFlight[] => [
+    ...intlFlightsToRender.map((f: any) => ({ ...f, category: 'intl' as const })),
+    ...domesticFlightsToRender.map((f: any) => ({ ...f, category: 'domestic' as const })),
+    ...adhocFlightsToRender.map((f: any) => ({ ...f, category: 'adhoc' as const })),
+  ];
+
+  const buildPullPrevCandidates = (): CarryCandidateFlight[] => {
+    const prevSa = previousShiftBriefing?.staffAssignments;
+    if (!prevSa) return [];
+    const fromOut: CarryCandidateFlight[] = (prevSa.carriedForwardOut || []).map((cf: CarriedForwardFlight) => ({
+      id: cf.flightId || cf.id,
+      flightNumber: cf.flightNumber,
+      category: cf.category,
+      status: cf.statusAtHandover,
+      std: cf.revisedStd || cf.std,
+      sta: cf.sta,
+      eta: cf.eta,
+      stand: cf.stand,
+      route: cf.route,
+      destination: cf.destination,
+      aircraftReg: cf.aircraftReg,
+      aircraftType: cf.aircraftType,
+      co: cf.co,
+      operatorName: cf.operatorName,
+      isDomestic: cf.isDomestic,
+      isAdhoc: cf.isAdhoc,
+      date: cf.originalDate,
+    }));
+    const seen = new Set(fromOut.map((f) => (f.flightNumber || '').replace(/\s+/g, '').toLowerCase()));
+    const addList = (list: any[] | undefined, category: 'intl' | 'domestic' | 'adhoc') => {
+      (list || []).forEach((f: any) => {
+        if (!f || !f.flightNumber) return;
+        const st = String(f.status || '').toUpperCase();
+        if (st === 'COMPLETED' || st.includes('CANCEL')) return;
+        const k = f.flightNumber.replace(/\s+/g, '').toLowerCase();
+        if (seen.has(k)) return;
+        seen.add(k);
+        fromOut.push({ ...f, category });
+      });
+    };
+    addList(prevSa.frozenFlights?.intl, 'intl');
+    addList(prevSa.frozenFlights?.domestic, 'domestic');
+    addList(prevSa.adhocFlights, 'adhoc');
+    return fromOut;
+  };
+
+  const openCarryForwardPush = (flightId?: string) => {
+    setCarryForwardModalMode('PUSH_NEXT');
+    setPreselectedCarryFlightId(flightId || null);
+    setIsCarryForwardModalOpen(true);
+  };
+
+  const openCarryForwardPullPrev = () => {
+    setCarryForwardModalMode('PULL_PREV');
+    setPreselectedCarryFlightId(null);
+    setIsCarryForwardModalOpen(true);
+  };
+
+  const handleConfirmCarryForward = async (flights: CarriedForwardFlight[]) => {
+    if (flights.length === 0) return;
+    if (carryForwardModalMode === 'PUSH_NEXT') {
+      const res = await briefingHandoverService.carryForwardFlightsToNextShift({
+        sourceDate: selectedBriefingDate,
+        sourceShift: selectedBriefingShift,
+        flights,
+        existingSourceCarriedOut: carriedForwardOut,
+      });
+      setCarriedForwardOut(res.mergedOut);
+      const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
+      await updateBriefingInfo(additionalInfo, dieselNeeds, {
+        ...staffAssignments,
+        attendees,
+        staffStatuses,
+        dailyCompleted,
+        domesticTeams,
+        equipmentAssignments,
+        carriedForwardOut: res.mergedOut,
+        frozenFlights: existingFrozen !== undefined ? existingFrozen : {
+          intl: intlFlightsToRender,
+          domestic: domesticFlightsToRender,
+          adhoc: [],
+        },
+        adhocFlights: adhocFlightsToRender,
+      });
+      // Notify next shift Duty In-Charges (if assigned)
+      try {
+        const nextBriefing = await supabaseService.getShiftBriefingInfo(res.targetDate, res.targetShift);
+        const nextInCharges: string[] = Array.from(
+          new Set([
+            ...(nextBriefing?.staffAssignments?.shiftInCharges || []),
+            ...(nextBriefing?.staffAssignments?.dutySupervisors || []),
+          ])
+        ).filter((id) => Boolean(id) && id !== user?.id);
+        const flightListText = flights.map((f) => f.flightNumber).join(', ');
+        for (const tid of nextInCharges) {
+          void createAlert({
+            severity: 'medium',
+            message: `${flights.length} flight(s) carried forward from ${selectedBriefingShift} to ${res.targetShift}: ${flightListText}`,
+            timestamp: serverTimeService.getServerIso(),
+            acknowledged: false,
+            alertType: 'FLIGHT_CARRIED_FORWARD',
+            assignedStaffId: tid,
+            flightDate: res.targetDate,
+            senderId: user?.id,
+            senderName: user?.name,
+            metadata: { targetShift: res.targetShift, targetDate: res.targetDate, flightNumbers: flights.map((f) => f.flightNumber) },
+          });
+        }
+      } catch { /* non-blocking */ }
+      notify(
+        `Carried ${flights.length} flight(s) forward to ${formatShiftBadge(res.targetDate, res.targetShift)}!`,
+        'success'
+      );
+    } else {
+      // PULL_PREV: merge pulled flights into current shift's carriedForwardIn
+      const normKey = (f: CarriedForwardFlight) =>
+        `${(f.flightNumber || '').replace(/\s+/g, '').toUpperCase()}__${f.originalDate || f.sourceDate}`;
+      const map = new Map<string, CarriedForwardFlight>();
+      carriedForwardIn.forEach((f) => map.set(normKey(f), f));
+      flights.forEach((f) => map.set(normKey(f), f));
+      const mergedIn = Array.from(map.values());
+      setCarriedForwardIn(mergedIn);
+      const existingFrozen = briefingInfo?.staffAssignments?.frozenFlights;
+      await updateBriefingInfo(additionalInfo, dieselNeeds, {
+        ...staffAssignments,
+        attendees,
+        staffStatuses,
+        dailyCompleted,
+        domesticTeams,
+        equipmentAssignments,
+        carriedForwardIn: mergedIn,
+        frozenFlights: existingFrozen !== undefined ? existingFrozen : {
+          intl: intlFlightsToRender,
+          domestic: domesticFlightsToRender,
+          adhoc: [],
+        },
+        adhocFlights: adhocFlightsToRender,
+      });
+      notify(
+        `Pulled ${flights.length} unfinished flight(s) from ${formatShiftBadge(prevShiftSource.date, prevShiftSource.shift)}!`,
+        'success'
+      );
+    }
+  };
+
+  const handleRemoveCarriedIn = async (cf: CarriedForwardFlight) => {
+    const nextIn = carriedForwardIn.filter((item) => item.id !== cf.id);
+    setCarriedForwardIn(nextIn);
+    await briefingHandoverService.removeCarriedForwardFlight({
+      sourceDate: cf.sourceDate,
+      sourceShift: cf.sourceShift,
+      targetDate: selectedBriefingDate,
+      targetShift: selectedBriefingShift,
+      carryId: cf.id,
+    });
+    notify(`Removed carried-forward flight ${cf.flightNumber}.`, 'info');
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -1993,12 +2658,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <option value="" className="text-on-surface-dim italic">-- Select Operator --</option>
                     {availableOps.map(op => {
                       const tag = staffStatuses[op.id];
-                      const isTagLate = tag === 'LATE';
-                      const isIgnored = tag && !isTagLate;
+                      const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                      const isIgnored = Boolean(tag && !isEligibleTag);
                       const otherTeam = otherTeamByStaff.get(op.id);
                       return (
                         <option key={op.id} value={op.id}>
-                          {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                         </option>
                       );
                     })}
@@ -2039,12 +2704,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <option value="" className="text-on-surface-dim italic">-- Select Officer --</option>
                     {availableOffs.map(off => {
                       const tag = staffStatuses[off.id];
-                      const isTagLate = tag === 'LATE';
-                      const isIgnored = tag && !isTagLate;
+                      const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                      const isIgnored = Boolean(tag && !isEligibleTag);
                       const otherTeam = otherTeamByStaff.get(off.id);
                       return (
                         <option key={off.id} value={off.id}>
-                          {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                         </option>
                       );
                     })}
@@ -2185,11 +2850,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <option value="" className="text-on-surface-dim italic">-- Select Transfer Operator --</option>
                 {eligibleOps.map(op => {
                   const tag = staffStatuses[op.id];
-                  const isTagLate = tag === 'LATE';
-                  const isIgnored = tag && !isTagLate;
+                  const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                  const isIgnored = Boolean(tag && !isEligibleTag);
                   return (
                     <option key={op.id} value={op.id} disabled={op.id === jetTransfer.op2}>
-                      {op.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                      {op.name} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                     </option>
                   );
                 })}
@@ -2240,11 +2905,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <option value="" className="text-on-surface-dim italic">-- Select Transfer Officer --</option>
                 {eligibleOffs.map(off => {
                   const tag = staffStatuses[off.id];
-                  const isTagLate = tag === 'LATE';
-                  const isIgnored = tag && !isTagLate;
+                  const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                  const isIgnored = Boolean(tag && !isEligibleTag);
                   return (
                     <option key={off.id} value={off.id} disabled={off.id === jetTransfer.op1}>
-                      {off.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                      {off.name} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                     </option>
                   );
                 })}
@@ -2385,12 +3050,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         <option value="" className="text-on-surface-dim italic">-- Operator --</option>
                         {availableOps.map(op => {
                           const tag = staffStatuses[op.id];
-                          const isTagLate = tag === 'LATE';
-                          const isIgnored = tag && !isTagLate;
+                          const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                          const isIgnored = Boolean(tag && !isEligibleTag);
                           const otherTeam = otherTeamByStaff.get(op.id);
                           return (
                             <option key={op.id} value={op.id}>
-                              {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                              {op.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                             </option>
                           );
                         })}
@@ -2435,12 +3100,12 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         <option value="" className="text-on-surface-dim italic">-- Officer --</option>
                         {availableOffs.map(off => {
                           const tag = staffStatuses[off.id];
-                          const isTagLate = tag === 'LATE';
-                          const isIgnored = tag && !isTagLate;
+                          const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                          const isIgnored = Boolean(tag && !isEligibleTag);
                           const otherTeam = otherTeamByStaff.get(off.id);
                           return (
                             <option key={off.id} value={off.id}>
-                              {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                              {off.name} {otherTeam ? `[${otherTeam}]` : ''} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                             </option>
                           );
                         })}
@@ -2603,11 +3268,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <option value="" className="text-on-surface-dim italic">-- Unassigned Operator --</option>
                     {eligibleOps.map(op => {
                       const tag = staffStatuses[op.id];
-                      const isTagLate = tag === 'LATE';
-                      const isIgnored = tag && !isTagLate;
+                      const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                      const isIgnored = Boolean(tag && !isEligibleTag);
                       return (
                         <option key={op.id} value={op.id} disabled={op.id === jetTransfer.op2}>
-                          {op.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {op.name} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                         </option>
                       );
                     })}
@@ -2640,11 +3305,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                     <option value="" className="text-on-surface-dim italic">-- Unassigned Officer --</option>
                     {eligibleOffs.map(off => {
                       const tag = staffStatuses[off.id];
-                      const isTagLate = tag === 'LATE';
-                      const isIgnored = tag && !isTagLate;
+                      const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                      const isIgnored = Boolean(tag && !isEligibleTag);
                       return (
                         <option key={off.id} value={off.id} disabled={off.id === jetTransfer.op1}>
-                          {off.name} {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                          {off.name} {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                         </option>
                       );
                     })}
@@ -2920,9 +3585,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           </button>
                         )}
                       </div>
-                      {isOutOfService ? (
-                        <span className="text-[10px] font-bold text-error/60 italic">No slot (Out of service)</span>
-                      ) : isFromNight ? (
+                      {isFromNight ? (
                         <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-on-surface text-[11px] font-bold">
                           <span className="truncate">{activeStaff.find(s => s.id === assignedOp1)?.name || assignedOp1 || '—'}</span>
                           {assignedOp1 && (
@@ -2937,7 +3600,9 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             value={assignedOp1}
                             disabled={!canEdit}
                             onChange={(e) => handleDailyAssignmentChange(eq.id, 'op1', e.target.value)}
-                            className={`w-full bg-surface border border-outline rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                            className={`w-full bg-surface border rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                              isOutOfService ? 'border-error/40' : 'border-outline'
+                            } ${
                               !canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer focus:border-primary'
                             }`}
                           >
@@ -3003,9 +3668,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                           </button>
                         )}
                       </div>
-                      {isOutOfService ? (
-                        <span className="text-[10px] font-bold text-error/60 italic">No slot (Out of service)</span>
-                      ) : isFromNight ? (
+                      {isFromNight ? (
                         <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-on-surface text-[11px] font-bold">
                           <span className="truncate">{activeStaff.find(s => s.id === assignedOp2)?.name || assignedOp2 || '—'}</span>
                           {assignedOp2 && (
@@ -3020,7 +3683,9 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             value={assignedOp2}
                             disabled={!canEdit}
                             onChange={(e) => handleDailyAssignmentChange(eq.id, 'op2', e.target.value)}
-                            className={`w-full bg-surface border border-outline rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                            className={`w-full bg-surface border rounded-xl px-2 sm:px-2.5 py-1.5 text-[11px] font-bold text-on-surface outline-none transition-colors ${
+                              isOutOfService ? 'border-error/40' : 'border-outline'
+                            } ${
                               !canEdit ? 'cursor-not-allowed opacity-80' : isHd ? 'cursor-pointer focus:border-amber-500' : 'cursor-pointer focus:border-cyan-400'
                             }`}
                           >
@@ -3054,7 +3719,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
                     <td className="hidden sm:table-cell py-3 px-4 align-middle text-right">
                       <div className="inline-flex items-center gap-1">
-                        {onOpenQcForm && !isOutOfService && (
+                        {onOpenQcForm && (
                           <button
                             onClick={() => onOpenQcForm(eq.id, qcSummary.stage === 'AWAITING_REVIEW' ? 'review' : isHd ? 'hd-daily' : 'rf-daily')}
                             className="p-1.5 text-primary hover:bg-primary/10 rounded-lg transition-colors cursor-pointer"
@@ -3063,7 +3728,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             <ClipboardCheck className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {canEdit && !isOutOfService && (assignedOp1 || assignedOp2) && (
+                        {canEdit && (assignedOp1 || assignedOp2) && (
                           <button
                             onClick={() => void handleNotifyDailyVehicleStaff(eq.id)}
                             className="p-1.5 text-emerald-400 hover:bg-emerald-500/10 rounded-lg transition-colors cursor-pointer"
@@ -3072,7 +3737,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             <Bell className="w-3.5 h-3.5" />
                           </button>
                         )}
-                        {canEdit && !isOutOfService && !isFromNight && (assignedOp1 || assignedOp2) && (
+                        {canEdit && !isFromNight && (assignedOp1 || assignedOp2) && (
                           <button
                             onClick={() => handleClearDailyAssignment(eq.id)}
                             className="p-1.5 text-on-surface-dim hover:text-error hover:bg-error/10 rounded-lg transition-colors cursor-pointer"
@@ -3271,15 +3936,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   </div>
                 </div>
 
-                {isOutOfService ? (
-                  <div className="py-3 text-center text-[11px] font-bold text-error/70 italic">
-                    Unit is Out of Service — no daily check slot
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
                     <div className="space-y-1">
                       <label className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60 block">
-                        Operator
+                        Operator {isOutOfService && <span className="text-error">• OOS</span>}
                       </label>
                       {isFromNight ? (
                         <div className="px-2.5 py-1.5 rounded-xl bg-surface border border-outline text-[11px] font-bold text-on-surface truncate">
@@ -3337,7 +3997,6 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       )}
                     </div>
                   </div>
-                )}
               </div>
             );
           })}
@@ -3360,9 +4019,9 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
       (staffAssignments.hydrantOpsOfficers || []).includes(u.id)
     );
 
-    // Filter strictly to equipment requiring diesel that are NOT out of service
-    const dieselEquipment = rfHdEquipment.filter(eq => 
-      dieselNeeds.includes(eq.id) && eq.status !== EquipmentStatus.OUT_OF_SERVICE
+    // Include all equipment requiring diesel (even if Out of Service so staff can still be assigned)
+    const dieselEquipment = rfHdEquipment.filter(eq =>
+      dieselNeeds.includes(eq.id)
     );
 
     const neededCount = dieselEquipment.length;
@@ -3673,11 +4332,11 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <option value="" className="text-on-surface-dim italic">-- Select Stock Officer / HD Officer --</option>
                 {eligibleOfficers.map(st => {
                   const tag = staffStatuses[st.id];
-                  const isTagLate = tag === 'LATE';
-                  const isIgnored = tag && !isTagLate;
+                  const isEligibleTag = tag === 'LATE' || tag === 'EXTENDED';
+                  const isIgnored = Boolean(tag && !isEligibleTag);
                   return (
                     <option key={st.id} value={st.id}>
-                      {st.name} ({st.role === UserRole.ITP_HD_OPERATOR ? 'HD Officer' : 'Officer'}) {isIgnored ? `(${tag} - Excluded)` : isTagLate ? '(LATE)' : ''}
+                      {st.name} ({st.role === UserRole.ITP_HD_OPERATOR ? 'HD Officer' : 'Officer'}) {isIgnored ? `(${tag} - Excluded)` : isEligibleTag ? `(${tag})` : ''}
                     </option>
                   );
                 })}
@@ -3877,7 +4536,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         ];
       }
       if (selectedBriefingShift === 'Evening') {
-        const dieselCount = rfHdEquipment.filter(e => dieselNeeds.includes(e.id) && e.status !== EquipmentStatus.OUT_OF_SERVICE).length;
+        const dieselCount = rfHdEquipment.filter(e => dieselNeeds.includes(e.id)).length;
         return [
           { id: 'domestic', label: 'DOMESTIC', count: `${domesticTeams.length} Teams`, icon: Users },
           { id: 'diesel', label: 'DIESEL', count: `${dieselCount} Needed`, icon: Droplet },
@@ -4130,7 +4789,25 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         ) : values.map((val, idx) => (
           <div key={idx} className="flex flex-col bg-surface-dim border border-outline rounded-xl p-3 focus-within:border-primary/50 transition-colors">
             <div className="flex items-center space-x-3 w-full">
-              <div className={`w-2 h-2 rounded-full flex-shrink-0 ${dotColor}`}></div>
+              {val ? (
+                <button
+                  type="button"
+                  disabled={!canEdit && !canSignHandover}
+                  onClick={() => void handleToggleDutyAttendance(val)}
+                  title={
+                    isStaffOnDuty(val)
+                      ? 'On Duty — tap to mark Off Duty'
+                      : 'Off Duty — tap to mark On Duty'
+                  }
+                  className={`w-3.5 h-3.5 rounded-full flex-shrink-0 transition-all ${
+                    isStaffOnDuty(val)
+                      ? `${dotColor} ring-2 ring-white/20`
+                      : 'bg-transparent border-2 border-slate-500/60 opacity-60'
+                  } ${(canEdit || canSignHandover) ? 'cursor-pointer hover:scale-125 active:scale-95' : 'cursor-default'}`}
+                />
+              ) : (
+                <div className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${dotColor}`}></div>
+              )}
               <select 
                 value={val}
                 disabled={!canEdit}
@@ -4139,7 +4816,9 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   newVals[idx] = e.target.value;
                   onUpdate(newVals);
                 }}
-                className={`bg-transparent text-[13px] font-bold text-on-surface outline-none appearance-none flex-1 py-2 ${!canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
+                className={`bg-transparent text-[13px] font-bold outline-none appearance-none flex-1 py-2 transition-opacity ${
+                  val && !isStaffOnDuty(val) ? 'text-on-surface-dim opacity-55' : 'text-on-surface'
+                } ${!canEdit ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
               >
                 <option value="" className="bg-surface-dim text-on-surface-dim italic">Select Staff...</option>
                 {roleUsers.filter(u => !values.includes(u.id) || u.id === val).map(u => (
@@ -4174,15 +4853,32 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         
                         {canEdit && activeDropdownStaffId === dropdownKey && (
                           <div 
-                            className="absolute right-0 mt-1 bg-surface-lowest border border-outline rounded-2xl p-1 shadow-premium w-24 flex flex-col space-y-0.5 z-[100] animate-in fade-in slide-in-from-top-1 duration-100"
+                            className="absolute right-0 mt-1 bg-surface-lowest border border-outline rounded-2xl p-1 shadow-premium w-28 flex flex-col space-y-0.5 z-[100] animate-in fade-in slide-in-from-top-1 duration-100"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {STAFF_STATUS_PRESETS.map((preset) => (
                               <button
                                 key={preset.id}
                                 onClick={() => {
-                                  setStaffStatuses(prev => ({ ...prev, [val]: preset.id }));
+                                  const nextStatuses = { ...staffStatuses, [val]: preset.id };
+                                  setStaffStatuses(nextStatuses);
+                                  const nextDutyMap = OFF_DUTY_TAGS.has(preset.id)
+                                    ? { ...dutyAttendance, [val]: false }
+                                    : { ...dutyAttendance };
+                                  setDutyAttendance(nextDutyMap);
                                   setActiveDropdownStaffId(null);
+                                  void updateBriefingInfo(additionalInfo, dieselNeeds, {
+                                    ...staffAssignments,
+                                    attendees,
+                                    staffStatuses: nextStatuses,
+                                    dutyAttendance: nextDutyMap,
+                                    vvipFlights,
+                                    dailyCompleted,
+                                    domesticTeams,
+                                    equipmentAssignments,
+                                    frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+                                    adhocFlights: adhocFlightsToRender,
+                                  });
                                 }}
                                 className={`px-2 py-1 rounded-lg text-[8px] font-black uppercase tracking-wider text-center transition-all ${preset.color} hover:brightness-110 active:scale-95`}
                               >
@@ -4192,12 +4888,24 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                             {currentStatus && (
                               <button
                                 onClick={() => {
-                                  setStaffStatuses(prev => {
-                                    const next = { ...prev };
-                                    delete next[val];
-                                    return next;
-                                  });
+                                  const nextStatuses = { ...staffStatuses };
+                                  delete nextStatuses[val];
+                                  setStaffStatuses(nextStatuses);
+                                  const nextDutyMap = { ...dutyAttendance };
+                                  setDutyAttendance(nextDutyMap);
                                   setActiveDropdownStaffId(null);
+                                  void updateBriefingInfo(additionalInfo, dieselNeeds, {
+                                    ...staffAssignments,
+                                    attendees,
+                                    staffStatuses: nextStatuses,
+                                    dutyAttendance: nextDutyMap,
+                                    vvipFlights,
+                                    dailyCompleted,
+                                    domesticTeams,
+                                    equipmentAssignments,
+                                    frozenFlights: briefingInfo?.staffAssignments?.frozenFlights || null,
+                                    adhocFlights: adhocFlightsToRender,
+                                  });
                                 }}
                                 className="px-2 py-1 rounded-lg text-[8px] font-black uppercase tracking-wider text-center text-error hover:bg-error/10 active:scale-95 border border-transparent"
                               >
@@ -4429,13 +5137,23 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
                 <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full md:w-auto">
                   {/* Date Picker */}
-                  <div className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors flex-1 md:flex-none min-w-[200px] sm:min-w-[230px] px-3.5 py-2.5 cursor-pointer ${
-                    isHistoricalView 
-                      ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' 
-                      : 'bg-surface-dim border-outline'
-                  }`}>
-                    <Calendar className={`w-4 h-4 mr-2.5 shrink-0 ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
-                    <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap">
+                  <div
+                    onClick={() => {
+                      const el = document.getElementById('briefing-date-picker') as HTMLInputElement | null;
+                      if (!el) return;
+                      try {
+                        if (typeof el.showPicker === 'function') el.showPicker();
+                        else el.click();
+                      } catch {}
+                    }}
+                    className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors w-auto shrink-0 px-3.5 py-2.5 cursor-pointer ${
+                      isHistoricalView 
+                        ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' 
+                        : 'bg-surface-dim border-outline hover:border-primary/40'
+                    }`}
+                  >
+                    <Calendar className={`w-4 h-4 mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
+                    <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap pointer-events-none">
                       {formatDateWithWeekday(selectedBriefingDate)}
                     </span>
                     <input 
@@ -4444,9 +5162,14 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       value={selectedBriefingDate}
                       max={todayStr}
                       onChange={(e) => setSelectedBriefingDate(e.target.value)}
-                      onClick={(e) => { try { if ('showPicker' in HTMLInputElement.prototype) (e.target as HTMLInputElement).showPicker(); } catch {} }}
-                      className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10"
-                      style={{ colorScheme: 'dark' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        try {
+                          if (typeof e.currentTarget.showPicker === 'function') e.currentTarget.showPicker();
+                        } catch {}
+                      }}
+                      className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                      style={{ position: 'absolute', colorScheme: 'dark' }}
                     />
                   </div>
 
@@ -4454,12 +5177,78 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   {isHistoricalView && (
                     <button
                       onClick={() => setSelectedBriefingDate(todayStr)}
-                      className="flex items-center space-x-2 px-3 sm:px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0"
+                      className="flex items-center space-x-2 px-3 sm:px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
                     >
                       <Clock className="w-3.5 h-3.5" />
                       <span className="text-[10px] font-black uppercase tracking-widest">Return to Today</span>
                     </button>
                   )}
+
+                  {/* Carry Forward Flights Button */}
+                  {!isHistoricalView && (canEdit || canSignHandover) && (
+                    <button
+                      type="button"
+                      onClick={() => openCarryForwardPush()}
+                      className="flex items-center space-x-2 px-3.5 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
+                      title={`Carry delayed or ongoing flights to ${nextShiftTarget.shift}`}
+                    >
+                      <Forward className="w-3.5 h-3.5" />
+                      <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                        Carry Forward
+                      </span>
+                      {carriedForwardOut.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black leading-none">
+                          {carriedForwardOut.length}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {/* Logs & Rotation Shortcut (Admin & ITP Manager) */}
+                  {onOpenAssignmentLogs && (
+                    <button
+                      type="button"
+                      onClick={onOpenAssignmentLogs}
+                      className="flex items-center space-x-2 px-3.5 py-2.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-400/60 rounded-xl text-cyan-300 transition-all shrink-0 cursor-pointer"
+                      title="Open Assignment Matrices, Rotation Overview & Duty In-Charge Refuelling Logs"
+                    >
+                      <TableProperties className="w-3.5 h-3.5" />
+                      <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                        Logs & Rotation
+                      </span>
+                    </button>
+                  )}
+
+                  {/* VVIP Sample Bottles Button */}
+                  <button
+                    type="button"
+                    onClick={() => openVvipBottleModal()}
+                    className="flex items-center space-x-2 px-3.5 py-2.5 badge-vvip rounded-xl transition-all shrink-0 cursor-pointer"
+                    title="Open VVIP Sample Bottle Monitoring Sheet"
+                  >
+                    <FlaskConical className="w-3.5 h-3.5" />
+                    <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                      VVIP Bottles
+                    </span>
+                    {vvipBottles.filter((b) => b.status === 'ISSUED').length > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[9px] font-black leading-none">
+                        {vvipBottles.filter((b) => b.status === 'ISSUED').length}
+                      </span>
+                    )}
+                  </button>
+
+                  {/* Signed Archive Button */}
+                  <button
+                    type="button"
+                    onClick={() => setIsArchiveModalOpen(true)}
+                    className="flex items-center space-x-2 px-3.5 py-2.5 bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50 rounded-xl text-primary transition-all shrink-0 cursor-pointer"
+                    title="View archived signed shift briefing PDFs"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                      Archive
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -4473,8 +5262,8 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         <div className="col-span-12 lg:col-span-8 space-y-8">
           
           {/* BRIEFING ATTENDANCE CARD (SUMMARY) */}
-          <div className="card-premium p-5 sm:p-8 space-y-6 group max-w-md mx-auto md:max-w-none w-full hover-glow-primary">
-            <div className="flex justify-between items-center gap-4">
+          <div className="card-premium p-5 sm:p-6 space-y-4 group max-w-md mx-auto md:max-w-none w-full hover-glow-primary">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <div className="flex items-center space-x-4 min-w-0">
                 <button
                   disabled={!canEdit}
@@ -4495,6 +5284,16 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   <p className="text-[10px] text-on-surface-dim opacity-50 uppercase tracking-widest mt-1 truncate">Manage shift briefing attendance</p>
                 </div>
               </div>
+              {itpUniqueStaff.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <span className="text-[10px] font-black text-sky-400 uppercase tracking-wider bg-sky-500/10 border border-sky-500/25 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                    On Duty: {itpUniqueStaff.filter((id) => isStaffOnDuty(id)).length} of {itpUniqueStaff.length}
+                  </span>
+                  <span className="text-[10px] font-black text-emerald-400 uppercase tracking-wider bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                    Briefing Att: {itpPresentCount} of {itpUniqueStaff.length}
+                  </span>
+                </div>
+              )}
             </div>
 
             {itpUniqueStaff.length === 0 ? (
@@ -4538,30 +5337,18 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               }
 
               return (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider">
-                      Present Staff ({itpPresentCount} of {itpUniqueStaff.length})
-                    </span>
-                    {itpUniqueStaff.length > 0 && (
-                      <span className="text-[9px] font-bold text-success uppercase tracking-widest bg-success/10 border border-success/20 px-2.5 py-1.5 rounded-md">
-                        {itpPresentCount === itpUniqueStaff.length ? 'ALL PRESENT' : 'PARTIAL ATTENDANCE'}
-                      </span>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3">
-                    {summaries.map(s => {
-                      if (s.total === 0) return null;
-                      return (
-                        <div key={s.label} className="bg-surface-dim border border-outline rounded-xl p-2.5 px-3 flex items-center justify-between sm:justify-start sm:space-x-2.5 shadow-sm min-w-0">
-                          <span className="text-[9px] sm:text-[10px] font-black text-on-surface-dim uppercase tracking-wider truncate">{s.label}</span>
-                          <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-[900] border shrink-0 badge-custom-${s.theme}`}>
-                            {s.present} of {s.total}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
+                  {summaries.map(s => {
+                    if (s.total === 0) return null;
+                    return (
+                      <div key={s.label} className="bg-surface-dim border border-outline rounded-xl p-2 px-3 flex items-center justify-between sm:justify-start sm:space-x-2.5 shadow-sm min-w-0">
+                        <span className="text-[9px] sm:text-[10px] font-black text-on-surface-dim uppercase tracking-wider truncate">{s.label}</span>
+                        <span className={`px-1.5 py-0.5 rounded text-[8.5px] font-[900] border shrink-0 badge-custom-${s.theme}`}>
+                          {s.present} of {s.total}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })()}
@@ -4600,12 +5387,17 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               </div>
               {!isIntlCollapsed && (
                 <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
-                  {intlFlightsToRender.map((job) => (
-                    <div key={job.id} className="flex flex-col p-5 bg-surface-dim border border-outline rounded-3xl group/item hover:bg-surface-container hover:border-sky-400/30 transition-all cursor-default shadow-sm hover:shadow-md w-full">
+                  {intlFlightsToRender.map((job) => {
+                    const cleanNo = (job.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+                    const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    return (
+                    <div key={job.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                      job.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-sky-400/30'
+                    }`}>
                       <div className="flex justify-between items-center w-full mb-1">
                         <div className="flex items-center space-x-2">
-                          <div className="text-base font-black tracking-tight text-on-surface">{job.flightNumber}</div>
-                          {canDelete && (
+                          <div className="text-base font-black tracking-tight text-on-surface whitespace-nowrap">{job.flightNumber}</div>
+                          {canDelete && !job.isCarriedForward && (
                             <button
                               onClick={() => handleDeleteFlightFromBriefing('intl', job.id)}
                               className="p-1 text-error hover:bg-error/10 rounded-lg transition-all cursor-pointer"
@@ -4620,8 +5412,55 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         {getIntlFlightTimeLabel(job)}
                       </div>
+                      {(() => {
+                        const vvipEntry = vvipByFlightKey.get((job.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(job.status);
+                        if (!vvipEntry && !job.isCarriedForward && !isOutCarried && !canCarry) return null;
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {vvipEntry && (
+                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                  VVIP • {vvipEntry.fuelCheckTime}
+                                </span>
+                              )}
+                              {job.isCarriedForward && (
+                                <div className="flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                    Carried from {job.carryForwardInfo?.sourceShift}
+                                  </span>
+                                  {!isHistoricalView && (canEdit || canSignHandover) && job.carryForwardInfo && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveCarriedIn(job.carryForwardInfo)}
+                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                      title="Remove carried-forward flight"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            {isOutCarried ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                              </span>
+                            ) : canCarry ? (
+                              <button
+                                type="button"
+                                onClick={() => openCarryForwardPush(job.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
+                                title={`Carry forward to ${nextShiftTarget.shift}`}
+                              >
+                                Carry <ArrowRight className="w-2.5 h-2.5" />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </div>
@@ -4658,12 +5497,17 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               </div>
               {!isDomesticCollapsed && (
                 <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
-                  {domesticFlightsToRender.map((flight) => (
-                    <div key={flight.id} className="flex flex-col p-5 bg-surface-dim border border-outline rounded-3xl group/item hover:bg-surface-container hover:border-sky-400/30 transition-all cursor-default shadow-sm hover:shadow-md w-full">
+                  {domesticFlightsToRender.map((flight) => {
+                    const cleanNo = (flight.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+                    const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    return (
+                    <div key={flight.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                      flight.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-sky-400/30'
+                    }`}>
                       <div className="flex justify-between items-center w-full mb-1">
                         <div className="flex items-center space-x-2">
-                          <div className="text-base font-black tracking-tight text-on-surface">{flight.flightNumber}</div>
-                          {canDelete && (
+                          <div className="text-base font-black tracking-tight text-on-surface whitespace-nowrap">{flight.flightNumber}</div>
+                          {canDelete && !flight.isCarriedForward && (
                             <button
                               onClick={() => handleDeleteFlightFromBriefing('domestic', flight.id)}
                               className="p-1 text-error hover:bg-error/10 rounded-lg transition-all cursor-pointer"
@@ -4678,8 +5522,55 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         {getDomesticFlightTimeLabel(flight)}
                       </div>
+                      {(() => {
+                        const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
+                        if (!vvipEntry && !flight.isCarriedForward && !isOutCarried && !canCarry) return null;
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {vvipEntry && (
+                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                  VVIP • {vvipEntry.fuelCheckTime}
+                                </span>
+                              )}
+                              {flight.isCarriedForward && (
+                                <div className="flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                    Carried from {flight.carryForwardInfo?.sourceShift}
+                                  </span>
+                                  {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
+                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                      title="Remove carried-forward flight"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            {isOutCarried ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                              </span>
+                            ) : canCarry ? (
+                              <button
+                                type="button"
+                                onClick={() => openCarryForwardPush(flight.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
+                                title={`Carry forward to ${nextShiftTarget.shift}`}
+                              >
+                                Carry <ArrowRight className="w-2.5 h-2.5" />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </div>
@@ -4712,12 +5603,17 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
               </div>
               {!isAdhocCollapsed && (
                 <div className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
-                  {adhocFlightsToRender.map((flight) => (
-                    <div key={flight.id} className="flex flex-col p-5 bg-surface-dim border border-outline rounded-3xl group/item hover:bg-surface-container hover:border-amber-500/30 transition-all cursor-default shadow-sm hover:shadow-md w-full">
+                  {adhocFlightsToRender.map((flight) => {
+                    const cleanNo = (flight.flightNumber || '').replace(/\s+/g, '').toLowerCase();
+                    const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    return (
+                    <div key={flight.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                      flight.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-amber-500/30'
+                    }`}>
                       <div className="flex justify-between items-center w-full mb-1">
                         <div className="flex items-center space-x-2">
-                          <div className="text-base font-black tracking-tight text-on-surface">{flight.flightNumber}</div>
-                          {canDelete && (
+                          <div className="text-base font-black tracking-tight text-on-surface whitespace-nowrap">{flight.flightNumber}</div>
+                          {canDelete && !flight.isCarriedForward && (
                             <button
                               onClick={() => handleDeleteFlightFromBriefing('adhoc', flight.id)}
                               className="p-1 text-error hover:bg-error/10 rounded-lg transition-all cursor-pointer"
@@ -4732,8 +5628,55 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         DEP: {flight.std || '--:--'}
                       </div>
+                      {(() => {
+                        const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
+                        if (!vvipEntry && !flight.isCarriedForward && !isOutCarried && !canCarry) return null;
+                        return (
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {vvipEntry && (
+                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                  VVIP • {vvipEntry.fuelCheckTime}
+                                </span>
+                              )}
+                              {flight.isCarriedForward && (
+                                <div className="flex items-center gap-1">
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                    Carried from {flight.carryForwardInfo?.sourceShift}
+                                  </span>
+                                  {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
+                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                      title="Remove carried-forward flight"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            {isOutCarried ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                              </span>
+                            ) : canCarry ? (
+                              <button
+                                type="button"
+                                onClick={() => openCarryForwardPush(flight.id)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
+                                title={`Carry forward to ${nextShiftTarget.shift}`}
+                              >
+                                Carry <ArrowRight className="w-2.5 h-2.5" />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                     </div>
-                  ))}
+                  );})}
                 </div>
               )}
             </div>
@@ -5052,6 +5995,221 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
             {renderOperationalAssignmentsSection()}
           </div>
 
+          {/* VVIP OPERATIONS & FUEL CHECK SECTION */}
+          <div className={`card-premium p-5 sm:p-6 space-y-4 max-w-md mx-auto lg:max-w-none w-full border ${
+            vvipFlights.length > 0 ? 'border-purple-500/45 bg-purple-500/[0.03]' : 'border-outline'
+          }`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2.5 rounded-xl badge-vvip shrink-0">
+                  <Crown className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-black uppercase tracking-[0.25em] text-vvip">
+                      VVIP Operations
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-black badge-vvip">
+                      {vvipFlights.length}
+                    </span>
+                  </div>
+                  <p className="text-[10px] font-bold text-on-surface-dim opacity-65 mt-0.5 truncate">
+                    Fuel check time &amp; sample bottles
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!isHistoricalView && (canEdit || canSignHandover) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddVvipForm((v) => !v)}
+                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Mark VVIP</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openVvipBottleModal()}
+                  className="px-3 py-1.5 rounded-xl badge-vvip text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>Sample Bottles</span>
+                  {vvipBottles.filter((b) => b.status === 'ISSUED').length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[8px] font-black leading-none">
+                      {vvipBottles.filter((b) => b.status === 'ISSUED').length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {showAddVvipForm && !isHistoricalView && (canEdit || canSignHandover) && (
+              <form
+                onSubmit={handleAddVvipEntry}
+                className="p-4 rounded-2xl bg-surface-dim border border-purple-500/30 grid grid-cols-1 sm:grid-cols-2 gap-3 items-end"
+              >
+                <div>
+                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
+                    Flight No *
+                  </label>
+                  <input
+                    type="text"
+                    list="vvip-briefing-flight-list"
+                    value={vvipFlightInput}
+                    onChange={(e) => setVvipFlightInput(e.target.value.toUpperCase())}
+                    placeholder="e.g. EK 657"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs font-bold text-on-surface uppercase outline-none focus:border-purple-400"
+                  />
+                  <datalist id="vvip-briefing-flight-list">
+                    {[...intlFlightsToRender, ...domesticFlightsToRender, ...adhocFlightsToRender].map((f: any) => (
+                      <option key={f.id} value={f.flightNumber} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
+                    Fuel Check Time *
+                  </label>
+                  <ManualTimeInput
+                    value={vvipFuelCheckTime}
+                    onChange={setVvipFuelCheckTime}
+                    placeholder="HH:mm"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs font-bold font-mono text-on-surface outline-none focus:border-purple-400"
+                  />
+                </div>
+                <div className="sm:col-span-2 relative">
+                  <label className="block text-[9px] font-black uppercase tracking-wider text-on-surface-dim mb-1">
+                    VVIP Details / Delegation
+                  </label>
+                  <input
+                    type="text"
+                    value={vvipDetailsInput}
+                    onFocus={() => setShowVvipDetailsMenu(true)}
+                    onBlur={() => setTimeout(() => setShowVvipDetailsMenu(false), 150)}
+                    onChange={(e) => {
+                      setVvipDetailsInput(e.target.value);
+                      setShowVvipDetailsMenu(true);
+                    }}
+                    placeholder="e.g. Presidential Delegation / MNDF escort"
+                    className="w-full px-3 py-2 rounded-xl bg-surface border border-outline text-xs font-semibold text-on-surface outline-none focus:border-purple-400"
+                  />
+                  {showVvipDetailsMenu && (() => {
+                    const q = vvipDetailsInput.trim().toUpperCase();
+                    const matches = q
+                      ? VVIP_DETAILS_PRESETS.filter((p) => p.includes(q))
+                      : VVIP_DETAILS_PRESETS;
+                    if (matches.length === 0) return null;
+                    return (
+                      <div className="absolute left-0 right-0 mt-1 z-30 rounded-xl bg-surface border border-purple-500/35 shadow-2xl overflow-hidden py-1">
+                        {matches.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setVvipDetailsInput(preset);
+                              setShowVvipDetailsMenu(false);
+                            }}
+                            className="w-full text-left px-3 py-2 text-[10.5px] font-black uppercase tracking-wider text-on-surface hover:bg-purple-500/15 hover:text-vvip transition-colors cursor-pointer"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="sm:col-span-2 flex gap-1.5">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-[10px] font-black uppercase tracking-wider cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddVvipForm(false)}
+                    className="px-3 py-2 rounded-xl border border-outline text-on-surface-dim hover:bg-surface cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {vvipFlights.length > 0 && (
+              <div className="grid grid-cols-1 gap-3">
+                {vvipFlights.map((v) => {
+                  const normFn = v.flightNumber.replace(/\s+/g, '').toUpperCase();
+                  const btlCount = vvipBottles.filter(
+                    (b) => b.flightNumber.replace(/\s+/g, '').toUpperCase() === normFn
+                  ).length;
+                  return (
+                    <div
+                      key={v.id}
+                      className={`p-3.5 rounded-2xl border space-y-2 transition-all ${
+                        v.fuelCheckCompleted
+                          ? 'bg-emerald-500/5 border-emerald-500/35'
+                          : 'bg-surface-dim border-purple-500/35'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                          <span className="text-sm font-black text-on-surface whitespace-nowrap">{v.flightNumber}</span>
+                          <span className="px-1.5 py-0.5 rounded badge-vvip text-[8px] font-black uppercase">
+                            VVIP
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[8px] font-black uppercase whitespace-nowrap">
+                            CHECK {v.fuelCheckTime || 'TBD'}
+                          </span>
+                        </div>
+                        {!isHistoricalView && (canEdit || canSignHandover) && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveVvipEntry(v.id)}
+                            className="p-1 text-error hover:bg-error/10 rounded-lg cursor-pointer shrink-0"
+                            title="Remove VVIP flag"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-semibold text-on-surface-dim">
+                        {v.vvipDetails}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={isHistoricalView || (!canEdit && !canSignHandover)}
+                          onClick={() => void handleToggleVvipCheckDone(v.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[8.5px] font-black uppercase tracking-wider border flex items-center gap-1 transition-all cursor-pointer ${
+                            v.fuelCheckCompleted
+                              ? 'bg-emerald-500/20 text-emerald-500 border-emerald-500/35'
+                              : 'bg-surface text-on-surface-dim border-outline hover:border-emerald-500/40'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                          <span>{v.fuelCheckCompleted ? 'Fuel Check Done' : 'Mark Check Done'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openVvipBottleModal(v)}
+                          className="px-2.5 py-1 rounded-lg text-[8.5px] font-black uppercase tracking-wider badge-vvip hover:!bg-purple-600 hover:!text-white hover:!border-purple-600 flex items-center gap-1 transition-all cursor-pointer"
+                        >
+                          <FlaskConical className="w-3 h-3" />
+                          <span>{btlCount > 0 ? `Bottles (${btlCount})` : 'Issue Bottle'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Ongoing Tasks & Remarks (Separated into its own space) */}
           <div className="card-premium p-5 sm:p-10 space-y-6 sm:space-y-10 group max-w-md mx-auto lg:max-w-none w-full hover-glow-primary">
             <div className="flex items-center space-x-5">
@@ -5073,6 +6231,35 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
 
         </div>
       </div>
+
+      {/* Official Dual Shift Handover Sign-Off & PDF Archive */}
+      <ShiftHandoverSignOffCard
+        user={user}
+        operationalDate={selectedBriefingDate}
+        shift={selectedBriefingShift}
+        activeStaff={activeStaff as any}
+        previousShiftBriefing={
+          previousShiftBriefing
+            ? {
+                ...getPreviousShiftSource(selectedBriefingDate, selectedBriefingShift),
+                briefing: previousShiftBriefing,
+              }
+            : null
+        }
+        currentShiftInCharges={staffAssignments.shiftInCharges || []}
+        currentDutySupervisors={staffAssignments.dutySupervisors || []}
+        handoverRecord={handoverRecord}
+        handoverSummary={handoverSummary}
+        carriedForwardOut={carriedForwardOut}
+        isHistoricalView={isHistoricalView}
+        canSignHandover={canSignHandover}
+        isAdmin={isAdminUser}
+        onBuildSnapshot={buildBriefingSnapshot}
+        onHandoverUpdated={handleHandoverUpdated}
+        onOpenArchive={() => setIsArchiveModalOpen(true)}
+        createAlert={createAlert}
+        notify={notify}
+      />
 
       {canEdit ? (
         <div className="flex justify-center pt-8 border-t border-outline relative z-10">
@@ -5291,6 +6478,59 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
         isOpen={isAddAdhocModalOpen}
         onClose={() => setIsAddAdhocModalOpen(false)}
         onAdd={handleAddAdhocFlight}
+        notify={notify}
+      />
+
+      {/* Carry Forward / Pull Previous Flights Modal */}
+      <CarryForwardFlightsModal
+        isOpen={isCarryForwardModalOpen}
+        mode={carryForwardModalMode}
+        currentDate={selectedBriefingDate}
+        currentShift={selectedBriefingShift}
+        candidates={
+          carryForwardModalMode === 'PUSH_NEXT'
+            ? buildPushCandidates()
+            : buildPullPrevCandidates()
+        }
+        existingCarried={
+          carryForwardModalMode === 'PUSH_NEXT'
+            ? carriedForwardOut
+            : carriedForwardIn
+        }
+        preselectedFlightId={preselectedCarryFlightId}
+        user={user}
+        onClose={() => setIsCarryForwardModalOpen(false)}
+        onConfirm={handleConfirmCarryForward}
+      />
+
+      {/* Signed Shift Briefing PDF Archive Modal */}
+      <BriefingArchiveModal
+        isOpen={isArchiveModalOpen}
+        onClose={() => setIsArchiveModalOpen(false)}
+        notify={notify}
+      />
+
+      {/* VVIP Sample Bottle Monitoring Modal */}
+      <VvipSampleBottleModal
+        isOpen={isVvipBottleModalOpen}
+        operationalDate={selectedBriefingDate}
+        shift={selectedBriefingShift}
+        user={user}
+        activeStaff={activeStaff as any}
+        shiftInCharges={staffAssignments.shiftInCharges || []}
+        vvipFlights={vvipFlights}
+        allShiftFlightNumbers={Array.from(
+          new Set(
+            [...intlFlightsToRender, ...domesticFlightsToRender, ...adhocFlightsToRender]
+              .map((f: any) => f.flightNumber)
+              .filter(Boolean)
+          )
+        )}
+        bottles={vvipBottles}
+        prefill={vvipBottlePrefill}
+        canEdit={canEdit || canSignHandover}
+        onClose={() => setIsVvipBottleModalOpen(false)}
+        onBottlesChanged={setVvipBottles}
         notify={notify}
       />
     </div>

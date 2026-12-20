@@ -21,7 +21,8 @@ import {
   BarChart3, 
   Users, 
   Gauge,
-  ClipboardCheck
+  ClipboardCheck,
+  TableProperties
 } from 'lucide-react';
 import { StockIcon } from '../components/StockIcon';
 import { roleService, PermissionMatrix } from '../services/roleService';
@@ -51,6 +52,7 @@ export const canAccessItpTvDisplay = (role?: UserRole | string): boolean => {
 export const MODULE_NAV_MAP: Record<string, { label: string; icon: React.ElementType }> = {
   dashboard: { label: 'Dashboard', icon: LayoutDashboard },
   briefing: { label: 'Shift Briefing', icon: BookOpen },
+  'assignment-logs': { label: 'Assignments & Logs', icon: TableProperties },
   'qc-checks': { label: 'Quality Control', icon: ClipboardCheck },
   schedule: { label: 'Schedule & Assign', icon: Calendar },
   intoplane: { label: 'Flight Refueling', icon: Plane },
@@ -108,6 +110,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'staff-tracker', label: 'Staff Tracker', icon: Users },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'assignment-logs', label: 'Assignments & Logs', icon: TableProperties },
         { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
@@ -220,6 +223,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'staff-tracker', label: 'Staff Tracker', icon: Users },
         { id: 'briefing', label: 'Shift Briefing', icon: BookOpen },
+        { id: 'assignment-logs', label: 'Assignments & Logs', icon: TableProperties },
         { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
         { id: 'intoplane', label: 'Into-Plane Ops', icon: Plane },

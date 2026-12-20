@@ -650,3 +650,195 @@ export interface DailyVehicleQcSummary {
   totalRequiredForms: number;  // 2 (OM-001 + Daily Sampling)
 }
 
+// ============================================================================
+// Shift Briefing Handover Sign-Off, Signed PDF Archive & Flight Carry-Forward
+// ============================================================================
+
+export type ShiftName = 'Morning' | 'Evening' | 'Night';
+
+export type CarryForwardReason =
+  | 'DELAYED'
+  | 'IN_PROGRESS'
+  | 'INCOMPLETE'
+  | 'TECHNICAL_HOLD'
+  | 'OTHER';
+
+export interface CarriedForwardFlight {
+  id: string;
+  flightId: string;
+  flightNumber: string;
+  category: 'intl' | 'domestic' | 'adhoc';
+  aircraftReg?: string;
+  aircraftType?: string;
+  stand?: string;
+  route?: string;
+  destination?: string;
+  sta?: string;
+  eta?: string;
+  std?: string;
+  revisedStd?: string;
+  originalDate: string;
+  sourceDate: string;
+  sourceShift: ShiftName;
+  targetDate: string;
+  targetShift: ShiftName;
+  statusAtHandover: string;
+  reason: CarryForwardReason;
+  handoverNote?: string;
+  assignedTo?: string;
+  assignedOfficer?: string;
+  assignedTeam?: string;
+  vehicleId?: string;
+  equipmentUsage?: 'HYDRANT' | 'REFUELLER';
+  co?: string;
+  operatorName?: string;
+  isDomestic?: boolean;
+  isAdhoc?: boolean;
+  carriedById: string;
+  carriedByName: string;
+  carriedAt: string;
+}
+
+export interface BriefingHandoverSigner {
+  staffId: string;
+  name: string;
+  employeeId?: string;
+  designation?: string;
+  role?: string;
+  signatureDataUrl: string;
+  signedAt: string;
+  notes?: string;
+  shiftLabel: string;
+  verifiedVia?: 'SESSION' | 'COUNTER_SIGN_PASSWORD' | 'COUNTER_SIGN_CANVAS';
+}
+
+export type BriefingHandoverStatus =
+  | 'DRAFT'
+  | 'PENDING_INCOMING'
+  | 'PENDING_OUTGOING'
+  | 'SIGNED';
+
+/**
+ * Lightweight summary metadata stored inside shift_briefing_info.staff_assignments.handoverSignOff
+ * (NEVER stores pdfBase64 to avoid bloating shift_briefing_info or exceeding localStorage quota).
+ */
+export interface BriefingHandoverSummary {
+  id: string;
+  status: BriefingHandoverStatus;
+  revision: number;
+  previousShiftDate: string;
+  previousShift: ShiftName;
+  outgoing?: BriefingHandoverSigner;
+  incoming?: BriefingHandoverSigner;
+  pdfFilename?: string;
+  pdfSizeBytes?: number;
+  pdfSha256?: string;
+  pdfGeneratedAt?: string;
+  pdfStoragePath?: string;
+  savedToDb?: boolean;
+}
+
+export interface BriefingSnapshotStaffEntry {
+  name: string;
+  employeeId?: string;
+  designation?: string;
+  role?: string;
+}
+
+export interface BriefingSnapshotData {
+  operationalDate: string;
+  shift: ShiftName;
+  previousShiftDate: string;
+  previousShift: ShiftName;
+  info: { text: string; type: string; isHighAlert?: boolean }[];
+  dieselNeeds: string[];
+  remarks: string;
+  attendees: string[];
+  dutyAttendance?: Record<string, boolean>;
+  staffStatuses: Record<string, string>;
+  activeOperators: string[];
+  activeOfficers: string[];
+  hydrantOpsOfficers: string[];
+  dutySupervisors: string[];
+  shiftInCharges: string[];
+  domesticTeams: { id: string; name: string; op1: string; op2: string }[];
+  equipmentAssignments: Record<string, { op1: string; op2: string }>;
+  dieselAssignments: Record<string, { op1: string; op2: string }>;
+  stockAssignment: { staffId: string };
+  jetTransfer: { op1: string; op2: string; enabled: boolean };
+  dailyCompleted: string[];
+  equipmentSummary: { id: string; type: string; status: string }[];
+  intlFlights: any[];
+  domesticFlights: any[];
+  adhocFlights: any[];
+  carriedForwardIn: CarriedForwardFlight[];
+  carriedForwardOut: CarriedForwardFlight[];
+  vvipFlights?: VvipBriefingEntry[];
+  staffDirectory: Record<string, BriefingSnapshotStaffEntry>;
+}
+
+export interface VvipBriefingEntry {
+  id: string;
+  flightNumber: string;
+  flightId?: string;
+  category?: 'intl' | 'domestic' | 'adhoc';
+  aircraftReg?: string;
+  stand?: string;
+  std?: string;
+  fuelCheckTime: string;
+  vvipDetails: string;
+  fuelCheckCompleted?: boolean;
+  fuelCheckCompletedAt?: string;
+  fuelCheckCompletedBy?: string;
+  addedById?: string;
+  addedByName?: string;
+  addedAt: string;
+}
+
+export type VvipBottleStatus = 'ISSUED' | 'RETURNED' | 'RETAINED' | 'DISPOSED';
+
+export interface VvipSampleBottleRecord {
+  id: string;
+  operationalDate: string;
+  shift: ShiftName;
+  bottleNumber: string;
+  flightNumber: string;
+  vvipDetails: string;
+  givenTo: string;
+  dutyInchargeId?: string;
+  dutyInchargeName: string;
+  fuelCheckTime?: string;
+  status: VvipBottleStatus;
+  issuedAt: string;
+  returnedAt?: string;
+  returnedBy?: string;
+  notes?: string;
+  createdById?: string;
+  createdByName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ShiftBriefingHandoverRecord {
+  id: string;
+  operationalDate: string;
+  shift: ShiftName;
+  previousShiftDate: string;
+  previousShift: ShiftName;
+  status: BriefingHandoverStatus;
+  revision: number;
+  outgoing?: BriefingHandoverSigner;
+  incoming?: BriefingHandoverSigner;
+  briefingSnapshot: BriefingSnapshotData;
+  carriedForwardFlights: CarriedForwardFlight[];
+  pdfFilename?: string;
+  pdfBase64?: string;
+  pdfStoragePath?: string;
+  pdfSizeBytes?: number;
+  pdfSha256?: string;
+  pdfGeneratedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+

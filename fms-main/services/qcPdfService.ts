@@ -71,6 +71,35 @@ function getFarumaFontCss(): string {
   `;
 }
 
+function buildQcPdfTitle(equipment: string, dateStr: string, formNumber: string): string {
+  const eq = (equipment || 'FLEET').trim().toUpperCase();
+  const fullDate = formatDateDisplay(dateStr);
+  const form = (formNumber || '').trim().toUpperCase();
+  return `${eq} - ${fullDate} - ${form}`;
+}
+
+function getO003IEquipmentLabel(logs: QcSamplingLog[]): string {
+  const uniqueEqs = Array.from(
+    new Set(logs.map((l) => (l.equipmentId || '').trim().toUpperCase()).filter(Boolean))
+  );
+  return uniqueEqs.length === 1 ? uniqueEqs[0] : 'RF';
+}
+
+function resolveO003FullDate(
+  equipmentId: string,
+  monthKey: string,
+  logs: QcSamplingLog[],
+  operationalDate?: string
+): string {
+  if (operationalDate) return operationalDate;
+  const matchingDates = logs
+    .filter((l) => l.equipmentId.toUpperCase() === equipmentId.toUpperCase() && l.monthKey === monthKey && l.operationalDate)
+    .map((l) => l.operationalDate)
+    .sort();
+  if (matchingDates.length > 0) return matchingDates[matchingDates.length - 1];
+  return serverTimeService.getServerDate();
+}
+
 function openPrintDocument(html: string, fallbackTitle: string): boolean {
   const printWindow = window.open('', '_blank', 'width=1180,height=840');
   if (!printWindow) return false;
@@ -179,7 +208,7 @@ export function generateOm001PdfHtml(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>OM-001 Daily Equipment Check — ${escapeHtml(check.equipmentId)} (${escapeHtml(check.operationalDate)})</title>
+  <title>${escapeHtml(buildQcPdfTitle(check.equipmentId, check.operationalDate, check.formNumber || 'OM-001'))}</title>
   <style>
     ${getFarumaFontCss()}
     @page {
@@ -191,17 +220,28 @@ export function generateOm001PdfHtml(
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    body {
+    html, body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif;
       font-size: 8.5px;
       line-height: 1.25;
       color: #0f172a;
-      background: #fff;
+      background: #f1f5f9;
       margin: 0;
       padding: 0;
+      min-height: 100%;
+    }
+    .page-wrap {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: calc(100vh - 44px);
+      padding: 16px;
     }
     .sheet {
       width: 100%;
+      max-width: 794px;
+      margin: 0 auto;
       border: 2px solid #002046;
       border-radius: 5px;
       overflow: hidden;
@@ -470,7 +510,28 @@ export function generateOm001PdfHtml(
     }
     @media print {
       .print-toolbar { display: none !important; }
-      body { margin: 0; }
+      html, body {
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100%;
+        height: 100%;
+      }
+      .page-wrap {
+        padding: 0 !important;
+        margin: 0 !important;
+        width: 100%;
+        min-height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+      }
+      .sheet {
+        width: 100%;
+        max-width: none;
+        margin: auto;
+      }
     }
   </style>
 </head>
@@ -479,6 +540,7 @@ export function generateOm001PdfHtml(
     <button onclick="window.print()">Print / Save as PDF</button>
     <button style="background:#334155" onclick="window.close()">Close</button>
   </div>
+  <div class="page-wrap">
   <div class="sheet">
     <div class="header">
       <div class="brand-col">
@@ -584,6 +646,7 @@ export function generateOm001PdfHtml(
       <span>MACL FMS • JIG / IATA IGOM COMPLIANT</span>
       <span>FORM NO: ${escapeHtml(check.formNumber || 'OM-001')}</span>
     </div>
+  </div>
   </div>
   <script>
     window.addEventListener('load', () => {
@@ -730,12 +793,13 @@ export function generateO003IPdfHtml(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>O-003-I Daily Sampling & QC Log Sheet — ${escapeHtml(operationalDate)}</title>
+  <title>${escapeHtml(buildQcPdfTitle(getO003IEquipmentLabel(logs), operationalDate, 'O-003-I'))}</title>
   <style>
     @page { size: A4 landscape; margin: 6mm 7mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; font-size: 7.5px; color: #0f172a; margin: 0; padding: 0; background: #fff; }
-    .sheet { border: 2px solid #002046; border-radius: 5px; overflow: hidden; }
+    html, body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; font-size: 7.5px; color: #0f172a; margin: 0; padding: 0; background: #f1f5f9; min-height: 100%; }
+    .page-wrap { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: calc(100vh - 44px); padding: 16px; }
+    .sheet { width: 100%; max-width: 1122px; margin: 0 auto; border: 2px solid #002046; border-radius: 5px; overflow: hidden; background: #fff; }
     .header {
       display: flex; justify-content: space-between; align-items: center;
       padding: 8px 12px; border-bottom: 2px solid #002046;
@@ -793,7 +857,12 @@ export function generateO003IPdfHtml(
     }
     .print-toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; background: #0f172a; }
     .print-toolbar button { background: #0ea5e9; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-weight: 800; font-size: 11px; cursor: pointer; }
-    @media print { .print-toolbar { display: none !important; } }
+    @media print {
+      .print-toolbar { display: none !important; }
+      html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; width: 100%; height: 100%; }
+      .page-wrap { padding: 0 !important; margin: 0 !important; width: 100%; min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+      .sheet { width: 100%; max-width: none; margin: auto; }
+    }
   </style>
 </head>
 <body>
@@ -801,6 +870,7 @@ export function generateO003IPdfHtml(
     <button onclick="window.print()">Print / Save as PDF</button>
     <button style="background:#334155" onclick="window.close()">Close</button>
   </div>
+  <div class="page-wrap">
   <div class="sheet">
     <div class="header">
       <div class="brand">
@@ -899,6 +969,7 @@ export function generateO003IPdfHtml(
       <span>FORM NO: O-003-I</span>
     </div>
   </div>
+  </div>
   <script>
     window.addEventListener('load', () => setTimeout(() => window.print(), 300));
   </script>
@@ -913,7 +984,8 @@ export function generateO003IPdfHtml(
 export function generateO003MonthlyPdfHtml(
   equipmentId: string,
   monthKey: string,
-  logs: QcSamplingLog[]
+  logs: QcSamplingLog[],
+  operationalDate?: string
 ): string {
   // Build day map 1..31 (if multiple entries exist on a day, render all entries for that day!)
   const byDay = new Map<number, QcSamplingLog[]>();
@@ -1026,12 +1098,13 @@ export function generateO003MonthlyPdfHtml(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>O-003 Aviation Fuel QC Check — ${escapeHtml(equipmentId)} (${escapeHtml(monthKey)})</title>
+  <title>${escapeHtml(buildQcPdfTitle(equipmentId, resolveO003FullDate(equipmentId, monthKey, logs, operationalDate), 'O-003'))}</title>
   <style>
     @page { size: A4 landscape; margin: 5.5mm 6.5mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; font-size: 7.4px; color: #0f172a; margin: 0; padding: 0; background: #fff; }
-    .sheet { border: 2px solid #002046; border-radius: 5px; overflow: hidden; }
+    html, body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Arial, sans-serif; font-size: 7.4px; color: #0f172a; margin: 0; padding: 0; background: #f1f5f9; min-height: 100%; }
+    .page-wrap { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: calc(100vh - 44px); padding: 16px; }
+    .sheet { width: 100%; max-width: 1122px; margin: 0 auto; border: 2px solid #002046; border-radius: 5px; overflow: hidden; background: #fff; }
     .top-header {
       display: flex; justify-content: space-between; align-items: flex-start;
       padding: 7px 12px 6px 12px; border-bottom: 2px solid #002046;
@@ -1093,7 +1166,12 @@ export function generateO003MonthlyPdfHtml(
     }
     .print-toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; background: #0f172a; }
     .print-toolbar button { background: #0ea5e9; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-weight: 800; font-size: 11px; cursor: pointer; }
-    @media print { .print-toolbar { display: none !important; } }
+    @media print {
+      .print-toolbar { display: none !important; }
+      html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; width: 100%; height: 100%; }
+      .page-wrap { padding: 0 !important; margin: 0 !important; width: 100%; min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+      .sheet { width: 100%; max-width: none; margin: auto; }
+    }
   </style>
 </head>
 <body>
@@ -1101,6 +1179,7 @@ export function generateO003MonthlyPdfHtml(
     <button onclick="window.print()">Print / Save as PDF</button>
     <button style="background:#334155" onclick="window.close()">Close</button>
   </div>
+  <div class="page-wrap">
   <div class="sheet">
     <div class="top-header">
       <div class="left-brand">
@@ -1197,6 +1276,7 @@ export function generateO003MonthlyPdfHtml(
       <span>FORM NO: O-003</span>
     </div>
   </div>
+  </div>
   <script>
     window.addEventListener('load', () => setTimeout(() => window.print(), 300));
   </script>
@@ -1207,14 +1287,26 @@ export function generateO003MonthlyPdfHtml(
 export const qcPdfService = {
   printOm001(check: QcEquipmentCheck, language?: QcLanguageMode): boolean {
     const html = generateOm001PdfHtml(check, language);
-    return openPrintDocument(html, `OM-001 ${check.equipmentId} ${check.operationalDate}`);
+    return openPrintDocument(
+      html,
+      buildQcPdfTitle(check.equipmentId, check.operationalDate, check.formNumber || 'OM-001')
+    );
   },
   printO003I(logs: QcSamplingLog[], operationalDate: string, qcUnitReviewer?: string): boolean {
     const html = generateO003IPdfHtml(logs, operationalDate, qcUnitReviewer);
-    return openPrintDocument(html, `O-003-I Daily Sampling ${operationalDate}`);
+    return openPrintDocument(
+      html,
+      buildQcPdfTitle(getO003IEquipmentLabel(logs), operationalDate, 'O-003-I')
+    );
   },
-  printO003Monthly(equipmentId: string, monthKey: string, logs: QcSamplingLog[]): boolean {
-    const html = generateO003MonthlyPdfHtml(equipmentId, monthKey, logs);
-    return openPrintDocument(html, `O-003 ${equipmentId} ${monthKey}`);
+  printO003Monthly(
+    equipmentId: string,
+    monthKey: string,
+    logs: QcSamplingLog[],
+    operationalDate?: string
+  ): boolean {
+    const html = generateO003MonthlyPdfHtml(equipmentId, monthKey, logs, operationalDate);
+    const fullDate = resolveO003FullDate(equipmentId, monthKey, logs, operationalDate);
+    return openPrintDocument(html, buildQcPdfTitle(equipmentId, fullDate, 'O-003'));
   },
 };

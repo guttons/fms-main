@@ -33,13 +33,14 @@ export interface DomesticTeamAssignment {
 /**
  * Validates staff eligibility for auto-assignment.
  * RULE: Ignore any staff tagged with any status OTHER THAN 'LATE'.
- * (Untagged staff and staff tagged with 'LATE' are eligible).
+ * (Untagged staff and staff tagged with 'LATE' or 'EXTENDED' are eligible).
  */
 export function isStaffEligible(staffId?: string, staffStatuses?: Record<string, string>): boolean {
   if (!staffId || staffId.trim() === '') return false;
   const tag = staffStatuses?.[staffId];
   if (!tag || tag.trim() === '') return true;
-  return tag.toUpperCase() === 'LATE';
+  const upper = tag.toUpperCase();
+  return upper === 'LATE' || upper === 'EXTENDED';
 }
 
 /**
@@ -484,25 +485,13 @@ export function runAutoAssignDomestic(params: {
   const sortedOps = sortDomesticCandidates(eligibleOps, historyMap);
   const sortedOffs = sortDomesticCandidates(eligibleOffs, historyMap);
 
-  // Allocate operators into cyclic slots first
-  const opSlotAllocations = allocateCyclicTeamSlots(sortedOps, historyMap, targetTeamNames);
+  // Always fill teams sequentially starting from Team 1, then Team 2, then Team 3
+  // when fewer staff than teams exist (even if a candidate's prior team was Team 3).
+  const opTargetTeams = targetTeamNames.slice(0, Math.min(sortedOps.length, targetTeamNames.length));
+  const opSlotAllocations = allocateCyclicTeamSlots(sortedOps, historyMap, opTargetTeams);
 
-  // When fewer officers than teams exist, prioritize pairing officers onto teams that already have an operator
-  // so active teams (e.g. Team 1) get a complete Operator + Officer pair rather than half-empty teams.
-  let offSlotAllocations: Record<string, string>;
-  if (sortedOffs.length > 0 && sortedOffs.length < targetTeamNames.length) {
-    const teamsWithOp = targetTeamNames.filter(t => Boolean(opSlotAllocations[t]));
-    const teamsWithoutOp = targetTeamNames.filter(t => !opSlotAllocations[t]);
-    const prioritizedForOffs = [...teamsWithOp, ...teamsWithoutOp];
-    const primaryTargetTeams = prioritizedForOffs.slice(0, sortedOffs.length);
-    const allocatedPrimary = allocateCyclicTeamSlots(sortedOffs, historyMap, primaryTargetTeams);
-    offSlotAllocations = {};
-    targetTeamNames.forEach(t => {
-      offSlotAllocations[t] = allocatedPrimary[t] || '';
-    });
-  } else {
-    offSlotAllocations = allocateCyclicTeamSlots(sortedOffs, historyMap, targetTeamNames);
-  }
+  const offTargetTeams = targetTeamNames.slice(0, Math.min(sortedOffs.length, targetTeamNames.length));
+  const offSlotAllocations = allocateCyclicTeamSlots(sortedOffs, historyMap, offTargetTeams);
 
   return targetTeamNames.map((name, idx) => ({
     id: `t${name.replace(/\D/g, '') || (idx + 1)}`,
