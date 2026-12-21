@@ -507,8 +507,8 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Controls & Preset Toolbar */}
       <div className="card-premium p-5 lg:p-6 space-y-5">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-outline/40 pb-5">
-          <div>
+        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-outline/40 pb-5">
+          <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-[0.2em] text-primary">
                 Multi-Year Jet A-1 Sales Comparison
@@ -520,20 +520,17 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
               )}
             </div>
             <h3 className="text-lg lg:text-xl font-black text-on-surface mt-1 flex items-center gap-2.5">
-              <TrendingUp className="w-5 h-5 text-primary" />
-              {formatRangeHeader(startDate, endDate, targetYear)} vs Previous 5 Years
+              <TrendingUp className="w-5 h-5 text-primary shrink-0" />
+              <span>{formatRangeHeader(startDate, endDate, targetYear)} vs Previous 5 Years</span>
             </h3>
-            <p className="text-xs lg:text-sm text-on-surface-dim mt-1">
-              Calculated directly from Jet A-1 Log History across all years. Upcoming dates show forecasted figures that automatically replace with actuals once each day completes.
-            </p>
           </div>
 
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap lg:flex-nowrap items-end gap-2.5 shrink-0">
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
                 From Date
               </label>
-              <div className="relative flex items-center bg-surface-dim border border-outline rounded-xl px-3 py-2">
+              <div className="relative h-[42px] flex items-center bg-surface-dim border border-outline rounded-xl px-3">
                 <Calendar className="w-4 h-4 text-primary mr-2 shrink-0 pointer-events-none" />
                 <input
                   type="date"
@@ -555,7 +552,7 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
               <label className="block text-[11px] font-bold uppercase tracking-wider text-on-surface-dim mb-1">
                 To Date
               </label>
-              <div className="relative flex items-center bg-surface-dim border border-outline rounded-xl px-3 py-2">
+              <div className="relative h-[42px] flex items-center bg-surface-dim border border-outline rounded-xl px-3">
                 <Calendar className="w-4 h-4 text-primary mr-2 shrink-0 pointer-events-none" />
                 <input
                   type="date"
@@ -577,7 +574,7 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
               <select
                 value={growthTargetPct}
                 onChange={(e) => setGrowthTargetPct(Number(e.target.value))}
-                className="bg-surface-dim border border-outline rounded-xl px-3 py-2.5 text-xs lg:text-sm font-mono font-bold text-on-surface outline-none focus:border-primary cursor-pointer"
+                className="h-[42px] bg-surface-dim border border-outline rounded-xl px-3 text-xs lg:text-sm font-mono font-bold text-on-surface outline-none focus:border-primary cursor-pointer"
               >
                 <option value={0}>0% (Flat vs {prevYear})</option>
                 <option value={5}>+5% vs {prevYear}</option>
@@ -591,9 +588,9 @@ export const ExecutiveMultiYearComparison: React.FC<ExecutiveMultiYearComparison
             <button
               type="button"
               onClick={handleExportCSV}
-              className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary/10 border border-primary/25 text-primary hover-kinetic-gradient text-xs lg:text-sm font-bold transition-all cursor-pointer"
+              className="h-[42px] inline-flex items-center gap-2 px-4 rounded-xl bg-primary/10 border border-primary/25 text-primary hover-kinetic-gradient text-xs lg:text-sm font-bold whitespace-nowrap transition-all cursor-pointer shrink-0"
             >
-              <Download className="w-4 h-4" /> Export CSV
+              <Download className="w-4 h-4 shrink-0" /> Export CSV
             </button>
           </div>
         </div>

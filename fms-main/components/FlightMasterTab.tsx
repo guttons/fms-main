@@ -321,17 +321,17 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
         {/* INT / DOM Category Filter Tabs */}
         <div
           ref={categoryPill.containerRef}
-          className="relative flex items-center gap-1.5 p-1.5 bg-surface-dim border border-outline rounded-2xl shadow-inner w-full sm:w-auto"
+          className="relative flex items-center gap-1 p-1 bg-surface-dim border border-outline rounded-xl shadow-inner w-full sm:w-auto"
         >
           <div
-            className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+            className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
             style={{ left: categoryPill.style.left, width: categoryPill.style.width, opacity: categoryPill.style.opacity }}
           />
           <button
             ref={categoryPill.setItemRef('INT')}
             type="button"
             onClick={() => setCategoryFilter('INT')}
-            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
+            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
               categoryFilter === 'INT'
                 ? 'text-white'
                 : 'text-on-surface-dim hover:text-on-surface'
@@ -343,7 +343,7 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
             ref={categoryPill.setItemRef('DOM')}
             type="button"
             onClick={() => setCategoryFilter('DOM')}
-            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
+            className={`relative z-10 flex-1 sm:flex-none px-6 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer ${
               categoryFilter === 'DOM'
                 ? 'text-white'
                 : 'text-on-surface-dim hover:text-on-surface'

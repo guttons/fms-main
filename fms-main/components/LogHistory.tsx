@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { MOCK_USERS } from '../constants';
-import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship } from 'lucide-react';
+import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship, History, HelpCircle } from 'lucide-react';
 import { Logo } from './Logo';
 import { ManualTimeInput } from './ManualTimeInput';
 import { useSlidingPill } from '../hooks/useSlidingPill';
@@ -18,6 +18,35 @@ import {
   MARINE_DISCHARGE_UPDATED_EVENT,
   NormalizedMarineDischarge
 } from '../utils/marineDischarges';
+import {
+  parseArchiveQuery,
+  matchesArchiveRecord,
+  getHighlightSegments,
+  extractDisplayTokens
+} from '../services/searchEngine';
+
+const HighlightMatch: React.FC<{ text?: string | number | null; tokens: string[] }> = ({ text, tokens }) => {
+  const str = text == null ? '' : String(text);
+  if (!str || !tokens || tokens.length === 0) return <>{str}</>;
+  const segments = getHighlightSegments(str, tokens);
+  if (segments.length === 1 && !segments[0].match) return <>{str}</>;
+  return (
+    <>
+      {segments.map((seg, idx) =>
+        seg.match ? (
+          <mark
+            key={idx}
+            className="bg-primary/25 text-on-surface rounded px-0.5 font-extrabold"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <React.Fragment key={idx}>{seg.text}</React.Fragment>
+        )
+      )}
+    </>
+  );
+};
 
 const parseGroundLog = (log: FlightLog) => {
   const parts = (log.flightNumber || '').split('-');
@@ -81,14 +110,75 @@ const formatOperationalDate = (rawDate?: string): string => {
 };
 
 export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
-  const { staff, equipment, flightJobs, rawFlightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, updateFlightLog, refreshData, shipments = [] } = useOperationalData();
+  const { staff, equipment, flightJobs, rawFlightJobs, updateFlightJob, deleteFlightLogEntry, flightLogs, fillingStationLogs = [], bridgingLogs = [], updateFlightLog, refreshData, shipments = [] } = useOperationalData();
   const { rollbackFlightDeduction, updateFlightDeduction } = useFinanceData();
   const activeOperators = (staff || []).filter(s => [UserRole.DEPOT_OPERATOR, UserRole.ITP_OPERATOR, UserRole.ITP_SUPERVISOR].includes(s.role));
   const activeOfficers = (staff || []).filter(s => [UserRole.DEPOT_MANAGER, UserRole.ITP_MANAGER, UserRole.ADMIN].includes(s.role));
   const [logs, setLogs] = useState<FlightLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState<string>(() => {
+    try {
+      const initial = localStorage.getItem('fms_log_history_initial_search');
+      if (initial) {
+        localStorage.removeItem('fms_log_history_initial_search');
+        return initial;
+      }
+    } catch {}
+    return '';
+  });
+  const [showSearchHelp, setShowSearchHelp] = useState(false);
+  const searchInputRef = React.useRef<HTMLInputElement>(null);
   const [editError, setEditError] = useState<string | null>(null);
+
+  const staffNameLookup = useMemo(() => {
+    const dir = staff && staff.length > 0 ? staff : MOCK_USERS;
+    const map = new Map<string, string>();
+    dir.forEach(u => {
+      if (u.id) map.set(u.id.toLowerCase(), u.name);
+      if ((u as any).employeeId) map.set(String((u as any).employeeId).toLowerCase(), u.name);
+    });
+    return (id?: string) => {
+      if (!id) return '';
+      return map.get(String(id).toLowerCase()) || '';
+    };
+  }, [staff]);
+
+  const parsedQuery = useMemo(
+    () => parseArchiveQuery(searchTerm, serverTimeService.getServerDate()),
+    [searchTerm]
+  );
+
+  const highlightTokens = useMemo(
+    () => extractDisplayTokens(parsedQuery),
+    [parsedQuery]
+  );
+
+  // Listen for deep-link navigation events from Global Search & Ask Assistant
+  useEffect(() => {
+    const handleDeepLink = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail || {};
+      if (detail.tab) setSelectedLogType(detail.tab);
+      if (typeof detail.search === 'string') setSearchTerm(detail.search);
+    };
+    window.addEventListener('fms-open-log-history', handleDeepLink);
+    return () => window.removeEventListener('fms-open-log-history', handleDeepLink);
+  }, []);
+
+  // Keyboard shortcut: "/" focuses archive search when no input is focused
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape' && showSearchHelp) {
+        setShowSearchHelp(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showSearchHelp]);
   
   const [showFilters, setShowFilters] = useState(false);
   const [filterStartDate, setFilterStartDate] = useState('');
@@ -127,24 +217,18 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
   }, []);
 
   const shipmentArchiveRecords = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
+    const hasQuery = searchTerm.trim().length > 0;
     return marineDischarges
       .filter(r => {
         if (filterStartDate && r.date && r.date < filterStartDate) return false;
         if (filterEndDate && r.date && r.date > filterEndDate) return false;
-        if (q) {
-          return (
-            r.vesselName.toLowerCase().includes(q) ||
-            r.shipmentNo.toLowerCase().includes(q) ||
-            String(r.product).toLowerCase().includes(q) ||
-            r.tanksLabel.toLowerCase().includes(q) ||
-            r.status.toLowerCase().includes(q)
-          );
+        if (hasQuery) {
+          return matchesArchiveRecord(r, parsedQuery, { staffNameLookup, tab: 'SHIPMENTS' }).matched;
         }
         return true;
       })
       .sort((a, b) => archiveSortOrder === 'asc' ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
-  }, [marineDischarges, searchTerm, filterStartDate, filterEndDate, archiveSortOrder]);
+  }, [marineDischarges, searchTerm, parsedQuery, staffNameLookup, filterStartDate, filterEndDate, archiveSortOrder]);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
@@ -375,74 +459,215 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
   const fetchLogs = async () => {
     try {
       setLoading(true);
+      const activeSearch = searchTerm.trim();
+      const qParsed = parseArchiveQuery(activeSearch, serverTimeService.getServerDate());
+      const effectiveStartDate = filterStartDate || qParsed.extractedStartDate || '';
+      const effectiveEndDate = filterEndDate || qParsed.extractedEndDate || '';
+      const effectiveCategory = filterFlightCategory !== 'ALL'
+        ? filterFlightCategory
+        : (qParsed.extractedCategory || 'ALL');
+      const effectiveEquipment = selectedLogType === 'TOTALIZER_READINGS'
+        ? totalizerEquipment
+        : (selectedLogType === 'BRIDGING'
+          ? (filterEquipment !== 'ALL' ? filterEquipment : qParsed.extractedEquipment)
+          : undefined);
+
       const filters = {
-        startDate: filterStartDate,
-        endDate: filterEndDate,
-        searchTerm,
+        startDate: effectiveStartDate,
+        endDate: effectiveEndDate,
+        searchTerm: activeSearch,
         logType: selectedLogType,
-        flightCategory: filterFlightCategory,
-        equipmentId: selectedLogType === 'TOTALIZER_READINGS' ? totalizerEquipment : (selectedLogType === 'BRIDGING' ? filterEquipment : undefined),
+        flightCategory: effectiveCategory,
+        equipmentId: effectiveEquipment,
         page: currentPage,
         limit: pageSize,
         sortField: selectedLogType === 'TOTALIZER_READINGS' ? totalizerSortField : archiveSortField,
         sortOrder: selectedLogType === 'TOTALIZER_READINGS' ? totalizerSortOrder : archiveSortOrder
       };
 
-      let fetchedLogsList: FlightLog[] = [];
-      let fetchedTotalCount = 0;
-      let fetchedTotalVolume = 0;
+      const mapBridgingRow = (blog: any): FlightLog => ({
+        id: blog.id,
+        flightNumber: `LOAD-${blog.vehicleId}`,
+        aircraftReg: blog.sourceTankId,
+        aircraftType: 'REFUELLER LOADING',
+        stand: 'DEPOT',
+        operatorId: blog.operatorId,
+        vehicleId: blog.vehicleId,
+        status: 'COMPLETED',
+        deliveryNumber: blog.id,
+        operationalDate: blog.date,
+        logType: 'BRIDGING' as any,
+        timestampStart: blog.startTime ? combineDateAndTime(blog.date || '', blog.startTime) : undefined,
+        timestampFinalEnd: blog.endTime ? combineDateAndTime(blog.date || '', blog.endTime) : undefined,
+        volume: blog.volume,
+        remarks: `QC Visual: ${blog.visualCheckPassed ? 'PASS' : 'FAIL'}, CWD: ${blog.cwdCheckPassed ? 'PASS' : 'FAIL'}` + (blog.density ? `, Density: ${blog.density}` : '') + (blog.temperature ? `, Temp: ${blog.temperature}` : ''),
+        visualCheckPassed: blog.visualCheckPassed,
+        cwdCheckPassed: blog.cwdCheckPassed,
+        density: blog.density,
+        temperature: blog.temperature,
+        co: blog.co
+      } as any);
 
-      if (selectedLogType === 'FILLING_STATION') {
-        const res = await supabaseService.getFillingStationLogs(filters);
-        fetchedLogsList = res.logs;
-        fetchedTotalCount = res.totalCount;
-        fetchedTotalVolume = res.totalVolume;
-      } else if (selectedLogType === 'BRIDGING') {
-        const res = await supabaseService.getBridgingLogs(filters);
-        fetchedLogsList = (res.logs || []).map(blog => ({
-          id: blog.id,
-          flightNumber: `LOAD-${blog.vehicleId}`,
-          aircraftReg: blog.sourceTankId,
-          aircraftType: 'REFUELLER LOADING',
-          stand: 'DEPOT',
-          operatorId: blog.operatorId,
-          vehicleId: blog.vehicleId,
-          status: 'COMPLETED',
-          deliveryNumber: blog.id,
-          operationalDate: blog.date,
-          logType: 'BRIDGING' as any,
-          timestampStart: blog.startTime ? combineDateAndTime(blog.date || '', blog.startTime) : undefined,
-          timestampFinalEnd: blog.endTime ? combineDateAndTime(blog.date || '', blog.endTime) : undefined,
-          volume: blog.volume,
-          remarks: `QC Visual: ${blog.visualCheckPassed ? 'PASS' : 'FAIL'}, CWD: ${blog.cwdCheckPassed ? 'PASS' : 'FAIL'}` + (blog.density ? `, Density: ${blog.density}` : '') + (blog.temperature ? `, Temp: ${blog.temperature}` : ''),
-          visualCheckPassed: blog.visualCheckPassed,
-          cwdCheckPassed: blog.cwdCheckPassed,
-          density: blog.density,
-          temperature: blog.temperature,
-          co: blog.co
-        } as any));
-        fetchedTotalCount = res.totalCount;
-        fetchedTotalVolume = res.totalVolume;
-      } else {
-        // FLIGHT, SEAPLANE, MARINE, TOTALIZER_READINGS
-        const res = await supabaseService.getFlightLogs(filters);
-        fetchedLogsList = res.logs || [];
+      const dedupeLogs = (arr: FlightLog[]): FlightLog[] => {
+        const seen = new Map<string, FlightLog>();
+        for (const item of arr) {
+          if (!item) continue;
+          const key = item.id || `${item.deliveryNumber || ''}_${item.flightNumber || ''}_${item.operationalDate || ''}`;
+          if (!seen.has(key)) seen.set(key, item);
+        }
+        return Array.from(seen.values());
+      };
+
+      const applyLocalTabFilter = (list: FlightLog[]): FlightLog[] => {
         if (selectedLogType === 'TOTALIZER_READINGS') {
-          fetchedLogsList = fetchedLogsList.filter(log => {
+          return list.filter(log => {
             if (!log || !log.vehicleId) return false;
             const veh = log.vehicleId.toUpperCase();
             if (veh === 'N/A' || veh.includes('SCADA') || veh.startsWith('PUMP') || veh.includes('/')) return false;
             if (log.meterOpen === undefined || log.meterOpen === null || isNaN(log.meterOpen)) return false;
             return veh.startsWith('RF') || veh.startsWith('HD');
           });
-          fetchedTotalCount = res.totalCount !== undefined && res.totalCount > 0 ? res.totalCount : fetchedLogsList.length;
-          fetchedTotalVolume = res.totalVolume !== undefined && res.totalVolume > 0 ? res.totalVolume : fetchedLogsList.reduce((sum, l) => sum + (l.volume || 0), 0);
-        } else {
-          // Client-side fallback filtering by resolveLogType to guarantee clean separation on deployed app
-          fetchedLogsList = fetchedLogsList.filter(log => resolveLogType(log) === selectedLogType);
-          fetchedTotalCount = res.totalCount !== undefined && res.totalCount > 0 ? res.totalCount : fetchedLogsList.length;
-          fetchedTotalVolume = res.totalVolume !== undefined && res.totalVolume > 0 ? res.totalVolume : fetchedLogsList.reduce((sum, l) => sum + (l.volume || 0), 0);
         }
+        if (selectedLogType === 'FILLING_STATION' || selectedLogType === 'BRIDGING') {
+          return list;
+        }
+        return list.filter(log => resolveLogType(log) === selectedLogType);
+      };
+
+      const sortClientLogs = (list: FlightLog[]): FlightLog[] => {
+        return [...list].sort((a, b) => {
+          if (selectedLogType === 'TOTALIZER_READINGS') {
+            const av = totalizerSortField === 'meterClose' ? (a.meterClose ?? (a.meterOpen || 0) + (a.volume || 0)) : (a.meterOpen || 0);
+            const bv = totalizerSortField === 'meterClose' ? (b.meterClose ?? (b.meterOpen || 0) + (b.volume || 0)) : (b.meterOpen || 0);
+            return totalizerSortOrder === 'asc' ? av - bv : bv - av;
+          }
+          if (archiveSortField === 'ticket') {
+            const aNum = parseInt((a.deliveryNumber || '').replace(/\D/g, ''), 10) || 0;
+            const bNum = parseInt((b.deliveryNumber || '').replace(/\D/g, ''), 10) || 0;
+            return archiveSortOrder === 'asc' ? aNum - bNum : bNum - aNum;
+          }
+          const aDateStr = a.operationalDate || (a.timestampStart ? a.timestampStart.split('T')[0] : '');
+          const bDateStr = b.operationalDate || (b.timestampStart ? b.timestampStart.split('T')[0] : '');
+          const aTime = aDateStr ? new Date(aDateStr).getTime() : 0;
+          const bTime = bDateStr ? new Date(bDateStr).getTime() : 0;
+          if (aTime !== bTime) return archiveSortOrder === 'asc' ? aTime - bTime : bTime - aTime;
+          const aSec = a.timestampStart ? new Date(a.timestampStart).getTime() : 0;
+          const bSec = b.timestampStart ? new Date(b.timestampStart).getTime() : 0;
+          return archiveSortOrder === 'asc' ? aSec - bSec : bSec - aSec;
+        });
+      };
+
+      let fetchedLogsList: FlightLog[] = [];
+      let fetchedTotalCount = 0;
+      let fetchedTotalVolume = 0;
+      let searchEngineVersion: string | undefined;
+
+      if (selectedLogType === 'FILLING_STATION') {
+        const res = await supabaseService.getFillingStationLogs(filters);
+        fetchedLogsList = res.logs;
+        fetchedTotalCount = res.totalCount;
+        fetchedTotalVolume = res.totalVolume;
+        searchEngineVersion = res.searchEngineVersion;
+      } else if (selectedLogType === 'BRIDGING') {
+        const res = await supabaseService.getBridgingLogs(filters);
+        fetchedLogsList = (res.logs || []).map(mapBridgingRow);
+        fetchedTotalCount = res.totalCount;
+        fetchedTotalVolume = res.totalVolume;
+        searchEngineVersion = res.searchEngineVersion;
+      } else {
+        const res = await supabaseService.getFlightLogs(filters);
+        fetchedLogsList = applyLocalTabFilter(res.logs || []);
+        fetchedTotalCount = res.totalCount !== undefined && res.totalCount > 0 ? res.totalCount : fetchedLogsList.length;
+        fetchedTotalVolume = res.totalVolume !== undefined && res.totalVolume > 0 ? res.totalVolume : fetchedLogsList.reduce((sum, l) => sum + (l.volume || 0), 0);
+        searchEngineVersion = res.searchEngineVersion;
+      }
+
+      // Compatibility Bridge: If user searched and backend is not yet on v2 all-column search,
+      // perform smart candidate date + wide fetch and apply full all-column client-side search engine
+      const needsClientFallback = Boolean(
+        activeSearch &&
+        searchEngineVersion !== 'fms-all-col-v2' &&
+        (
+          fetchedLogsList.length === 0 ||
+          qParsed.hasStructuredSyntax ||
+          qParsed.dateTokens.length > 0 ||
+          qParsed.freeTokens.length > 1 ||
+          qParsed.volumeMin !== undefined ||
+          qParsed.volumeMax !== undefined
+        )
+      );
+
+      if (needsClientFallback) {
+        const baseFetchFilters = { ...filters, searchTerm: undefined, page: 1, limit: 500 };
+        const fetchBatches: Promise<FlightLog[]>[] = [];
+
+        // If query contains yearless dates like "13-dec", fetch exact candidate date windows across recent years
+        const yearlessDates = qParsed.dateTokens.flatMap(dt => dt.candidateDates || []);
+        if (yearlessDates.length > 0) {
+          for (const dIso of yearlessDates.slice(0, 3)) {
+            const df = { ...baseFetchFilters, startDate: dIso, endDate: dIso };
+            if (selectedLogType === 'FILLING_STATION') {
+              fetchBatches.push(supabaseService.getFillingStationLogs(df).then(r => r.logs || []));
+            } else if (selectedLogType === 'BRIDGING') {
+              fetchBatches.push(supabaseService.getBridgingLogs(df).then(r => (r.logs || []).map(mapBridgingRow)));
+            } else {
+              fetchBatches.push(supabaseService.getFlightLogs(df).then(r => r.logs || []));
+            }
+          }
+        } else {
+          if (selectedLogType === 'FILLING_STATION') {
+            fetchBatches.push(supabaseService.getFillingStationLogs(baseFetchFilters).then(r => r.logs || []));
+          } else if (selectedLogType === 'BRIDGING') {
+            fetchBatches.push(supabaseService.getBridgingLogs(baseFetchFilters).then(r => (r.logs || []).map(mapBridgingRow)));
+          } else {
+            fetchBatches.push(supabaseService.getFlightLogs(baseFetchFilters).then(r => r.logs || []));
+          }
+        }
+
+        const batchResults = await Promise.all(fetchBatches);
+        const contextPool: FlightLog[] =
+          selectedLogType === 'FILLING_STATION'
+            ? (fillingStationLogs || [])
+            : selectedLogType === 'BRIDGING'
+            ? (bridgingLogs || []).map(mapBridgingRow)
+            : (flightLogs || []);
+
+        let pool = dedupeLogs([...fetchedLogsList, ...batchResults.flat(), ...contextPool]);
+        pool = applyLocalTabFilter(pool);
+
+        // Apply active drawer filters consistently
+        if (effectiveStartDate) {
+          pool = pool.filter(l => {
+            const d = (l.operationalDate || l.timestampStart || '').slice(0, 10);
+            return !d || d >= effectiveStartDate;
+          });
+        }
+        if (effectiveEndDate) {
+          pool = pool.filter(l => {
+            const d = (l.operationalDate || l.timestampStart || '').slice(0, 10);
+            return !d || d <= effectiveEndDate;
+          });
+        }
+        if (selectedLogType === 'FLIGHT' && effectiveCategory && effectiveCategory !== 'ALL') {
+          pool = pool.filter(l => {
+            const cat = String(l.intDom || (l.isDomestic ? 'DOM' : 'INT')).toUpperCase();
+            return cat === effectiveCategory;
+          });
+        }
+        if (selectedLogType === 'FILLING_STATION' && filterFuelType !== 'ALL') {
+          pool = pool.filter(l => (l.flightNumber || '').toUpperCase().includes(filterFuelType.toUpperCase()));
+        }
+        if (selectedLogType === 'FILLING_STATION' && filterStation !== 'ALL') {
+          pool = pool.filter(l => (l.flightNumber || '').toUpperCase().includes(`-${filterStation.toUpperCase()}-`));
+        }
+
+        // Full all-column structured + fuzzy + date match!
+        const matched = pool.filter(l => matchesArchiveRecord(l, qParsed, { staffNameLookup, tab: selectedLogType }).matched);
+        const sortedMatched = sortClientLogs(matched);
+        fetchedTotalCount = sortedMatched.length;
+        fetchedTotalVolume = sortedMatched.reduce((sum, l) => sum + (Number(l.volume) || 0), 0);
+        const startIdx = (currentPage - 1) * pageSize;
+        fetchedLogsList = sortedMatched.slice(startIdx, startIdx + pageSize);
       }
 
       // Filter out any logs that were recently deleted in this session
@@ -874,28 +1099,86 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
     (editForm.deliveryNumber.toUpperCase().includes('P-') || editForm.deliveryNumber.toUpperCase().includes('D-') || editForm.deliveryNumber.toUpperCase().includes('MGO-'));
 
   return (
-    <div className="p-6 lg:p-10 space-y-10">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-outline pb-8">
-        <div>
-          <h1 className="text-2xl lg:text-3xl font-black tracking-tight mb-1.5 uppercase flex items-center text-on-surface">
-            OPERATION <span className="text-primary font-bold ml-2.5">ARCHIVE</span>
-          </h1>
-          <div className="flex items-center space-x-3">
-             <span className="text-xs font-bold text-on-surface-dim opacity-60 uppercase tracking-widest font-mono">Registry: Task Control</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30"></div>
-             <span className="text-xs font-bold text-primary uppercase tracking-widest">Historical Engagement Audit</span>
+    <div className="p-3 sm:p-6 lg:p-8 space-y-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <History className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              OPERATION <span className="font-medium italic text-primary">ARCHIVE</span>
+            </h1>
+            <div className="flex items-center space-x-3">
+               <span className="text-xs font-bold text-on-surface-dim opacity-60 uppercase tracking-widest font-mono">Registry: Task Control</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30"></div>
+               <span className="text-xs font-bold text-primary uppercase tracking-widest">Historical Engagement Audit</span>
+            </div>
           </div>
         </div>
         <div className="flex space-x-3 w-full md:w-auto">
-             <div className="relative flex-1 md:w-80">
-                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary opacity-50" />
+             <div className="relative flex-1 md:w-96">
+                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 h-4 w-4 text-primary opacity-60 pointer-events-none" />
                 <input 
+                    ref={searchInputRef}
                     type="text" 
-                    placeholder="Search task registry..." 
+                    placeholder="Search all columns (e.g. 13-dec, EK652, A350, vol:>30000)..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-11 pr-4 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs sm:text-sm font-semibold tracking-wide focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all text-on-surface"
+                    className="w-full pl-11 pr-20 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs sm:text-sm font-semibold tracking-wide focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all text-on-surface"
                 />
+                <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                  {searchTerm && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchTerm('');
+                        searchInputRef.current?.focus();
+                      }}
+                      className="p-1.5 rounded-lg text-on-surface-dim hover:text-error hover:bg-error/10 transition-colors cursor-pointer"
+                      title="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowSearchHelp(prev => !prev)}
+                    className={`p-1.5 rounded-lg transition-colors cursor-pointer ${showSearchHelp ? 'text-primary bg-primary/10' : 'text-on-surface-dim hover:text-primary hover:bg-primary/10'}`}
+                    title="Search filter tips"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {showSearchHelp && (
+                  <div className="absolute right-0 top-full mt-2 w-80 bg-surface-lowest border border-outline rounded-2xl shadow-premium p-4 z-50 animate-in fade-in slide-in-from-top-1">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] font-black uppercase tracking-widest text-primary">Smart Archive Search</span>
+                      <button type="button" onClick={() => setShowSearchHelp(false)} className="text-on-surface-dim hover:text-on-surface cursor-pointer">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-on-surface-dim mb-3 leading-relaxed">
+                      Searches every column (dates, airlines, flight no, reg, aircraft type, equipment, stand, pit, ticket, crew, timings, remarks, volume).
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {['13-dec', 'cat:DOM', 'eq:RF-04', 'vol:>30000', 'stand:12', '-VOID', 'A350'].map(ex => (
+                        <button
+                          key={ex}
+                          type="button"
+                          onClick={() => {
+                            setSearchTerm(prev => prev.trim() ? `${prev.trim()} ${ex}` : ex);
+                            setShowSearchHelp(false);
+                            searchInputRef.current?.focus();
+                          }}
+                          className="px-2 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/20 text-[10px] font-mono font-bold transition-colors cursor-pointer"
+                        >
+                          {ex}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
              </div>
              <button 
                  onClick={() => setShowFilters(!showFilters)}
@@ -944,13 +1227,53 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
         </div>
       </div>
 
+      {/* Active parsed smart search chips */}
+      {parsedQuery.chips.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 -mt-6 animate-in fade-in duration-200">
+          <span className="text-[10px] font-black uppercase tracking-widest text-on-surface-dim opacity-60">Active Filters:</span>
+          {parsedQuery.chips.map(chip => (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => {
+                const updated = searchTerm
+                  .replace(chip.rawToken, '')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                setSearchTerm(updated);
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition-all cursor-pointer hover:opacity-80 ${
+                chip.kind === 'negate'
+                  ? 'bg-error/10 text-error border-error/25'
+                  : chip.kind === 'date'
+                  ? 'bg-primary/15 text-primary border-primary/30'
+                  : chip.kind === 'volume'
+                  ? 'bg-warning/15 text-warning border-warning/30'
+                  : 'bg-surface-dim text-on-surface border-outline'
+              }`}
+              title="Click to remove filter"
+            >
+              <span>{chip.label}</span>
+              <X className="w-3 h-3" />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setSearchTerm('')}
+            className="text-[10px] font-black uppercase tracking-widest text-error hover:underline ml-1 cursor-pointer"
+          >
+            Clear All
+          </button>
+        </div>
+      )}
+
       {/* Log Type Filter Tabs (squircle dynamic sliding indicator supporting Shipments) */}
       <div
         ref={tabPill.containerRef}
-        className="bg-surface-dim p-1.5 rounded-2xl border border-outline relative flex items-center gap-0.5 w-full overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0"
+        className="bg-surface-dim p-1 rounded-xl border border-outline relative flex items-center gap-0.5 w-full overflow-x-auto no-scrollbar shadow-inner max-w-fit mx-auto md:mx-0"
       >
         <div
-          className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
+          className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
           style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
         />
         {[
@@ -976,7 +1299,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 setFilterStation('ALL');
                 setActiveTooltip(tab.label);
               }}
-              className={`w-[46px] md:w-auto md:px-4 flex-shrink-0 flex items-center justify-center py-2.5 md:py-3 rounded-xl text-[11px] lg:text-xs font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 active:scale-95 whitespace-nowrap cursor-pointer ${
+              className={`w-[46px] md:w-auto md:px-4 flex-shrink-0 flex items-center justify-center py-2.5 md:py-3 rounded-lg text-[11px] lg:text-xs font-bold uppercase tracking-wider relative z-10 transition-colors duration-300 active:scale-95 whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'text-white'
                   : 'text-on-surface-dim opacity-80 hover:text-on-surface hover:opacity-100'
@@ -1280,21 +1603,21 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                             className={`hover:bg-primary/[0.03] transition-colors cursor-pointer ${isExp ? 'bg-primary/[0.04]' : ''}`}
                           >
                             <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                              {formatOperationalDate(rec.date)}
+                              <HighlightMatch text={formatOperationalDate(rec.date)} tokens={highlightTokens} />
                             </td>
                             <td className="px-5 lg:px-6 py-4 text-sm lg:text-base font-bold text-on-surface uppercase">
-                              {rec.vesselName}
+                              <HighlightMatch text={rec.vesselName} tokens={highlightTokens} />
                             </td>
                             <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary font-mono">
-                              {rec.shipmentNo}
+                              <HighlightMatch text={rec.shipmentNo} tokens={highlightTokens} />
                             </td>
                             <td className="px-5 lg:px-6 py-4">
                               <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase bg-primary/15 text-primary">
-                                {rec.product}
+                                <HighlightMatch text={rec.product} tokens={highlightTokens} />
                               </span>
                             </td>
                             <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-semibold text-on-surface">
-                              {rec.tanksLabel}
+                              <HighlightMatch text={rec.tanksLabel} tokens={highlightTokens} />
                             </td>
                             <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                               {volLiters > 0 ? `${volLiters.toLocaleString()} L` : '-'}
@@ -1399,17 +1722,17 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'FLIGHT' && (
                             <>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary uppercase tracking-wide">
-                                  {log.co || log.airline || 'N/A'}
+                                  <HighlightMatch text={log.co || log.airline || 'N/A'} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4">
                                   <div className="text-sm lg:text-base font-extrabold text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors">
-                                      {log.flightNumber}
+                                      <HighlightMatch text={log.flightNumber} tokens={highlightTokens} />
                                   </div>
                                   {log.route && (
-                                      <div className="text-[11px] font-semibold text-on-surface-dim opacity-60 uppercase tracking-wider mt-0.5">{log.route}</div>
+                                      <div className="text-[11px] font-semibold text-on-surface-dim opacity-60 uppercase tracking-wider mt-0.5"><HighlightMatch text={log.route} tokens={highlightTokens} /></div>
                                   )}
                               </td>
                               <td className="px-5 lg:px-6 py-4">
@@ -1438,11 +1761,11 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                   })()}
                               </td>
                               <td className="px-5 lg:px-6 py-4">
-                                  <div className="text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">{log.aircraftReg}</div>
-                                  <div className="text-[11px] font-semibold text-on-surface-dim opacity-50 uppercase tracking-wider mt-0.5">{log.aircraftType}</div>
+                                  <div className="text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide"><HighlightMatch text={log.aircraftReg} tokens={highlightTokens} /></div>
+                                  <div className="text-[11px] font-semibold text-on-surface-dim opacity-50 uppercase tracking-wider mt-0.5"><HighlightMatch text={log.aircraftType} tokens={highlightTokens} /></div>
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
-                                  {log.vehicleId}
+                                  <HighlightMatch text={log.vehicleId} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
                                   {(log.volume || 0).toLocaleString()}
@@ -1457,22 +1780,22 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'SEAPLANE' && (
                             <>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-primary uppercase tracking-wide">
-                                  {customerName}
+                                  <HighlightMatch text={customerName} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
-                                  {pumpId}
+                                  <HighlightMatch text={pumpId} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
-                                  {(log.volume || 0).toLocaleString()}
+                                  <HighlightMatch text={(log.volume || 0).toLocaleString()} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase">
-                                  {officerName}
+                                  <HighlightMatch text={officerName} tokens={highlightTokens} />
                               </td>
                             </>
                           )}
@@ -1481,19 +1804,19 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'FILLING_STATION' && (
                             <>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
-                                  {groundData.station}
+                                  <HighlightMatch text={groundData.station} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim uppercase tracking-wide">
-                                  {groundData.fuelType}
+                                  <HighlightMatch text={groundData.fuelType} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
-                                  {log.aircraftReg}
+                                  <HighlightMatch text={log.aircraftReg} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
-                                  {(log.volume || 0).toLocaleString()}
+                                  <HighlightMatch text={(log.volume || 0).toLocaleString()} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
@@ -1505,25 +1828,25 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'MARINE' && (
                             <>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-sm lg:text-base font-extrabold text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors">
-                                  {marineData.vesselName || log.operatorName || 'N/A'}
+                                  <HighlightMatch text={marineData.vesselName || log.operatorName || 'N/A'} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
-                                  {log.vehicleId || 'N/A'}
+                                  <HighlightMatch text={log.vehicleId || 'N/A'} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
-                                  {(log.volume || 0).toLocaleString()}
+                                  <HighlightMatch text={(log.volume || 0).toLocaleString()} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-left font-mono">
                                   {renderTicketCell(log.deliveryNumber)}
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase">
-                                  {officerName}
+                                  <HighlightMatch text={officerName} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide uppercase font-mono">
-                                  {log.tacticalOperator || 'N/A'}
+                                  <HighlightMatch text={log.tacticalOperator || 'N/A'} tokens={highlightTokens} />
                               </td>
                             </>
                           )}
@@ -1532,16 +1855,16 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'BRIDGING' && (
                             <>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
-                                  {log.aircraftReg /* sourceTankId */}
+                                  <HighlightMatch text={log.aircraftReg /* sourceTankId */} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-xs lg:text-sm font-bold text-on-surface tracking-wide font-mono">
-                                  {log.vehicleId}
+                                  <HighlightMatch text={log.vehicleId} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono">
-                                  {(log.volume || 0).toLocaleString()}
+                                  <HighlightMatch text={(log.volume || 0).toLocaleString()} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 lg:px-6 py-4 text-left text-xs lg:text-sm font-bold text-on-surface-dim font-mono">
                                   {log.timestampStart ? formatTime(log.timestampStart) : '--:--'} / {log.timestampFinalEnd ? formatTime(log.timestampFinalEnd) : '--:--'}
@@ -1553,13 +1876,13 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                           {selectedLogType === 'TOTALIZER_READINGS' && (
                             <>
                               <td className="px-5 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
-                                  {getDisplayOperationalDate(log)}
+                                  <HighlightMatch text={getDisplayOperationalDate(log)} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase tracking-wide">
-                                  {log.airline || log.flightNumber || log.co || 'N/A'}
+                                  <HighlightMatch text={log.airline || log.flightNumber || log.co || 'N/A'} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 py-4 text-xs lg:text-sm font-bold text-primary font-mono uppercase">
-                                  {log.vehicleId || 'N/A'}
+                                  <HighlightMatch text={log.vehicleId || 'N/A'} tokens={highlightTokens} />
                               </td>
                               <td className="px-5 py-4 text-right text-xs lg:text-sm font-bold text-on-surface font-mono">
                                   {log.meterOpen !== undefined && log.meterOpen !== null ? log.meterOpen.toLocaleString() : 'N/A'}

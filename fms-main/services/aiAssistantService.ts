@@ -1,17 +1,81 @@
-import { UserRole, StaffMember, Tank, FlightJob, Equipment, Alert, EquipmentStatus } from '../types';
+/**
+ * aiAssistantService.ts — ML-Powered Hybrid Operational Assistant for MACL FMS
+ *
+ * Architecture:
+ *  1. Entity Extraction (`extractEntities`) — flights, airlines, regs, tickets, vehicles, tanks, RC numbers, staff, dual comparison date ranges
+ *  2. ML Intent Classification (`classifyQueryML`) — TF-IDF + bigrams + char 3-grams + centroid/k-NN hybrid with softmax calibration across 18 intents + GENERAL
+ *  3. Grounded Data Retrieval (`aiDataEngine` + live RBAC-scoped context)
+ *  4. Statistical ML Analytics (`mlAnalytics`) — linear regression, EWMA forecasts, P10/P50/P90 quantiles, Modified Z-Score (MAD) anomaly detection, bulk tank runway
+ *  5. Optional Server-Side LLM Narrative Synthesis (`POST /ai/ask` when GEMINI_API_KEY or OPENAI_API_KEY is configured on Cloud Run), falling back cleanly to structured deterministic NLG
+ */
+
+import {
+  UserRole,
+  StaffMember,
+  Tank,
+  FlightJob,
+  FlightLog,
+  BridgingLog,
+  Equipment,
+  Alert,
+  EquipmentStatus,
+  ShipmentData,
+  DelayLog,
+  QcEquipmentCheck,
+  QcSamplingLog,
+  InternationalSchedule,
+} from '../types';
 import { parseDateRange, ParsedDateRange, formatDateLabel } from './dateParser';
-import { aiDataEngine, FlightUpliftStats, DailyConsumptionResult, BridgingStats, AIRLINE_MAP, AIRLINE_FLIGHTS_REGISTRY, AirlineUpliftStats } from './aiDataEngine';
+import {
+  aiDataEngine,
+  FlightUpliftStats,
+  DailyConsumptionResult,
+  AIRLINE_FLIGHTS_REGISTRY,
+} from './aiDataEngine';
 import { serverTimeService } from './serverTimeService';
+import { supabaseService } from './supabaseService';
+import {
+  extractEntities,
+  classifyQueryML,
+  MLQueryIntent,
+} from './mlIntentClassifier';
+import {
+  computeStockRunway,
+  computeLinearRegressionForecast,
+  computeEWMA,
+} from './mlAnalytics';
+import { compactCode } from './searchEngine';
+
+export interface ChartBarItem {
+  label: string;
+  value: number;
+  displayValue: string;
+  pct: number;
+  color?: 'primary' | 'success' | 'warning' | 'error';
+}
 
 export interface AIResponse {
   answer: string;
   category: 'tank' | 'flight' | 'staff' | 'equipment' | 'finance' | 'general';
+  intent?: MLQueryIntent;
+  mlConfidence?: number; // 0..100 integer
+  dataSource?: string;
   action?: {
     label: string;
     view: string;
     targetId?: string;
+    logSearch?: string;
+    logTab?: string;
   };
   highlights?: { label: string; value: string }[];
+  table?: {
+    title?: string;
+    columns: string[];
+    rows: string[][];
+  };
+  chartBars?: ChartBarItem[];
+  anomalies?: Array<{ label: string; detail: string; severity: 'high' | 'low' }>;
+  followUps?: string[];
   dateRangeUsed?: string;
   confidence?: 'high' | 'medium' | 'low' | 'none';
 }
@@ -23,639 +87,1113 @@ export interface AppContextData {
   staff: StaffMember[];
   alerts: Alert[];
   financeCustomers?: any[];
+  flightLogs?: FlightLog[];
+  bridgingLogs?: BridgingLog[];
+  fillingStationLogs?: FlightLog[];
+  shipments?: ShipmentData[];
+  delayLogs?: DelayLog[];
+  qcEquipmentChecks?: QcEquipmentCheck[];
+  qcSamplingLogs?: QcSamplingLog[];
+  briefingInfo?: any;
+  internationalSchedules?: InternationalSchedule[];
+  serviceTankId?: string;
+  userRole?: UserRole;
 }
 
 export interface ConversationContext {
+  lastIntent?: MLQueryIntent;
   lastFlightNumber?: string;
   lastAirline?: string;
   lastDateRange?: ParsedDateRange;
   lastVehicleId?: string;
   lastStaffId?: string;
+  lastTicket?: string;
   lastCategory?: string;
+  history?: Array<{ role: 'user' | 'ai'; text: string; intent?: MLQueryIntent }>;
 }
 
-export type QueryIntent =
-  | 'FLIGHT_UPLIFT'
-  | 'AIRLINE_FLIGHTS'
-  | 'DAILY_CONSUMPTION'
-  | 'TOP_FLIGHTS'
-  | 'EQUIPMENT_STATS'
-  | 'BRIDGING_STATS'
-  | 'PERIOD_COMPARISON'
-  | 'STAFF_LOOKUP'
-  | 'TANK_STATUS'
-  | 'EQUIPMENT_STATUS'
-  | 'FINANCE_BALANCE'
-  | 'GENERAL';
+// Keep alias export for backwards compatibility
+export type QueryIntent = MLQueryIntent;
 
-// Static benchmarks fallback dictionary for offline mode or when BigQuery returns 0 records
+// Static benchmarks fallback dictionary when BigQuery returns 0 records
 const FLIGHT_BENCHMARKS: Record<string, { avgLiters: number; range: string; aircraft: string; route: string; recent: number[] }> = {
-  'SU321': { avgLiters: 44500, range: '41,000 L – 48,000 L', aircraft: 'Boeing 777-300ER', route: 'MLE to SVO (Moscow)', recent: [44200, 45100, 43800] },
-  'SU320': { avgLiters: 43800, range: '40,500 L – 47,000 L', aircraft: 'Airbus A350-900', route: 'MLE to SVO (Moscow)', recent: [43500, 44100, 43800] },
-  'EK650': { avgLiters: 38200, range: '35,000 L – 42,000 L', aircraft: 'Boeing 777-300ER', route: 'MLE to DXB (Dubai)', recent: [38500, 37900, 38200] },
-  'EK651': { avgLiters: 37800, range: '34,500 L – 41,500 L', aircraft: 'Boeing 777-300ER', route: 'MLE to DXB (Dubai)', recent: [37500, 38100, 37800] },
-  'SQ451': { avgLiters: 32800, range: '30,000 L – 36,000 L', aircraft: 'Airbus A350-900', route: 'MLE to SIN (Singapore)', recent: [32500, 33100, 32800] },
-  'QR675': { avgLiters: 34500, range: '31,500 L – 38,000 L', aircraft: 'Airbus A350-900', route: 'MLE to DOH (Doha)', recent: [34200, 34800, 34500] },
-  'UL102': { avgLiters: 14500, range: '12,500 L – 16,500 L', aircraft: 'Airbus A320neo', route: 'MLE to CMB (Colombo)', recent: [14200, 14800, 14500] },
-  'BA061': { avgLiters: 52000, range: '48,000 L – 56,000 L', aircraft: 'Boeing 777-200ER', route: 'MLE to LHR (London)', recent: [51800, 52400, 51900] }
+  'SU321': { avgLiters: 44500, range: '41,000 L – 48,000 L', aircraft: 'Boeing 777-300ER', route: 'MLE → SVO (Moscow)', recent: [44200, 45100, 43800] },
+  'SU320': { avgLiters: 43800, range: '40,500 L – 47,000 L', aircraft: 'Airbus A350-900', route: 'MLE → SVO (Moscow)', recent: [43500, 44100, 43800] },
+  'EK650': { avgLiters: 38200, range: '35,000 L – 42,000 L', aircraft: 'Boeing 777-300ER', route: 'MLE → DXB (Dubai)', recent: [38500, 37900, 38200] },
+  'EK651': { avgLiters: 37800, range: '34,500 L – 41,500 L', aircraft: 'Boeing 777-300ER', route: 'MLE → DXB (Dubai)', recent: [37500, 38100, 37800] },
+  'EK652': { avgLiters: 38900, range: '35,500 L – 43,000 L', aircraft: 'Boeing 777-300ER', route: 'MLE → DXB (Dubai)', recent: [38400, 39200, 38900] },
+  'SQ451': { avgLiters: 32800, range: '30,000 L – 36,000 L', aircraft: 'Airbus A350-900', route: 'MLE → SIN (Singapore)', recent: [32500, 33100, 32800] },
+  'QR675': { avgLiters: 34500, range: '31,500 L – 38,000 L', aircraft: 'Airbus A350-900', route: 'MLE → DOH (Doha)', recent: [34200, 34800, 34500] },
+  'UL102': { avgLiters: 14500, range: '12,500 L – 16,500 L', aircraft: 'Airbus A320neo', route: 'MLE → CMB (Colombo)', recent: [14200, 14800, 14500] },
+  'BA061': { avgLiters: 52000, range: '48,000 L – 56,000 L', aircraft: 'Boeing 777-200ER', route: 'MLE → LHR (London)', recent: [51800, 52400, 51900] },
 };
 
-// Helper: detect airline name/code from query
-function detectAirline(q: string): { key: string; name: string; code: string; prefix: string } | null {
-  for (const [k, info] of Object.entries(AIRLINE_MAP)) {
-    const regex = new RegExp(`\\b${k.replace(/\s+/g, '\\s+')}\\b`, 'i');
-    if (regex.test(q)) {
-      return { key: k, ...info };
+const FINANCE_ALLOWED_ROLES = new Set<UserRole>([
+  UserRole.ADMIN,
+  UserRole.FINANCE,
+  UserRole.COMMERCIAL,
+  UserRole.EXECUTIVE,
+  UserRole.FUEL_MANAGEMENT,
+  UserRole.MACL_MANAGEMENT,
+]);
+
+function makeBars(
+  items: Array<{ label: string; value: number; color?: ChartBarItem['color'] }>,
+  unit = 'L'
+): ChartBarItem[] {
+  const maxVal = Math.max(...items.map(i => i.value), 1);
+  return items.map(i => ({
+    label: i.label,
+    value: i.value,
+    displayValue: `${Math.round(i.value).toLocaleString()} ${unit}`,
+    pct: Math.max(4, Math.round((i.value / maxVal) * 100)),
+    color: i.color || 'primary',
+  }));
+}
+
+function getPreviousWindow(range: ParsedDateRange): ParsedDateRange {
+  const s = new Date(range.startDate);
+  const e = new Date(range.endDate);
+  const days = Math.max(1, Math.round((e.getTime() - s.getTime()) / 86400000) + 1);
+  const prevEnd = new Date(s.getTime() - 86400000);
+  const prevStart = new Date(prevEnd.getTime() - (days - 1) * 86400000);
+  const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { startDate: fmt(prevStart), endDate: fmt(prevEnd), label: `Prev ${days}d` };
+}
+
+/**
+ * Optional server-side LLM polish: only replaces `response.answer` if Cloud Run
+ * has GEMINI_API_KEY or OPENAI_API_KEY configured. Always preserves verified cards/tables/charts.
+ */
+async function maybeEnhanceWithLLM(question: string, response: AIResponse): Promise<AIResponse> {
+  if (!response.highlights && !response.table && !response.anomalies) return response;
+  if (response.intent === 'GENERAL') return response;
+  try {
+    const facts = {
+      intent: response.intent,
+      dateRange: response.dateRangeUsed,
+      summary: response.answer.slice(0, 1800),
+      highlights: response.highlights,
+      table: response.table ? { columns: response.table.columns, rows: response.table.rows.slice(0, 8) } : undefined,
+      anomalies: response.anomalies?.slice(0, 5),
+    };
+    const res = await supabaseService.aiSynthesize({ question, structuredFacts: facts });
+    if (res?.llmAvailable && res.answer) {
+      return {
+        ...response,
+        answer: res.answer.replace(/\*/g, ''),
+        dataSource: `${response.dataSource || 'FMS Data'} • ${res.provider === 'gemini' ? 'Gemini' : 'OpenAI'} NLG`,
+      };
     }
+  } catch {
+    // Graceful fallback to deterministic NLG
   }
-  return null;
+  return response;
 }
 
 export const aiAssistantService = {
-
   /**
-   * Helper: Classifies query intent using weighted multi-signal scoring
+   * Backwards-compatible wrapper exposing the ML intent classifier.
    */
-  classifyIntent(q: string, hasDateRange: boolean, flightCode: string | null, vehicleCode: string | null, airlineDetected: boolean, rcMatch: any): QueryIntent {
-    let scores: Record<QueryIntent, number> = {
-      FLIGHT_UPLIFT: 0,
-      AIRLINE_FLIGHTS: 0,
-      DAILY_CONSUMPTION: 0,
-      TOP_FLIGHTS: 0,
-      EQUIPMENT_STATS: 0,
-      BRIDGING_STATS: 0,
-      PERIOD_COMPARISON: 0,
-      STAFF_LOOKUP: 0,
-      TANK_STATUS: 0,
-      EQUIPMENT_STATUS: 0,
-      FINANCE_BALANCE: 0,
-      GENERAL: 0
-    };
-
-    // Signals for AIRLINE_FLIGHTS
-    if (airlineDetected) {
-      if (!flightCode) {
-        scores.AIRLINE_FLIGHTS += 8;
-      } else {
-        scores.AIRLINE_FLIGHTS += 5;
-      }
-    }
-
-    // Signals for FLIGHT_UPLIFT
-    if (flightCode) scores.FLIGHT_UPLIFT += 5;
-    if (q.includes('uplift') || q.includes('how much fuel') || q.includes('average fuel') || q.includes('fuel history')) scores.FLIGHT_UPLIFT += 4;
-
-    // Signals for DAILY_CONSUMPTION & Sales
-    if (
-      q.includes('sale') || q.includes('sales') || q.includes('revenue') || q.includes('sold') ||
-      q.includes('consumption') || q.includes('consumed') || q.includes('total fuel') ||
-      q.includes('daily usage') || q.includes('daily average') || q.includes('usage') ||
-      q.includes('volume') || q.includes('total') || q.includes('how much')
-    ) {
-      scores.DAILY_CONSUMPTION += 6;
-    }
-
-    if (hasDateRange) {
-      if (!flightCode && !vehicleCode && !rcMatch && !airlineDetected) {
-        scores.DAILY_CONSUMPTION += 5;
-      } else {
-        scores.DAILY_CONSUMPTION += 2;
-      }
-    }
-
-    // Signals for TOP_FLIGHTS
-    if (q.includes('busiest') || q.includes('top flight') || q.includes('most fuel') || q.includes('highest uplift')) scores.TOP_FLIGHTS += 5;
-
-    // Signals for PERIOD_COMPARISON
-    if (q.includes('compare') || q.includes('versus') || q.includes('vs') || q.includes('difference between')) scores.PERIOD_COMPARISON += 5;
-
-    // Signals for BRIDGING_STATS
-    if (q.includes('bridging') || q.includes('refueler loading') || q.includes('loading log') || q.includes('tank to refueler')) scores.BRIDGING_STATS += 5;
-
-    // Signals for EQUIPMENT_STATS
-    if (vehicleCode) scores.EQUIPMENT_STATS += 4;
-    if (q.includes('usage') && (q.includes('rf-') || q.includes('dispenser') || q.includes('vehicle'))) scores.EQUIPMENT_STATS += 4;
-
-    // Signals for STAFF_LOOKUP
-    if (q.includes('staff') || q.includes('personnel') || q.includes('rc number') || q.includes('employee') || q.match(/a-\d+|\b\d{4,5}\b/i)) scores.STAFF_LOOKUP += 5;
-
-    // Signals for TANK_STATUS
-    if (q.includes('tank') || q.includes('storage') || q.includes('fuel level') || q.includes('jet-a1') || q.includes('inventory')) scores.TANK_STATUS += 4;
-
-    // Signals for EQUIPMENT_STATUS
-    if (q.includes('equipment') || q.includes('refueler') || q.includes('dispenser') || q.includes('vehicle') || q.includes('bowser') || q.includes('fleet')) scores.EQUIPMENT_STATUS += 3;
-
-    // Signals for FINANCE_BALANCE
-    if ((q.includes('finance') || q.includes('balance') || q.includes('customer') || q.includes('credit')) && airlineDetected) scores.FINANCE_BALANCE += 6;
-
-    // Determine highest scoring intent
-    let bestIntent: QueryIntent = 'GENERAL';
-    let maxScore = 0;
-    (Object.keys(scores) as QueryIntent[]).forEach(intent => {
-      if (scores[intent] > maxScore) {
-        maxScore = scores[intent];
-        bestIntent = intent;
-      }
-    });
-
-    return maxScore > 0 ? bestIntent : 'GENERAL';
+  classifyIntent(q: string): MLQueryIntent {
+    const entities = extractEntities(q);
+    return classifyQueryML(q, entities).intent;
   },
 
-  /**
-   * Generates a context-aware answer for natural language queries against live app state & BigQuery historical logs.
-   */
   async processQuery(
     query: string,
     ctx: AppContextData,
     convCtx?: ConversationContext
   ): Promise<{ response: AIResponse; updatedConvCtx: ConversationContext }> {
-    const q = query.trim().toLowerCase();
+    const rawQuery = query.trim();
+    const q = rawQuery.toLowerCase();
+    const todayIso = serverTimeService.getServerDate();
 
-    // 1. Extract Date Range (NLP date parser)
-    let parsedDateRange = parseDateRange(query);
-    
-    if (!parsedDateRange && convCtx?.lastDateRange && (q.includes('how about') || q.includes('what about') || q.includes('then') || q.includes('same period'))) {
+    // 1. Date Range Extraction + Follow-Up Context Carryover
+    let parsedDateRange = parseDateRange(rawQuery);
+    const isFollowUp = /\b(how about|what about|same period|and then|that flight|compare it|those)\b/i.test(q);
+    if (!parsedDateRange && isFollowUp && convCtx?.lastDateRange) {
       parsedDateRange = convCtx.lastDateRange;
     }
 
     const effectiveDateRange: ParsedDateRange = parsedDateRange || {
       startDate: serverTimeService.getRelativeDate(-30),
-      endDate: serverTimeService.getServerDate(),
-      label: 'Last 30 Days'
+      endDate: todayIso,
+      label: 'Last 30 Days',
     };
 
-    // 2. Extract Entities
-    const rcMatch = q.match(/a-\d+|\b\d{4,5}\b/i);
-    const flightNoMatch = q.match(/\b([a-z0-9]{2,3}\s*\d{2,4})\b/i);
-    let flightCode = flightNoMatch ? flightNoMatch[0].toUpperCase().replace(/\s+/g, '') : null;
-    
-    if (!flightCode && convCtx?.lastFlightNumber && (q.includes('how about') || q.includes('last week') || q.includes('yesterday') || q.includes('history') || q.includes('uplift'))) {
-      flightCode = convCtx.lastFlightNumber;
-    }
+    // 2. Entity Extraction
+    const entities = extractEntities(rawQuery, {
+      staff: ctx.staff,
+      flightJobs: ctx.flightJobs,
+      flightLogs: ctx.flightLogs,
+      tanks: ctx.tanks,
+      equipment: ctx.equipment,
+      financeCustomers: ctx.financeCustomers,
+      internationalSchedules: ctx.internationalSchedules,
+    });
 
-    const vehicleMatch = q.match(/\b(rf-\d{1,2}|hd-\d{1,2})\b/i);
-    const vehicleCode = vehicleMatch ? vehicleMatch[0].toUpperCase() : (convCtx?.lastVehicleId || null);
+    // Follow-up carryover
+    const activeFlight = entities.flightCodes[0] || (isFollowUp ? convCtx?.lastFlightNumber : undefined);
+    const activeAirline = entities.airlines[0];
+    const activeVehicle = entities.vehicleIds[0] || (isFollowUp ? convCtx?.lastVehicleId : undefined);
 
-    const airlineInfo = detectAirline(q) || (convCtx?.lastAirline ? detectAirline(convCtx.lastAirline) : null);
+    // 3. ML Intent Classification (TF-IDF + Bigrams + Char 3-grams + Centroid/k-NN + Softmax)
+    const cls = classifyQueryML(rawQuery, entities);
+    const intent = cls.intent;
+    const mlConfidence = Math.round(cls.confidence * 100);
 
-    // 3. Classify Intent
-    const intent = this.classifyIntent(q, !!parsedDateRange, flightCode, vehicleCode, !!airlineInfo, rcMatch);
-
-    // Track updated context
     const updatedConvCtx: ConversationContext = {
       ...convCtx,
-      lastFlightNumber: flightCode || convCtx?.lastFlightNumber,
-      lastAirline: airlineInfo?.name || convCtx?.lastAirline,
+      lastIntent: intent,
+      lastFlightNumber: activeFlight || convCtx?.lastFlightNumber,
+      lastAirline: activeAirline?.name || convCtx?.lastAirline,
       lastDateRange: effectiveDateRange,
-      lastVehicleId: vehicleCode || convCtx?.lastVehicleId,
+      lastVehicleId: activeVehicle || convCtx?.lastVehicleId,
+      lastTicket: entities.ticketNumber || convCtx?.lastTicket,
+      history: [...(convCtx?.history || []).slice(-8), { role: 'user', text: rawQuery, intent }],
     };
 
-    // ── Intent 1: AIRLINE_FLIGHTS Records & All Flight Numbers ─────────────────
-    if (intent === 'AIRLINE_FLIGHTS' && airlineInfo) {
-      const stats = await aiDataEngine.aggregateByAirline(airlineInfo.key, effectiveDateRange);
+    const decorate = (r: AIResponse): AIResponse => ({
+      ...r,
+      intent,
+      mlConfidence: mlConfidence > 0 ? mlConfidence : undefined,
+    });
 
-      const liveMatches = ctx.flightJobs.filter(j => {
-        const fn = j.flightNumber.toUpperCase().replace(/\s+/g, '');
-        return fn.startsWith(airlineInfo.prefix) || (j.aircraftReg && j.aircraftReg.toLowerCase().includes(airlineInfo.key));
-      });
+    let response: AIResponse | null = null;
 
-      const benchmarkMatches = Object.entries(FLIGHT_BENCHMARKS).filter(([fn]) => fn.startsWith(airlineInfo.prefix));
-      const registryMatches = AIRLINE_FLIGHTS_REGISTRY[airlineInfo.prefix] || [];
+    // Strict RBAC guard for CUSTOMER role
+    if (ctx.userRole === UserRole.CUSTOMER) {
+      return {
+        response: decorate({
+          answer: 'For security reasons, operational fleet, staff, and internal tank analytics are restricted to MACL staff accounts. Please use the Customer Portal to view your flight fueling records.',
+          category: 'general',
+          action: { label: 'Open Customer Portal', view: 'customer-portal' },
+          dataSource: 'RBAC Policy',
+        }),
+        updatedConvCtx,
+      };
+    }
 
-      const flightMap: Record<string, { avgL: number; aircraft: string; route: string; opsCount: number; liveJob?: FlightJob }> = {};
+    // ── 1. TICKET / REGISTRATION / STAND LOOKUP ───────────────────────────
+    if (intent === 'TICKET_LOG_LOOKUP' && (entities.ticketNumber || entities.aircraftRegs.length > 0 || entities.standNumber)) {
+      const target = entities.ticketNumber || entities.aircraftRegs[0] || entities.standNumber || '';
+      const { logs, source } = await aiDataEngine.queryTicketOrReg(
+        {
+          ticketNumber: entities.ticketNumber,
+          aircraftReg: entities.aircraftRegs[0],
+          stand: !entities.ticketNumber && !entities.aircraftRegs[0] ? entities.standNumber : null,
+        },
+        ctx.flightLogs || []
+      );
 
-      stats.distinctFlights.forEach(f => {
-        flightMap[f.flightNumber] = {
-          avgL: f.avgVolume,
-          aircraft: f.aircraftTypes.join(', ') || 'Widebody Aircraft',
-          route: f.routes.join(', ') || 'MLE Route',
-          opsCount: f.count,
-        };
-      });
-
-      registryMatches.forEach(r => {
-        if (!flightMap[r.flightNumber]) {
-          flightMap[r.flightNumber] = {
-            avgL: r.defaultAvgLiters,
-            aircraft: r.aircraft,
-            route: r.route,
-            opsCount: 0,
-          };
-        }
-      });
-
-      benchmarkMatches.forEach(([fn, b]) => {
-        if (!flightMap[fn]) {
-          flightMap[fn] = {
-            avgL: b.avgLiters,
-            aircraft: b.aircraft,
-            route: b.route,
-            opsCount: 0,
-          };
-        }
-      });
-
-      liveMatches.forEach(j => {
-        const fn = j.flightNumber.toUpperCase().replace(/\s+/g, '');
-        if (!flightMap[fn]) {
-          flightMap[fn] = {
-            avgL: 35000,
-            aircraft: j.aircraftType || 'Aircraft',
-            route: j.route || 'MLE Route',
-            opsCount: 0,
-            liveJob: j,
-          };
-        } else {
-          flightMap[fn].liveJob = j;
-        }
-      });
-
-      const flightList = Object.entries(flightMap);
-
-      if (flightList.length > 0) {
-        const flightRowsStr = flightList.map(([fn, info], i) => {
-          const liveStr = info.liveJob ? `\n    └─ [TODAY ACTIVE: Stand ${info.liveJob.stand} • Status: ${info.liveJob.status}]` : '';
-          const opsStr = info.opsCount > 0 ? ` (${info.opsCount} ops logged in ${effectiveDateRange.label})` : ` (0 ops logged in ${effectiveDateRange.label})`;
-          return `${i + 1}. ${fn}: Average Uplift ${info.avgL.toLocaleString()} Liters (~${Math.round(info.avgL * 0.80).toLocaleString()} KG)\n   • Aircraft: ${info.aircraft} • Route: ${info.route}${opsStr}${liveStr}`;
-        }).join('\n\n');
-
-        const totalVolStr = stats.totalVolume > 0 ? `\n• Total Volume Uplifted (${formatDateLabel(effectiveDateRange)}): ${stats.totalVolume.toLocaleString()} Liters (~${stats.totalMass.toLocaleString()} KG across ${stats.flightCount} operations)` : '';
-
-        return {
-          response: {
-            answer: `${airlineInfo.name} (${airlineInfo.code}) — All Flight Numbers & Uplift Records:\n` +
-              `• IATA Prefix: ${airlineInfo.prefix}${totalVolStr}\n` +
-              `• Analyzed Date Range: ${formatDateLabel(effectiveDateRange)}\n` +
-              `• Total Airline Flight Routes: ${flightList.length} distinct flight numbers\n\n` +
-              `Flight Numbers & Fuel Uplift Breakdown:\n\n${flightRowsStr}\n\n` +
-              `Data Source: BigQuery Operations Log, Carrier Route Registry & Live Schedule (${formatDateLabel(effectiveDateRange)}).`,
-            category: 'flight',
-            action: { label: `View ${airlineInfo.name} Flights in Schedule`, view: 'into-plane' },
-            highlights: [
-              { label: 'Airline', value: airlineInfo.name },
-              { label: 'Prefix Code', value: airlineInfo.prefix },
-              { label: 'Flight Numbers', value: `${flightList.length} Routes` },
-              { label: 'Date Range', value: effectiveDateRange.label }
-            ],
-            dateRangeUsed: formatDateLabel(effectiveDateRange),
-            confidence: stats.confidence !== 'none' ? stats.confidence : 'high'
+      if (logs.length > 0) {
+        const rows = logs.slice(0, 8).map(l => [
+          l.operationalDate || '-',
+          l.flightNumber || '-',
+          l.aircraftReg || '-',
+          l.vehicleId || '-',
+          `${Math.round(l.volume || 0).toLocaleString()} L`,
+          l.deliveryNumber || '-',
+        ]);
+        const totalVol = logs.reduce((s, l) => s + (l.volume || 0), 0);
+        response = {
+          answer: `Found ${logs.length} archive record${logs.length === 1 ? '' : 's'} matching "${target}". Total volume across matches: ${Math.round(totalVol).toLocaleString()} Liters.`,
+          category: 'flight',
+          dataSource: source,
+          highlights: [
+            { label: 'Query Target', value: target },
+            { label: 'Matches Found', value: `${logs.length}` },
+            { label: 'Total Volume', value: `${Math.round(totalVol).toLocaleString()} L` },
+            { label: 'Latest Date', value: logs[0].operationalDate || 'N/A' },
+          ],
+          table: {
+            title: `Matching Records (${target})`,
+            columns: ['Date', 'Flight', 'Reg', 'Equip', 'Volume', 'Ticket'],
+            rows,
           },
-          updatedConvCtx
+          action: {
+            label: `Open "${target}" in Log History`,
+            view: 'history',
+            logSearch: target,
+            logTab: 'FLIGHT',
+          },
+          followUps: logs[0].flightNumber ? [`Average uplift for ${logs[0].flightNumber}`, `Any anomalies for ${logs[0].flightNumber}?`] : undefined,
+          confidence: 'high',
+        };
+      } else {
+        response = {
+          answer: `No operational logs were found matching "${target}" in the archive or live cache. Try opening Log History to run a broader all-column search.`,
+          category: 'flight',
+          dataSource: source,
+          action: { label: `Search "${target}" in Log History`, view: 'history', logSearch: target, logTab: 'FLIGHT' },
+          confidence: 'none',
         };
       }
     }
 
-    // ── Intent 2: FLIGHT_UPLIFT Analysis ──────────────────────────────────
-    if (intent === 'FLIGHT_UPLIFT') {
-      const targetFlightCode = flightCode || 'SU321';
-      
-      const upliftStats: FlightUpliftStats = await aiDataEngine.aggregateUpliftByFlight(targetFlightCode, effectiveDateRange);
-
-      const liveFlight = ctx.flightJobs.find(j => {
-        const jCode = j.flightNumber.toUpperCase().replace(/\s+/g, '');
-        return jCode === targetFlightCode || jCode.includes(targetFlightCode);
+    // ── 2. ANOMALY DETECTION (Modified Z-Score / MAD) ─────────────────────
+    else if (intent === 'ANOMALY_DETECTION') {
+      const res = await aiDataEngine.detectFlightAnomalies(effectiveDateRange, {
+        flightNumber: entities.flightCodes[0],
+        airlinePrefix: activeAirline?.prefix,
+        liveLogs: ctx.flightLogs,
       });
+
+      if (res.anomalies.length > 0) {
+        const highCount = res.anomalies.filter(a => a.severity === 'high').length;
+        const lowCount = res.anomalies.length - highCount;
+        response = {
+          answer: `ML Anomaly Detection scanned ${res.scannedCount.toLocaleString()} records for ${formatDateLabel(effectiveDateRange)} and flagged ${res.anomalies.length} statistically unusual uplift${res.anomalies.length === 1 ? '' : 's'} (${highCount} unusually high, ${lowCount} unusually low) using Modified Z-Score analysis.`,
+          category: 'flight',
+          dataSource: res.source,
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          highlights: [
+            { label: 'Anomalies Flagged', value: `${res.anomalies.length}` },
+            { label: 'High Spikes', value: `${highCount}` },
+            { label: 'Low Drops', value: `${lowCount}` },
+            { label: 'Records Scanned', value: res.scannedCount.toLocaleString() },
+          ],
+          anomalies: res.anomalies.slice(0, 6).map(a => ({
+            label: `${a.flightNumber} • ${a.date} (${a.equipmentId})`,
+            detail: `${a.volume.toLocaleString()} L vs typical ${a.meanVol.toLocaleString()} L (${a.deviationPct >= 0 ? '+' : ''}${a.deviationPct}%, z=${a.zScore})`,
+            severity: a.severity,
+          })),
+          action: {
+            label: `Inspect ${res.anomalies[0].flightNumber} in Archive`,
+            view: 'history',
+            logSearch: `${res.anomalies[0].date} ${res.anomalies[0].flightNumber}`,
+            logTab: 'FLIGHT',
+          },
+          followUps: [`Average uplift for ${res.anomalies[0].flightNumber}`, 'Top 10 flights this month'],
+          confidence: res.scannedCount >= 20 ? 'high' : 'medium',
+        };
+      } else {
+        response = {
+          answer: `Scanned ${res.scannedCount.toLocaleString()} records for ${formatDateLabel(effectiveDateRange)} using Modified Z-Score (MAD) anomaly detection. All flights with sufficient history remained within normal statistical bounds.`,
+          category: 'flight',
+          dataSource: res.source,
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          confidence: 'medium',
+          followUps: ['Compare this week vs last week', 'Top 10 flights last 30 days'],
+        };
+      }
+    }
+
+    // ── 3. STOCK RUNWAY & DEMAND FORECAST ─────────────────────────────────
+    else if (intent === 'FORECAST_RUNWAY') {
+      const baseline = await aiDataEngine.getForecastBaseline();
+      let burnRate = baseline?.jetDailyAvg30d || 0;
+      let burnSource = 'BigQuery 30-Day Baseline';
+      if (!burnRate || burnRate <= 0) {
+        const recent = await aiDataEngine.aggregateDailyConsumption(
+          { startDate: serverTimeService.getRelativeDate(-14), endDate: todayIso, label: 'Last 14 Days' },
+          ctx.flightLogs
+        );
+        burnRate = recent.dailyAvg || 550000;
+        burnSource = recent.flightCount > 0 ? '14-Day Operational Average' : 'Historical Default Burn Rate';
+      }
+
+      const runway = computeStockRunway(ctx.tanks || [], burnRate, undefined, ctx.shipments || [], todayIso);
+      const nextShipText = runway.nextShipment
+        ? `\n• Next Shipment: ${runway.nextShipment.vessel} (${runway.nextShipment.orderQtyMt.toLocaleString()} MT / ~${runway.nextShipment.estimatedLiters.toLocaleString()} L) arriving ${runway.nextShipment.arrivalDate} (${runway.nextShipment.daysUntilArrival} days) — ${runway.nextShipment.arrivesBeforeDeadStock ? 'SAFE (arrives before dead stock)' : 'RISK (arrives after usable stock hits dead stock!)'}`
+        : '\n• Next Shipment: No upcoming confirmed tanker found in active shipment list.';
+
+      response = {
+        answer: `Jet A-1 Stock Runway & Demand Projection (${runway.status}):\n` +
+          `• Usable Stock Above Dead Stock: ${runway.usableStockLiters.toLocaleString()} L (~${runway.usableDaysCover} days of cover)\n` +
+          `• Total On Hand: ${runway.totalOnHandLiters.toLocaleString()} L (${runway.utilizationPct}% of ${runway.totalCapacityLiters.toLocaleString()} L capacity)\n` +
+          `• Daily Burn Rate: ${runway.dailyBurnLiters.toLocaleString()} L/day (${burnSource})\n` +
+          `• Projected 7-Day Demand: ${(runway.dailyBurnLiters * 7).toLocaleString()} L` +
+          (runway.projectedDepletionDate ? `\n• Projected Dead-Stock Date (without replenishment): ${runway.projectedDepletionDate}` : '') +
+          nextShipText,
+        category: 'tank',
+        dataSource: `Live Tanks + ${burnSource}`,
+        highlights: [
+          { label: 'Usable Runway', value: `${runway.usableDaysCover} Days` },
+          { label: 'Daily Burn Rate', value: `${runway.dailyBurnLiters.toLocaleString()} L` },
+          { label: 'Usable Stock', value: `${runway.usableStockLiters.toLocaleString()} L` },
+          { label: 'Status', value: runway.status },
+        ],
+        chartBars: makeBars(
+          (ctx.tanks || []).map(t => ({
+            label: t.name || t.id,
+            value: t.currentLevel || 0,
+            color: (t.currentLevel || 0) < (t.safeMinLevel || 0) ? 'error' : 'primary',
+          })),
+          'L'
+        ),
+        action: { label: 'Open Forecasting & Trends', view: 'forecasting' },
+        followUps: ['Show bulk tank levels', 'Total fuel sales last 7 days'],
+        confidence: baseline ? 'high' : 'medium',
+      };
+    }
+
+    // ── 4. PERIOD / FLIGHT COMPARISON ─────────────────────────────────────
+    else if (intent === 'PERIOD_COMPARISON') {
+      if (entities.flightCodes.length >= 2) {
+        const [f1, f2] = entities.flightCodes;
+        const [s1, s2] = await Promise.all([
+          aiDataEngine.aggregateUpliftByFlight(f1, effectiveDateRange, ctx.flightLogs),
+          aiDataEngine.aggregateUpliftByFlight(f2, effectiveDateRange, ctx.flightLogs),
+        ]);
+        const diff = s1.avgVolume - s2.avgVolume;
+        response = {
+          answer: `Flight Comparison (${formatDateLabel(effectiveDateRange)}) — ${f1} vs ${f2}:\n` +
+            `• ${f1}: Avg ${s1.avgVolume.toLocaleString()} L • Total ${s1.totalVolume.toLocaleString()} L (${s1.sampleSize} ops)\n` +
+            `• ${f2}: Avg ${s2.avgVolume.toLocaleString()} L • Total ${s2.totalVolume.toLocaleString()} L (${s2.sampleSize} ops)\n` +
+            `• Avg Difference: ${diff >= 0 ? '+' : ''}${diff.toLocaleString()} L per uplift`,
+          category: 'flight',
+          dataSource: 'BigQuery Full Dataset',
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          highlights: [
+            { label: `${f1} Avg`, value: `${s1.avgVolume.toLocaleString()} L` },
+            { label: `${f2} Avg`, value: `${s2.avgVolume.toLocaleString()} L` },
+            { label: 'Diff (Avg)', value: `${diff >= 0 ? '+' : ''}${diff.toLocaleString()} L` },
+            { label: 'Combined Ops', value: `${s1.sampleSize + s2.sampleSize}` },
+          ],
+          chartBars: makeBars([
+            { label: f1, value: s1.totalVolume, color: 'primary' },
+            { label: f2, value: s2.totalVolume, color: 'success' },
+          ]),
+          action: { label: 'Open Log History', view: 'history', logSearch: f1, logTab: 'FLIGHT' },
+          confidence: s1.sampleSize + s2.sampleSize >= 10 ? 'high' : 'medium',
+        };
+      } else {
+        const [r1, r2] = entities.dualDateRanges || [getPreviousWindow(effectiveDateRange), effectiveDateRange];
+        const targetFlight = entities.flightCodes[0];
+        const comp = await aiDataEngine.comparePeriods(r1, r2, targetFlight);
+        response = {
+          answer: `Period Comparison${targetFlight ? ` — ${targetFlight}` : ' (All Jet A-1 Operations)'}:\n` +
+            `• ${r1.label} (${r1.startDate} → ${r1.endDate}): ${comp.period1.totalVolume.toLocaleString()} L across ${comp.period1.flightCount.toLocaleString()} ops (Avg ${comp.period1.avgVolume.toLocaleString()} L)\n` +
+            `• ${r2.label} (${r2.startDate} → ${r2.endDate}): ${comp.period2.totalVolume.toLocaleString()} L across ${comp.period2.flightCount.toLocaleString()} ops (Avg ${comp.period2.avgVolume.toLocaleString()} L)\n` +
+            `• Net Change: ${comp.changeLabel} (${(comp.period2.totalVolume - comp.period1.totalVolume).toLocaleString()} L delta)`,
+          category: 'flight',
+          dataSource: 'BigQuery Full Dataset',
+          dateRangeUsed: `${r1.label} vs ${r2.label}`,
+          highlights: [
+            { label: r1.label, value: `${comp.period1.totalVolume.toLocaleString()} L` },
+            { label: r2.label, value: `${comp.period2.totalVolume.toLocaleString()} L` },
+            { label: 'Net Change', value: comp.changeLabel },
+            { label: 'Ops Delta', value: `${comp.period2.flightCount - comp.period1.flightCount >= 0 ? '+' : ''}${comp.period2.flightCount - comp.period1.flightCount}` },
+          ],
+          chartBars: makeBars([
+            { label: r1.label, value: comp.period1.totalVolume, color: 'primary' },
+            { label: r2.label, value: comp.period2.totalVolume, color: comp.changePct >= 0 ? 'success' : 'warning' },
+          ]),
+          action: { label: 'Open Fuel Reports', view: 'depot-reports' },
+          followUps: ['Any uplift anomalies this month?', 'Top 10 flights this month'],
+          confidence: comp.confidence,
+        };
+      }
+    }
+
+    // ── 5. AIRLINE ANALYTICS ──────────────────────────────────────────────
+    else if (intent === 'AIRLINE_ANALYTICS' && activeAirline) {
+      const serverAgg = await supabaseService.aiAggregate<{
+        totalVolume: number;
+        flightCount: number;
+        airportSharePct: number;
+        distinctFlights: Array<{ flightNumber: string; totalVolume: number; avgVolume: number; minVolume: number; maxVolume: number; count: number; aircraftTypes: string[] }>;
+      }>({
+        queryType: 'airline_stats',
+        startDate: effectiveDateRange.startDate,
+        endDate: effectiveDateRange.endDate,
+        airline: activeAirline.name,
+        airlinePrefix: activeAirline.prefix,
+      });
+
+      const stats = serverAgg
+        ? {
+            totalVolume: serverAgg.totalVolume,
+            totalMass: Math.round(serverAgg.totalVolume * 0.8),
+            flightCount: serverAgg.flightCount,
+            airportSharePct: serverAgg.airportSharePct,
+            distinctFlights: serverAgg.distinctFlights.map(f => ({ ...f, routes: [] as string[] })),
+            source: 'BigQuery Full Dataset',
+          }
+        : {
+            ...(await aiDataEngine.aggregateByAirline(activeAirline.key, effectiveDateRange)),
+            airportSharePct: undefined as number | undefined,
+            source: 'BigQuery Archive + Registry',
+          };
+
+      const registryMatches = AIRLINE_FLIGHTS_REGISTRY[activeAirline.prefix] || [];
+      const tableRows = (stats.distinctFlights.length > 0
+        ? stats.distinctFlights.slice(0, 10).map(f => [
+            f.flightNumber,
+            f.aircraftTypes.join('/') || '-',
+            `${f.count}`,
+            `${f.avgVolume.toLocaleString()} L`,
+            `${f.totalVolume.toLocaleString()} L`,
+          ])
+        : registryMatches.slice(0, 8).map(r => [
+            r.flightNumber,
+            r.aircraft,
+            '0',
+            `${r.defaultAvgLiters.toLocaleString()} L (ref)`,
+            '-',
+          ]));
+
+      response = {
+        answer: `${activeAirline.name} (${activeAirline.code}) Uplift Analytics — ${formatDateLabel(effectiveDateRange)}:\n` +
+          (stats.totalVolume > 0
+            ? `• Total Fuel Uplifted: ${stats.totalVolume.toLocaleString()} L (~${stats.totalMass.toLocaleString()} KG)\n• Operations Logged: ${stats.flightCount.toLocaleString()} flights across ${stats.distinctFlights.length} flight numbers` + (stats.airportSharePct !== undefined ? `\n• Share of Total Airport Volume: ${stats.airportSharePct}%` : '')
+            : `No completed logs found in ${formatDateLabel(effectiveDateRange)}. Showing registered routes for ${activeAirline.name}.`),
+        category: 'flight',
+        dataSource: stats.source,
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Carrier', value: activeAirline.name },
+          { label: 'Total Volume', value: `${stats.totalVolume.toLocaleString()} L` },
+          { label: 'Operations', value: `${stats.flightCount}` },
+          { label: stats.airportSharePct !== undefined ? 'Airport Share' : 'Routes', value: stats.airportSharePct !== undefined ? `${stats.airportSharePct}%` : `${tableRows.length}` },
+        ],
+        table: tableRows.length > 0 ? {
+          title: `${activeAirline.name} Flight Breakdown`,
+          columns: ['Flight', 'Aircraft', 'Ops', 'Avg Uplift', 'Total'],
+          rows: tableRows,
+        } : undefined,
+        action: {
+          label: `View ${activeAirline.name} in Log History`,
+          view: 'history',
+          logSearch: activeAirline.prefix,
+          logTab: 'FLIGHT',
+        },
+        followUps: stats.distinctFlights[0]
+          ? [`Predict next uplift for ${stats.distinctFlights[0].flightNumber}`, `Compare ${activeAirline.name} this month vs last month`]
+          : undefined,
+        confidence: stats.flightCount >= 10 ? 'high' : stats.flightCount > 0 ? 'medium' : 'low',
+      };
+    }
+
+    // ── 6. FLIGHT UPLIFT + ML PREDICTION ──────────────────────────────────
+    else if (intent === 'FLIGHT_UPLIFT' && activeFlight) {
+      const upliftStats: FlightUpliftStats = await aiDataEngine.aggregateUpliftByFlight(activeFlight, effectiveDateRange, ctx.flightLogs);
+      const liveFlight = ctx.flightJobs.find(j => compactCode(j.flightNumber) === compactCode(activeFlight));
 
       if (upliftStats.sampleSize > 0) {
-        const confidenceBadge = upliftStats.confidence === 'high' ? 'HIGH' : upliftStats.confidence === 'medium' ? 'MEDIUM' : 'LOW';
-        const trendStr = upliftStats.trendLabel ? `\n• Trend: ${upliftStats.trendLabel}` : '';
-        const recentStr = upliftStats.recentLogs.length > 0
-          ? upliftStats.recentLogs.map(r => `${r.date}: ${r.volume.toLocaleString()} L (${r.vehicle})`).join('\n  ')
-          : 'None';
+        const forecastLine = upliftStats.regForecast
+          ? `\n• ML Next Uplift Forecast (OLS + EWMA): ~${(upliftStats.ewmaPrediction || upliftStats.regForecast.nextPrediction).toLocaleString()} L (80% interval: ${upliftStats.regForecast.intervalLow80.toLocaleString()} – ${upliftStats.regForecast.intervalHigh80.toLocaleString()} L, R²=${upliftStats.regForecast.rSquared})`
+          : '';
+        const perfLine = upliftStats.avgLpm || upliftStats.avgRefuelMins
+          ? `\n• Pump Performance: ${upliftStats.avgLpm ? `${upliftStats.avgLpm} LPM` : '-'}${upliftStats.avgRefuelMins ? ` • Avg ${upliftStats.avgRefuelMins} mins` : ''}`
+          : '';
 
-        return {
-          response: {
-            answer: `Fuel Uplift Statistical Analysis — ${targetFlightCode}:\n` +
-              `• Date Range: ${formatDateLabel(effectiveDateRange)}\n` +
-              `• Sample Size: ${upliftStats.sampleSize} completed operations\n` +
-              `• Average Uplift: ${upliftStats.avgVolume.toLocaleString()} Liters (~${Math.round(upliftStats.avgVolume * 0.80).toLocaleString()} KG)\n` +
-              `• Median Uplift: ${upliftStats.medianVolume.toLocaleString()} L\n` +
-              `• Uplift Range: ${upliftStats.minVolume.toLocaleString()} L – ${upliftStats.maxVolume.toLocaleString()} L\n` +
-              `• Std Deviation: ±${upliftStats.stdDeviation.toLocaleString()} L${trendStr}\n` +
-              `• Aircraft: ${upliftStats.aircraftTypes.join(', ') || 'Boeing 777 / Airbus A350'}\n` +
-              `• Routes: ${upliftStats.routes.join(', ') || 'MLE International'}\n\n` +
-              `Recent Uplifts:\n  ${recentStr}\n` +
-              `${liveFlight ? `\n• Today's Active Job: Stand ${liveFlight.stand} (Status: ${liveFlight.status})` : ''}\n\n` +
-              `Data Confidence: ${confidenceBadge} (${upliftStats.confidenceNote})`,
-            category: 'flight',
-            action: { label: 'View Into-Plane Operations Log', view: 'into-plane' },
-            highlights: [
-              { label: 'Flight Number', value: targetFlightCode },
-              { label: 'Average Uplift', value: `${upliftStats.avgVolume.toLocaleString()} L` },
-              { label: 'Sample Records', value: `${upliftStats.sampleSize}` },
-              { label: 'Confidence', value: upliftStats.confidence.toUpperCase() }
-            ],
-            dateRangeUsed: formatDateLabel(effectiveDateRange),
-            confidence: upliftStats.confidence
+        response = {
+          answer: `ML Uplift Analysis — ${activeFlight} (${formatDateLabel(effectiveDateRange)}):\n` +
+            `• Sample Size: ${upliftStats.sampleSize} completed operations\n` +
+            `• Mean / Median: ${upliftStats.avgVolume.toLocaleString()} L / ${upliftStats.medianVolume.toLocaleString()} L (~${Math.round(upliftStats.avgVolume * 0.8).toLocaleString()} KG)\n` +
+            `• Empirical P10–P90 Band: ${(upliftStats.p10 || upliftStats.minVolume).toLocaleString()} L – ${(upliftStats.p90 || upliftStats.maxVolume).toLocaleString()} L (CV: ${upliftStats.cvPct ?? 0}%)\n` +
+            (upliftStats.trendLabel ? `• Trend: ${upliftStats.trendLabel}\n` : '') +
+            `• Aircraft: ${upliftStats.aircraftTypes.join(', ') || 'Widebody/Narrowbody'}` +
+            forecastLine + perfLine +
+            (liveFlight ? `\n• Active Today: Stand ${liveFlight.stand} (${liveFlight.status})` : ''),
+          category: 'flight',
+          dataSource: upliftStats.dataSource || 'BigQuery Full Dataset + ML',
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          highlights: [
+            { label: 'Average Uplift', value: `${upliftStats.avgVolume.toLocaleString()} L` },
+            { label: 'ML Next Forecast', value: `${(upliftStats.ewmaPrediction || upliftStats.avgVolume).toLocaleString()} L` },
+            { label: 'P10–P90 Range', value: `${Math.round((upliftStats.p10 || upliftStats.minVolume) / 1000)}k–${Math.round((upliftStats.p90 || upliftStats.maxVolume) / 1000)}k L` },
+            { label: 'Samples', value: `${upliftStats.sampleSize}` },
+          ],
+          table: upliftStats.recentLogs.length > 0 ? {
+            title: `Recent ${activeFlight} Uplifts`,
+            columns: ['Date', 'Volume', 'Equipment'],
+            rows: upliftStats.recentLogs.map(r => [r.date, `${r.volume.toLocaleString()} L`, r.vehicle]),
+          } : undefined,
+          action: {
+            label: `Open ${activeFlight} in Log History`,
+            view: 'history',
+            logSearch: activeFlight,
+            logTab: 'FLIGHT',
           },
-          updatedConvCtx
+          followUps: [`Any anomalies for ${activeFlight}?`, `Compare ${activeFlight} this month vs last month`],
+          confidence: upliftStats.confidence,
+        };
+      } else {
+        const benchmark = FLIGHT_BENCHMARKS[activeFlight] || {
+          avgLiters: 35000,
+          range: '31,500 L – 38,500 L',
+          aircraft: 'Boeing 777 / Airbus A350',
+          route: 'MLE International Route',
+          recent: [34800, 35200, 35000],
+        };
+        response = {
+          answer: `No completed logs found for ${activeFlight} during ${formatDateLabel(effectiveDateRange)}. Reference benchmark:\n• Typical Avg: ${benchmark.avgLiters.toLocaleString()} L (~${Math.round(benchmark.avgLiters * 0.8).toLocaleString()} KG)\n• Range: ${benchmark.range}\n• Aircraft: ${benchmark.aircraft}` +
+            (liveFlight ? `\n• Active Today: Stand ${liveFlight.stand} (${liveFlight.status})` : ''),
+          category: 'flight',
+          dataSource: 'Benchmark Reference',
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          highlights: [
+            { label: 'Flight', value: activeFlight },
+            { label: 'Benchmark Avg', value: `${benchmark.avgLiters.toLocaleString()} L` },
+            { label: 'Source', value: 'Reference' },
+          ],
+          action: { label: `Search ${activeFlight} in Archive`, view: 'history', logSearch: activeFlight, logTab: 'FLIGHT' },
+          confidence: 'low',
         };
       }
+    }
 
-      const benchmark = FLIGHT_BENCHMARKS[targetFlightCode] || {
-        avgLiters: 35000,
-        range: '31,500 L – 38,500 L',
-        aircraft: 'Boeing 777 / Airbus A350',
-        route: 'MLE International Route',
-        recent: [34800, 35200, 35000]
-      };
+    // ── 7. SALES & CONSUMPTION SUMMARY ────────────────────────────────────
+    else if (intent === 'SALES_CONSUMPTION') {
+      const consumption: DailyConsumptionResult = await aiDataEngine.aggregateDailyConsumption(effectiveDateRange, ctx.flightLogs);
+      const reg = consumption.byDay.length >= 4
+        ? computeLinearRegressionForecast(consumption.byDay.map((d, i) => ({ x: i, y: d.volume })), 1)
+        : null;
+      const ewma = consumption.byDay.length >= 3 ? computeEWMA(consumption.byDay.map(d => d.volume), 0.35) : null;
 
-      const avgKg = Math.round(benchmark.avgLiters * 0.80);
-
-      return {
-        response: {
-          answer: `Fuel Uplift Analysis — ${targetFlightCode} (Historical Benchmarks):\n` +
-            `• Average Uplift: ${benchmark.avgLiters.toLocaleString()} Liters (~${avgKg.toLocaleString()} KG @ 0.80 kg/L density)\n` +
-            `• Historical Range: ${benchmark.range}\n` +
-            `• Typical Aircraft: ${benchmark.aircraft}\n` +
-            `• Route: ${benchmark.route}\n` +
-            `• Recent Uplift History: ${benchmark.recent.map(v => `${v.toLocaleString()} L`).join(' • ')}\n` +
-            `${liveFlight ? `\n• Today's Active Job: ${liveFlight.flightNumber} at Stand ${liveFlight.stand} (Status: ${liveFlight.status})` : ''}\n\n` +
-            `Note: Using system benchmark dataset for ${formatDateLabel(effectiveDateRange)}.`,
-          category: 'flight',
-          action: { label: 'View Into-Plane Log History', view: 'into-plane' },
-          highlights: [
-            { label: 'Flight Number', value: targetFlightCode },
-            { label: 'Avg Fuel Uplift', value: `${benchmark.avgLiters.toLocaleString()} L` },
-            { label: 'Avg Mass', value: `${avgKg.toLocaleString()} KG` },
-            { label: 'Source', value: 'System Benchmark' }
-          ],
-          dateRangeUsed: formatDateLabel(effectiveDateRange),
-          confidence: 'medium'
-        },
-        updatedConvCtx
+      response = {
+        answer: `Fuel Volume & Uplift Summary — ${formatDateLabel(effectiveDateRange)}:\n` +
+          `• Total Fuel Volume: ${consumption.totalVolume.toLocaleString()} Liters (~${consumption.totalMass.toLocaleString()} KG)\n` +
+          `• Operations Completed: ${consumption.flightCount.toLocaleString()} across ${consumption.dayCount} active days\n` +
+          `• Daily Average: ${consumption.dailyAvg.toLocaleString()} L/day` +
+          (consumption.peakDay ? `\n• Peak Day: ${consumption.peakDay.date} (${consumption.peakDay.volume.toLocaleString()} L)` : '') +
+          (reg && ewma ? `\n• Daily Demand Trend: ${reg.trend} (EWMA next-day estimate: ${ewma.toLocaleString()} L)` : ''),
+        category: 'flight',
+        dataSource: consumption.dataSource || 'BigQuery Full Dataset',
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Total Volume', value: `${consumption.totalVolume.toLocaleString()} L` },
+          { label: 'Total Mass', value: `${consumption.totalMass.toLocaleString()} KG` },
+          { label: 'Operations', value: `${consumption.flightCount.toLocaleString()}` },
+          { label: 'Daily Average', value: `${consumption.dailyAvg.toLocaleString()} L` },
+        ],
+        chartBars: consumption.byCategory.length > 0
+          ? makeBars(consumption.byCategory.map(c => ({ label: `${c.label} (${c.percentage}%)`, value: c.volume })), 'L')
+          : undefined,
+        table: consumption.topFlights.length > 0 ? {
+          title: 'Top 5 Flights by Volume',
+          columns: ['Flight', 'Volume', 'Ops'],
+          rows: consumption.topFlights.slice(0, 5).map(f => [f.flightNumber, `${f.totalVolume.toLocaleString()} L`, `${f.count}`]),
+        } : undefined,
+        action: { label: 'Open Fuel Reports', view: 'depot-reports' },
+        followUps: ['Compare this month vs last month', 'How many days of Jet A-1 stock left?', 'Any uplift anomalies this month?'],
+        confidence: consumption.confidence,
       };
     }
 
-    // ── Intent 3: DAILY_CONSUMPTION & Sales Aggregation ───────────────────
-    if (intent === 'DAILY_CONSUMPTION') {
-      const consumption: DailyConsumptionResult = await aiDataEngine.aggregateDailyConsumption(effectiveDateRange);
-
-      const categoryBreakdownStr = consumption.byCategory && consumption.byCategory.length > 0
-        ? consumption.byCategory.map(c => 
-            `  • ${c.label}: ${c.volume.toLocaleString()} Liters (~${c.mass.toLocaleString()} KG) across ${c.count} ops (${c.percentage}%)`
-          ).join('\n')
-        : '  • No categorized fuel logs available for this period.';
-
-      const topFlightsStr = consumption.topFlights.length > 0
-        ? consumption.topFlights.slice(0, 5).map((f, i) => `${i + 1}. ${f.flightNumber}: ${f.totalVolume.toLocaleString()} L (${f.count} operations)`).join('\n')
-        : 'No flight logs recorded for this period.';
-
-      return {
-        response: {
-          answer: `Fuel Volume & Uplift Summary — ${formatDateLabel(effectiveDateRange)}:\n` +
-            `• Total Fuel Volume Sold: ${consumption.totalVolume.toLocaleString()} Liters (~${consumption.totalMass.toLocaleString()} KG)\n` +
-            `• Total Flight Operations: ${consumption.flightCount} completed flights\n` +
-            `• Daily Average Uplift: ${consumption.dailyAvg.toLocaleString()} Liters/day across ${consumption.dayCount} active days\n\n` +
-            `Volume Breakdown by Operation Category:\n${categoryBreakdownStr}\n\n` +
-            `Top Aircraft Operations by Fuel Volume:\n${topFlightsStr}\n\n` +
-            `Data Source: BigQuery Operations Log (${formatDateLabel(effectiveDateRange)}).`,
-          category: 'flight',
-          action: { label: 'Explore Operations Archive', view: 'into-plane' },
-          highlights: [
-            { label: 'Total Volume', value: `${consumption.totalVolume.toLocaleString()} L` },
-            { label: 'Total Mass', value: `${consumption.totalMass.toLocaleString()} KG` },
-            { label: 'Operations', value: `${consumption.flightCount}` },
-            { label: 'Timeframe', value: effectiveDateRange.label }
-          ],
-          dateRangeUsed: formatDateLabel(effectiveDateRange),
-          confidence: consumption.confidence
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 4: TOP_FLIGHTS Ranking ────────────────────────────────────
-    if (intent === 'TOP_FLIGHTS') {
-      const topData = await aiDataEngine.getTopFlightsByVolume(effectiveDateRange, 8);
-      const listStr = topData.flights.length > 0
-        ? topData.flights.map((f, i) => `${i + 1}. ${f.flightNumber}: Total ${f.totalVolume.toLocaleString()} L | Avg ${f.avgVolume.toLocaleString()} L (${f.count} ops)`).join('\n')
-        : 'No flight log entries found for this period.';
-
-      return {
-        response: {
-          answer: `Top Aircraft Operations by Uplift Volume (${formatDateLabel(effectiveDateRange)}):\n\n${listStr}\n\n` +
-            `• Total Volume Analyzed: ${topData.totalVolume.toLocaleString()} Liters\n` +
-            `Data Confidence: ${topData.confidenceNote}`,
-          category: 'flight',
-          action: { label: 'View Flight Logs', view: 'into-plane' },
-          highlights: [
-            { label: 'Top Flight', value: topData.flights[0]?.flightNumber || 'N/A' },
-            { label: 'Total Volume', value: `${topData.totalVolume.toLocaleString()} L` }
-          ],
-          dateRangeUsed: formatDateLabel(effectiveDateRange),
-          confidence: topData.confidence
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 5: BRIDGING_STATS ──────────────────────────────────────────
-    if (intent === 'BRIDGING_STATS') {
-      const bridging = await aiDataEngine.aggregateBridgingStats(effectiveDateRange, { vehicleId: vehicleCode || undefined });
-
-      const vehicleBreakdown = bridging.byVehicle.length > 0
-        ? bridging.byVehicle.slice(0, 5).map(v => `• ${v.vehicleId}: ${v.totalVolume.toLocaleString()} L (${v.count} loads)`).join('\n')
-        : 'No vehicle loading records.';
-
-      const tankBreakdown = bridging.byTank.length > 0
-        ? bridging.byTank.slice(0, 4).map(t => `• ${t.tankId}: ${t.totalVolume.toLocaleString()} L (${t.count} loads)`).join('\n')
-        : 'No tank issue records.';
-
-      return {
-        response: {
-          answer: `Refueler Loading & Bridging Log Analysis (${formatDateLabel(effectiveDateRange)}):\n` +
-            `• Total Volume Loaded: ${bridging.totalVolume.toLocaleString()} Liters\n` +
-            `• Total Loading Ops: ${bridging.loadCount} transfers\n` +
-            `• Average Load Size: ${bridging.avgVolume.toLocaleString()} L per transfer\n\n` +
-            `Volume Loaded per Refueler Vehicle:\n${vehicleBreakdown}\n\n` +
-            `Volume Issued per Storage Tank:\n${tankBreakdown}\n\n` +
-            `Data Confidence: ${bridging.confidenceNote}`,
-          category: 'tank',
-          action: { label: 'View Refueler Loading Log', view: 'bridging' },
-          highlights: [
-            { label: 'Total Loaded', value: `${bridging.totalVolume.toLocaleString()} L` },
-            { label: 'Transfers', value: `${bridging.loadCount}` },
-            { label: 'Avg Transfer', value: `${bridging.avgVolume.toLocaleString()} L` }
-          ],
-          dateRangeUsed: formatDateLabel(effectiveDateRange),
-          confidence: bridging.confidence
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 6: PERIOD_COMPARISON ───────────────────────────────────────
-    if (intent === 'PERIOD_COMPARISON') {
-      const targetFlight = flightCode || 'SU321';
-      const range1: ParsedDateRange = {
-        startDate: serverTimeService.getRelativeDate(-60),
-        endDate: serverTimeService.getRelativeDate(-30),
-        label: 'Previous 30 Days'
-      };
-      const range2 = effectiveDateRange;
-
-      const comp = await aiDataEngine.comparePeriods(range1, range2, targetFlight);
-
-      return {
-        response: {
-          answer: `Period Comparison Analysis — ${targetFlight}:\n` +
-            `• ${comp.period1.label}: ${comp.period1.totalVolume.toLocaleString()} L across ${comp.period1.flightCount} ops (Avg ${comp.period1.avgVolume.toLocaleString()} L)\n` +
-            `• ${comp.period2.label}: ${comp.period2.totalVolume.toLocaleString()} L across ${comp.period2.flightCount} ops (Avg ${comp.period2.avgVolume.toLocaleString()} L)\n` +
-            `• Net Trend: ${comp.changeLabel} in total fuel uplifted\n\n` +
-            `Data Confidence: ${comp.confidenceNote}`,
-          category: 'flight',
-          action: { label: 'Open Analytics Archive', view: 'into-plane' },
-          highlights: [
-            { label: 'Flight', value: targetFlight },
-            { label: 'Change', value: comp.changeLabel },
-            { label: 'Current Period', value: `${comp.period2.totalVolume.toLocaleString()} L` }
-          ],
-          dateRangeUsed: `${range1.label} vs ${range2.label}`,
-          confidence: comp.confidence
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 7: STAFF_LOOKUP ─────────────────────────────────────────────
-    if (intent === 'STAFF_LOOKUP') {
-      const staffMatch = ctx.staff.find(s => {
-        const empId = (s.employeeId || '').toLowerCase();
-        const cleanEmpId = empId.replace('-', '');
-        const cleanQ = q.replace('-', '');
-        return (
-          (rcMatch && empId.includes(rcMatch[0].toLowerCase())) ||
-          q.includes(s.name.toLowerCase()) ||
-          (s.email && q.includes(s.email.toLowerCase())) ||
-          cleanQ.includes(cleanEmpId)
-        );
-      });
-
-      if (staffMatch) {
-        return {
-          response: {
-            answer: `Staff Record Found: ${staffMatch.name} (RC: ${staffMatch.employeeId})\n• Role: ${staffMatch.role.replace(/_/g, ' ')}\n• Email: ${staffMatch.email || 'None'}\n• Account Status: ${staffMatch.status.toUpperCase()}`,
-            category: 'staff',
-            action: { label: 'Manage Staff in System Settings', view: 'admin' },
-            highlights: [
-              { label: 'Name', value: staffMatch.name },
-              { label: 'RC Number', value: staffMatch.employeeId },
-              { label: 'Role', value: staffMatch.role.replace(/_/g, ' ') },
-              { label: 'Status', value: staffMatch.status.toUpperCase() }
-            ]
-          },
-          updatedConvCtx
-        };
-      }
-
-      const activeCount = ctx.staff.filter(s => s.status === 'active').length;
-      return {
-        response: {
-          answer: `There are currently ${ctx.staff.length} total staff members registered in MACL Fuel Services (${activeCount} Active). You can search personnel by RC Number (e.g. A-6600 or A-3046), Name, or Role.`,
-          category: 'staff',
-          action: { label: 'Open Staff Directory', view: 'admin' }
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 8: TANK_STATUS ─────────────────────────────────────────────
-    if (intent === 'TANK_STATUS') {
-      const tankMatch = ctx.tanks.find(t => q.includes(t.id.toLowerCase()) || q.includes(t.name.toLowerCase()));
-      if (tankMatch) {
-        const pct = Math.round((tankMatch.currentLevel / tankMatch.capacity) * 100);
-        return {
-          response: {
-            answer: `Tank Analysis — ${tankMatch.name} (${tankMatch.id.toUpperCase()}):\n• Current Level: ${tankMatch.currentLevel.toLocaleString()} Liters (${pct}% capacity)\n• Total Capacity: ${tankMatch.capacity.toLocaleString()} Liters\n• Safe Min: ${tankMatch.safeMinLevel.toLocaleString()} L\n• Status: ${tankMatch.currentLevel < tankMatch.safeMinLevel ? 'CRITICAL LOW' : 'NORMAL'}`,
-            category: 'tank',
-            action: { label: 'View Stock & Tanks View', view: 'stock' },
-            highlights: [
-              { label: 'Level', value: `${tankMatch.currentLevel.toLocaleString()} L` },
-              { label: 'Capacity', value: `${pct}%` }
-            ]
-          },
-          updatedConvCtx
-        };
-      }
-
-      const totalVol = ctx.tanks.reduce((acc, t) => acc + t.currentLevel, 0);
-      const totalCap = ctx.tanks.reduce((acc, t) => acc + t.capacity, 0);
-      const avgPct = Math.round((totalVol / totalCap) * 100);
-      return {
-        response: {
-          answer: `Bulk Storage Overview:\n• Total Fuel On Hand: ${totalVol.toLocaleString()} Liters across ${ctx.tanks.length} main tanks.\n• Overall Capacity: ${avgPct}% filled (${totalCap.toLocaleString()} L total).\n• Tanks: ${ctx.tanks.map(t => `${t.name}: ${Math.round((t.currentLevel/t.capacity)*100)}%`).join(', ')}.`,
-          category: 'tank',
-          action: { label: 'Go to Tank Oversight', view: 'stock' }
-        },
-        updatedConvCtx
-      };
-    }
-
-    // ── Intent 9: EQUIPMENT_STATUS & Fleet Stats ───────────────────────────
-    if (intent === 'EQUIPMENT_STATUS' || intent === 'EQUIPMENT_STATS') {
-      const eqMatch = ctx.equipment.find(e => q.includes(e.id.toLowerCase()) || q.includes(e.name.toLowerCase()));
-      if (eqMatch) {
-        return {
-          response: {
-            answer: `Equipment Record — ${eqMatch.name} (${eqMatch.id.toUpperCase()}):\n• Type: ${eqMatch.type.replace(/_/g, ' ')}\n• Status: ${eqMatch.status.toUpperCase()}\n• Fuel Volume: ${eqMatch.currentVolume ? `${eqMatch.currentVolume.toLocaleString()} L / ${eqMatch.maxCapacity.toLocaleString()} L` : 'N/A'}`,
-            category: 'equipment',
-            action: { label: 'Open Equipment View', view: 'equipment' }
-          },
-          updatedConvCtx
-        };
-      }
-
-      const activeEq = ctx.equipment.filter(e => e.status === EquipmentStatus.AVAILABLE || e.status === EquipmentStatus.IN_USE);
-      return {
-        response: {
-          answer: `Fleet Status Summary:\n• Total Fleet: ${ctx.equipment.length} assets\n• Available / Active: ${activeEq.length} units\n• Fleet includes Refuelers (RF-01 to RF-17) and Hydrant Dispensers.`,
+    // ── 8. TOP RANKINGS (flights / airlines / equipment / operators) ──────
+    else if (intent === 'TOP_RANKING') {
+      const dim = entities.rankingDimension || 'flights';
+      if (dim === 'equipment') {
+        const eq = await aiDataEngine.aggregateEquipmentUsage(effectiveDateRange, undefined, ctx.flightLogs);
+        response = {
+          answer: `Top Equipment Units by Fuel Volume (${formatDateLabel(effectiveDateRange)}):`,
           category: 'equipment',
-          action: { label: 'View Equipment Fleet', view: 'equipment' }
-        },
-        updatedConvCtx
+          dataSource: eq.source,
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          chartBars: makeBars(eq.equipment.slice(0, 8).map(e => ({ label: e.equipmentId, value: e.totalVolume })), 'L'),
+          table: {
+            title: 'Equipment Leaderboard',
+            columns: ['Unit', 'Volume', 'Ops', 'Avg LPM'],
+            rows: eq.equipment.slice(0, 8).map(e => [e.equipmentId, `${e.totalVolume.toLocaleString()} L`, `${e.opsCount}`, e.avgLpm ? `${e.avgLpm}` : '-']),
+          },
+          action: { label: 'View Equipment Fleet', view: 'equipment' },
+          confidence: eq.equipment.length > 0 ? 'high' : 'none',
+        };
+      } else if (dim === 'operators') {
+        const serverOps = await supabaseService.aiAggregate<{ operators: Array<{ name: string; totalVolume: number; opsCount: number }> }>({
+          queryType: 'operator_ranking',
+          startDate: effectiveDateRange.startDate,
+          endDate: effectiveDateRange.endDate,
+          limit: 10,
+        });
+        const opsList = serverOps?.operators || [];
+        if (opsList.length > 0) {
+          response = {
+            answer: `Top Operators by Refueling Activity (${formatDateLabel(effectiveDateRange)}):`,
+            category: 'staff',
+            dataSource: 'BigQuery Full Dataset',
+            dateRangeUsed: formatDateLabel(effectiveDateRange),
+            chartBars: makeBars(opsList.slice(0, 8).map(o => ({ label: o.name, value: o.opsCount })), 'ops'),
+            table: {
+              title: 'Operator Leaderboard',
+              columns: ['Operator', 'Ops', 'Volume'],
+              rows: opsList.slice(0, 8).map(o => [o.name, `${o.opsCount}`, `${o.totalVolume.toLocaleString()} L`]),
+            },
+            action: { label: 'Open Refueling Performance', view: 'performance' },
+            confidence: 'high',
+          };
+        } else {
+          const fallback = await aiDataEngine.aggregateByOperator(effectiveDateRange);
+          response = {
+            answer: `Top Operators (${formatDateLabel(effectiveDateRange)}):`,
+            category: 'staff',
+            dataSource: 'BigQuery Archive',
+            dateRangeUsed: formatDateLabel(effectiveDateRange),
+            table: {
+              title: 'Operator Leaderboard',
+              columns: ['Operator', 'Ops', 'Volume'],
+              rows: fallback.operators.slice(0, 8).map(o => [o.name, `${o.count}`, `${o.volume.toLocaleString()} L`]),
+            },
+            confidence: fallback.confidence,
+          };
+        }
+      } else if (dim === 'airlines') {
+        const consumption = await aiDataEngine.aggregateDailyConsumption(effectiveDateRange, ctx.flightLogs);
+        const list = consumption.topAirlines || [];
+        response = {
+          answer: `Top Airlines by Fuel Consumption (${formatDateLabel(effectiveDateRange)}):`,
+          category: 'flight',
+          dataSource: consumption.dataSource || 'BigQuery Full Dataset',
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          chartBars: makeBars(list.slice(0, 8).map(a => ({ label: a.airline, value: a.totalVolume })), 'L'),
+          table: {
+            title: 'Airline Leaderboard',
+            columns: ['Airline', 'Total Volume', 'Ops'],
+            rows: list.slice(0, 8).map(a => [a.airline, `${a.totalVolume.toLocaleString()} L`, `${a.count}`]),
+          },
+          action: { label: 'Open Commercial Reports', view: 'commercial-reports' },
+          confidence: consumption.confidence,
+        };
+      } else {
+        const consumption = await aiDataEngine.aggregateDailyConsumption(effectiveDateRange, ctx.flightLogs);
+        response = {
+          answer: `Top Flights by Uplift Volume (${formatDateLabel(effectiveDateRange)}):`,
+          category: 'flight',
+          dataSource: consumption.dataSource || 'BigQuery Full Dataset',
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          chartBars: makeBars(consumption.topFlights.slice(0, 8).map(f => ({ label: f.flightNumber, value: f.totalVolume })), 'L'),
+          table: {
+            title: 'Top Flights',
+            columns: ['Flight', 'Total Volume', 'Ops'],
+            rows: consumption.topFlights.slice(0, 10).map(f => [f.flightNumber, `${f.totalVolume.toLocaleString()} L`, `${f.count}`]),
+          },
+          action: { label: 'Explore Operations Archive', view: 'history', logTab: 'FLIGHT' },
+          followUps: ['Top airlines last 30 days', 'Top equipment by volume this month'],
+          confidence: consumption.confidence,
+        };
+      }
+    }
+
+    // ── 9. EQUIPMENT STATUS & UTILIZATION ─────────────────────────────────
+    else if (intent === 'EQUIPMENT_STATUS_STATS') {
+      const targetId = entities.vehicleIds[0];
+      if (targetId) {
+        const eqMatch = (ctx.equipment || []).find(e => compactCode(e.id) === compactCode(targetId));
+        const usage = await aiDataEngine.aggregateEquipmentUsage(effectiveDateRange, targetId, ctx.flightLogs);
+        const eqStat = usage.equipment[0];
+        const brStat = usage.bridging[0];
+        response = {
+          answer: `Equipment Profile & Utilization — ${targetId} (${formatDateLabel(effectiveDateRange)}):` +
+            (eqMatch ? `\n• Live Status: ${eqMatch.status.toUpperCase()} (${eqMatch.type})` : '') +
+            (eqMatch?.maxCapacity ? `\n• On-Board Volume: ${Math.round(eqMatch.currentVolume || 0).toLocaleString()} / ${eqMatch.maxCapacity.toLocaleString()} L` : '') +
+            (eqMatch?.maintenanceDetails?.description ? `\n• Maintenance: ${eqMatch.maintenanceDetails.jobType} — ${eqMatch.maintenanceDetails.description}` : '') +
+            (eqStat ? `\n• Refueled Volume: ${eqStat.totalVolume.toLocaleString()} L across ${eqStat.opsCount} ops${eqStat.avgLpm ? ` (Avg ${eqStat.avgLpm} LPM)` : ''}` : '') +
+            (brStat ? `\n• Bridging Loaded: ${brStat.totalVolume.toLocaleString()} L (${brStat.count} loads)` : ''),
+          category: 'equipment',
+          dataSource: `Live Fleet + ${usage.source}`,
+          dateRangeUsed: formatDateLabel(effectiveDateRange),
+          highlights: [
+            { label: 'Unit', value: targetId },
+            { label: 'Status', value: eqMatch?.status.toUpperCase() || 'UNKNOWN' },
+            { label: 'Fuel Pumped', value: eqStat ? `${eqStat.totalVolume.toLocaleString()} L` : '0 L' },
+            { label: 'Operations', value: eqStat ? `${eqStat.opsCount}` : '0' },
+          ],
+          action: { label: `Search ${targetId} in Archive`, view: 'history', logSearch: targetId, logTab: 'FLIGHT' },
+          confidence: 'high',
+        };
+      } else {
+        const list = ctx.equipment || [];
+        const available = list.filter(e => e.status === EquipmentStatus.AVAILABLE);
+        const inUse = list.filter(e => e.status === EquipmentStatus.IN_USE || e.status === EquipmentStatus.REFUELLING);
+        const maint = list.filter(e => e.status === EquipmentStatus.MAINTENANCE || e.status === EquipmentStatus.OUT_OF_SERVICE);
+        const maintLines = maint.slice(0, 6).map(e => [
+          e.id,
+          e.status,
+          e.maintenanceDetails?.jobType || '-',
+          e.maintenanceDetails?.expectedReturnDate || '-',
+        ]);
+        response = {
+          answer: `Fleet Status Overview (${list.length} total assets):\n` +
+            `• Available: ${available.length} units\n` +
+            `• In Use / Refuelling: ${inUse.length} units\n` +
+            `• Maintenance / Out of Service: ${maint.length} units`,
+          category: 'equipment',
+          dataSource: 'Live Fleet Telemetry',
+          highlights: [
+            { label: 'Total Fleet', value: `${list.length}` },
+            { label: 'Available', value: `${available.length}` },
+            { label: 'Active', value: `${inUse.length}` },
+            { label: 'Maintenance/OOS', value: `${maint.length}` },
+          ],
+          chartBars: makeBars([
+            { label: 'Available', value: available.length, color: 'success' },
+            { label: 'In Use', value: inUse.length, color: 'primary' },
+            { label: 'Maintenance / OOS', value: maint.length, color: maint.length > 0 ? 'error' : 'success' },
+          ], 'units'),
+          table: maintLines.length > 0 ? {
+            title: 'Units in Maintenance / Out of Service',
+            columns: ['Unit', 'Status', 'Job', 'ETA Return'],
+            rows: maintLines,
+          } : undefined,
+          action: { label: 'Open Equipment Status', view: 'equipment' },
+          followUps: ['Top equipment by volume this month', 'QC check status today'],
+          confidence: 'high',
+        };
+      }
+    }
+
+    // ── 10. TANK STATUS ───────────────────────────────────────────────────
+    else if (intent === 'TANK_STATUS') {
+      const tanks = ctx.tanks || [];
+      const tankMatch = entities.tankIds[0]
+        ? tanks.find(t => t.id.includes(entities.tankIds[0]) || t.name.includes(entities.tankIds[0]))
+        : tanks.find(t => q.includes(t.id.toLowerCase()) || q.includes(t.name.toLowerCase()));
+
+      if (tankMatch) {
+        const pct = tankMatch.capacity > 0 ? Math.round((tankMatch.currentLevel / tankMatch.capacity) * 100) : 0;
+        const isLow = tankMatch.currentLevel < tankMatch.safeMinLevel;
+        response = {
+          answer: `Tank Status — ${tankMatch.name} (${tankMatch.id.toUpperCase()}):\n• Current Level: ${tankMatch.currentLevel.toLocaleString()} L (${pct}%)\n• Capacity: ${tankMatch.capacity.toLocaleString()} L\n• Safe Min: ${tankMatch.safeMinLevel.toLocaleString()} L\n• Health: ${isLow ? 'CRITICAL LOW' : 'NORMAL'}`,
+          category: 'tank',
+          dataSource: 'Live Tank Telemetry',
+          highlights: [
+            { label: 'Current Level', value: `${tankMatch.currentLevel.toLocaleString()} L` },
+            { label: 'Fill %', value: `${pct}%` },
+            { label: 'Ullage', value: `${Math.max(0, tankMatch.capacity - tankMatch.currentLevel).toLocaleString()} L` },
+            { label: 'Status', value: isLow ? 'LOW' : 'NORMAL' },
+          ],
+          action: { label: 'Open Tank Inventory', view: 'stock' },
+          followUps: ['How many days of Jet A-1 stock left?'],
+          confidence: 'high',
+        };
+      } else {
+        const totalVol = tanks.reduce((acc, t) => acc + (t.currentLevel || 0), 0);
+        const totalCap = tanks.reduce((acc, t) => acc + (t.capacity || 0), 0);
+        const avgPct = totalCap > 0 ? Math.round((totalVol / totalCap) * 100) : 0;
+        response = {
+          answer: `Bulk Storage Overview (${tanks.length} tanks):\n• Total Fuel On Hand: ${totalVol.toLocaleString()} L (${avgPct}% of ${totalCap.toLocaleString()} L capacity)`,
+          category: 'tank',
+          dataSource: 'Live Tank Telemetry',
+          highlights: [
+            { label: 'Total On Hand', value: `${totalVol.toLocaleString()} L` },
+            { label: 'Capacity', value: `${avgPct}%` },
+            { label: 'Ullage Space', value: `${Math.max(0, totalCap - totalVol).toLocaleString()} L` },
+            { label: 'Active Tanks', value: `${tanks.length}` },
+          ],
+          chartBars: makeBars(
+            tanks.map(t => ({
+              label: `${t.name} (${t.capacity ? Math.round((t.currentLevel / t.capacity) * 100) : 0}%)`,
+              value: t.currentLevel,
+              color: t.currentLevel < t.safeMinLevel ? 'error' : 'primary',
+            })),
+            'L'
+          ),
+          action: { label: 'Open Tank Inventory', view: 'stock' },
+          followUps: ['How many days of Jet A-1 stock left?', 'Bridging logs last week'],
+          confidence: 'high',
+        };
+      }
+    }
+
+    // ── 11. BRIDGING / REFUELER LOADING ───────────────────────────────────
+    else if (intent === 'BRIDGING_STATS') {
+      const bridging = await aiDataEngine.aggregateBridgingStats(effectiveDateRange, { vehicleId: activeVehicle });
+      response = {
+        answer: `Refueler Loading & Bridging Summary (${formatDateLabel(effectiveDateRange)}):\n• Total Volume Loaded: ${bridging.totalVolume.toLocaleString()} L\n• Total Transfers: ${bridging.loadCount}\n• Average Transfer: ${bridging.avgVolume.toLocaleString()} L`,
+        category: 'tank',
+        dataSource: 'BigQuery Refueler Loading Log',
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Total Loaded', value: `${bridging.totalVolume.toLocaleString()} L` },
+          { label: 'Transfers', value: `${bridging.loadCount}` },
+          { label: 'Avg Load', value: `${bridging.avgVolume.toLocaleString()} L` },
+        ],
+        chartBars: bridging.byVehicle.length > 0
+          ? makeBars(bridging.byVehicle.slice(0, 6).map(v => ({ label: v.vehicleId, value: v.totalVolume })), 'L')
+          : undefined,
+        action: { label: 'Open Bridging Archive', view: 'history', logTab: 'BRIDGING', logSearch: activeVehicle || '' },
+        confidence: bridging.confidence,
       };
     }
 
-    // ── Intent 10: FINANCE_BALANCE ─────────────────────────────────────────
-    if (intent === 'FINANCE_BALANCE') {
-      if (ctx.financeCustomers && ctx.financeCustomers.length > 0) {
-        const custMatch = ctx.financeCustomers.find(c => q.includes(c.name.toLowerCase()));
+    // ── 12. FILLING STATIONS (LFS / AFS) ──────────────────────────────────
+    else if (intent === 'FILLING_STATION_STATS') {
+      const fs = await aiDataEngine.aggregateFillingStationStats(effectiveDateRange, ctx.fillingStationLogs);
+      response = {
+        answer: `Filling Stations Summary (${formatDateLabel(effectiveDateRange)}):\n• Total Issued: ${fs.totalVolume.toLocaleString()} L across ${fs.opsCount} transactions.`,
+        category: 'tank',
+        dataSource: fs.source,
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Total Volume', value: `${fs.totalVolume.toLocaleString()} L` },
+          { label: 'Transactions', value: `${fs.opsCount}` },
+        ],
+        table: fs.breakdown.length > 0 ? {
+          title: 'Station & Product Breakdown',
+          columns: ['Station', 'Product', 'Volume', 'Ops'],
+          rows: fs.breakdown.map(b => [b.station, b.fuelType, `${b.totalVolume.toLocaleString()} L`, `${b.opsCount}`]),
+        } : undefined,
+        action: { label: 'Open Filling Station Archive', view: 'history', logTab: 'FILLING_STATION' },
+        confidence: fs.opsCount > 0 ? 'high' : 'none',
+      };
+    }
+
+    // ── 13. MARINE & SEAPLANE STATS ───────────────────────────────────────
+    else if (intent === 'MARINE_SEAPLANE_STATS') {
+      const consumption = await aiDataEngine.aggregateDailyConsumption(effectiveDateRange, ctx.flightLogs);
+      const seaCat = consumption.byCategory.find(c => c.category === 'SEA');
+      const marCat = consumption.byCategory.find(c => c.category === 'LOCAL');
+      response = {
+        answer: `Seaplane & Marine Loading Summary (${formatDateLabel(effectiveDateRange)}):\n` +
+          `• Seaplane (SEA): ${(seaCat?.volume || 0).toLocaleString()} L (${seaCat?.count || 0} ops)\n` +
+          `• Marine / Local Sales: ${(marCat?.volume || 0).toLocaleString()} L (${marCat?.count || 0} ops)`,
+        category: 'flight',
+        dataSource: consumption.dataSource || 'BigQuery Full Dataset',
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Seaplane', value: `${(seaCat?.volume || 0).toLocaleString()} L` },
+          { label: 'Seaplane Ops', value: `${seaCat?.count || 0}` },
+          { label: 'Marine/Local', value: `${(marCat?.volume || 0).toLocaleString()} L` },
+          { label: 'Marine Ops', value: `${marCat?.count || 0}` },
+        ],
+        action: { label: 'Open Seaplane Archive', view: 'history', logTab: 'SEAPLANE' },
+        confidence: consumption.confidence,
+      };
+    }
+
+    // ── 14. STAFF LOOKUP & SHIFT ROSTER ───────────────────────────────────
+    else if (intent === 'STAFF_LOOKUP_WORKLOAD') {
+      const staffList = ctx.staff || [];
+      if (entities.staffMatch) {
+        const s = entities.staffMatch;
+        response = {
+          answer: `Staff Record Found — ${s.name} (RC: ${s.employeeId}):\n• Role: ${s.role.replace(/_/g, ' ')}\n• Designation: ${s.designation || '-'}\n• Status: ${(s.currentStatus || s.status).toUpperCase()}\n• Email: ${s.email || 'None'}${s.phone ? `\n• Phone: ${s.phone}` : ''}`,
+          category: 'staff',
+          dataSource: 'Live Staff Directory',
+          highlights: [
+            { label: 'Name', value: s.name },
+            { label: 'RC Number', value: s.employeeId },
+            { label: 'Role', value: s.role.replace(/_/g, ' ') },
+            { label: 'Status', value: (s.currentStatus || s.status).toUpperCase() },
+          ],
+          action: { label: 'Open Staff Tracker', view: 'staff-tracker' },
+          confidence: 'high',
+        };
+      } else {
+        const activeCount = staffList.filter(s => s.status === 'active').length;
+        const onlineCount = staffList.filter(s => s.currentStatus === 'ONLINE' || s.currentStatus === 'ON_JOB').length;
+        const attendees: string[] = ctx.briefingInfo?.staffAssignments?.attendees || [];
+        const onDutyNames = attendees
+          .map(id => staffList.find(s => s.id === id)?.name)
+          .filter(Boolean) as string[];
+        response = {
+          answer: `Staff & Shift Duty Overview:\n• Total Registered: ${staffList.length} (${activeCount} active)\n• Currently Online / On Job: ${onlineCount}\n• Shift Briefing Attendees: ${attendees.length}` +
+            (onDutyNames.length > 0 ? `\n• On Duty Sample: ${onDutyNames.slice(0, 8).join(', ')}` : ''),
+          category: 'staff',
+          dataSource: 'Live Staff & Shift Briefing',
+          highlights: [
+            { label: 'Registered', value: `${staffList.length}` },
+            { label: 'Active', value: `${activeCount}` },
+            { label: 'Online / On Job', value: `${onlineCount}` },
+            { label: 'On Shift', value: `${attendees.length}` },
+          ],
+          action: { label: 'Open Shift Briefing', view: 'briefing' },
+          followUps: ['Top operators last 30 days'],
+          confidence: 'high',
+        };
+      }
+    }
+
+    // ── 15. DELAY ANALYSIS ────────────────────────────────────────────────
+    else if (intent === 'DELAY_ANALYSIS') {
+      const delays = (ctx.delayLogs || []).filter(d => {
+        if (!d.date) return true;
+        return d.date >= effectiveDateRange.startDate && d.date <= effectiveDateRange.endDate;
+      });
+      const disputed = delays.filter(d => d.status === 'DISPUTED').length;
+      const pending = delays.filter(d => !d.status || d.status === 'PENDING').length;
+      const byCode = new Map<string, number>();
+      delays.forEach(d => {
+        const c = d.delayCode || 'N/A';
+        byCode.set(c, (byCode.get(c) || 0) + 1);
+      });
+      const topCodes = Array.from(byCode.entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+      response = {
+        answer: delays.length > 0
+          ? `Delay Records Analysis (${formatDateLabel(effectiveDateRange)}): ${delays.length} delay record${delays.length === 1 ? '' : 's'} logged (${pending} pending response, ${disputed} disputed).`
+          : `No delay logs recorded in ${formatDateLabel(effectiveDateRange)}.`,
+        category: 'flight',
+        dataSource: 'Live Delay Records Log',
+        dateRangeUsed: formatDateLabel(effectiveDateRange),
+        highlights: [
+          { label: 'Total Delays', value: `${delays.length}` },
+          { label: 'Pending', value: `${pending}` },
+          { label: 'Disputed', value: `${disputed}` },
+          { label: 'Top Code', value: topCodes[0] ? `Code ${topCodes[0][0]}` : 'None' },
+        ],
+        table: delays.length > 0 ? {
+          title: 'Recent Delay Records',
+          columns: ['Date', 'Flight', 'Code', 'Reason', 'Status'],
+          rows: delays.slice(0, 6).map(d => [d.date, d.flightNumber, d.delayCode, d.delayReason.slice(0, 28), d.status || 'PENDING']),
+        } : undefined,
+        action: { label: 'Open Refueling Performance', view: 'performance' },
+        confidence: delays.length > 0 ? 'high' : 'medium',
+      };
+    }
+
+    // ── 16. QC COMPLIANCE ─────────────────────────────────────────────────
+    else if (intent === 'QC_COMPLIANCE') {
+      const checks = (ctx.qcEquipmentChecks || []).filter(c => c.operationalDate === todayIso);
+      const samples = (ctx.qcSamplingLogs || []).filter(s => s.operationalDate === todayIso);
+      const defects = checks.filter(c => c.overallStatus === 'DEFECT_REPORTED' || c.overallStatus === 'HOLD').length;
+      const failedSamples = samples.filter(s => s.overallResult === 'FAILED_HOLD').length;
+      const pendingReview = [...checks, ...samples].filter(x => x.status === 'SUBMITTED').length;
+
+      response = {
+        answer: `Quality Control Compliance (${todayIso}):\n` +
+          `• OM-001 Equipment Checks Today: ${checks.length} (${defects} defect/hold)\n` +
+          `• Daily Sampling Logs (O-003 / O-003-I): ${samples.length} (${failedSamples} failed/hold)\n` +
+          `• Forms Awaiting Supervisor Review: ${pendingReview}`,
+        category: 'equipment',
+        dataSource: 'Live QC Module',
+        dateRangeUsed: `Today (${todayIso})`,
+        highlights: [
+          { label: 'OM-001 Checks', value: `${checks.length}` },
+          { label: 'Sampling Logs', value: `${samples.length}` },
+          { label: 'Defects / Hold', value: `${defects + failedSamples}` },
+          { label: 'Pending Review', value: `${pendingReview}` },
+        ],
+        action: { label: 'Open Quality Control', view: 'qc-checks' },
+        confidence: 'high',
+      };
+    }
+
+    // ── 17. FINANCE OVERVIEW (Fixed camelCase CustomerAccount properties!) ─
+    else if (intent === 'FINANCE_OVERVIEW') {
+      if (!ctx.userRole || !FINANCE_ALLOWED_ROLES.has(ctx.userRole)) {
+        response = {
+          answer: 'Finance account balances and billing details are restricted to authorized Finance, Commercial, Executive, and Admin roles.',
+          category: 'finance',
+          dataSource: 'RBAC Policy',
+        };
+      } else {
+        const customers = ctx.financeCustomers || [];
+        const custMatch = customers.find(c => c?.name && q.includes(String(c.name).toLowerCase()));
         if (custMatch) {
-          return {
-            response: {
-              answer: `Finance Master DB — ${custMatch.name}:\n• Classification: ${custMatch.classification}\n• Running Balance: MVR ${custMatch.running_balance.toLocaleString()}\n• Opening Balance: MVR ${custMatch.opening_balance.toLocaleString()}\n• Estimated 5-Day Sales: MVR ${custMatch.estimated_5_days_sales.toLocaleString()}`,
-              category: 'finance',
-              action: { label: 'Open Finance Oversight', view: 'finance' }
-            },
-            updatedConvCtx
+          const curr = custMatch.currency || 'USD';
+          const running = Number(custMatch.runningBalance ?? 0);
+          const opening = Number(custMatch.openingBalance ?? 0);
+          const advance = Number(custMatch.advanceBalance ?? 0);
+          const est5 = Number(custMatch.estimated5DaysSales ?? 0);
+          const balLiters = custMatch.balanceLiters != null ? Number(custMatch.balanceLiters) : undefined;
+          response = {
+            answer: `Finance Account Summary — ${custMatch.name}:\n• Classification: ${custMatch.classification}\n• Running Balance: ${curr} ${running.toLocaleString()}\n• Opening Balance: ${curr} ${opening.toLocaleString()}` +
+              (custMatch.classification === 'ADVANCE' ? `\n• Advance Balance: ${curr} ${advance.toLocaleString()}` : '') +
+              `\n• Estimated 5-Day Sales: ${curr} ${est5.toLocaleString()}` +
+              (balLiters !== undefined ? `\n• Liters Equivalent: ${Math.round(balLiters).toLocaleString()} L` : ''),
+            category: 'finance',
+            dataSource: 'Live Finance Context',
+            highlights: [
+              { label: 'Classification', value: custMatch.classification },
+              { label: 'Running Balance', value: `${curr} ${running.toLocaleString()}` },
+              { label: '5-Day Est.', value: `${curr} ${est5.toLocaleString()}` },
+              { label: 'Credit Limit', value: `${curr} ${Number(custMatch.creditLimit ?? 0).toLocaleString()}` },
+            ],
+            action: { label: 'Open Finance & Billing', view: 'finance' },
+            confidence: 'high',
+          };
+        } else {
+          const advanceAccounts = customers.filter(c => c.classification === 'ADVANCE');
+          const lowAdvance = advanceAccounts.filter(c => Number(c.advanceBalance ?? c.runningBalance ?? 0) < Number(c.estimated5DaysSales ?? 0));
+          const rows = (lowAdvance.length > 0 ? lowAdvance : customers).slice(0, 8).map(c => [
+            String(c.name || '-'),
+            String(c.classification || '-'),
+            `${c.currency || 'USD'} ${Number(c.runningBalance ?? c.advanceBalance ?? 0).toLocaleString()}`,
+            `${c.currency || 'USD'} ${Number(c.estimated5DaysSales ?? 0).toLocaleString()}`,
+          ]);
+          response = {
+            answer: `Finance Master Overview: ${customers.length} total accounts (${advanceAccounts.length} Advance accounts, ${lowAdvance.length} below 5-day sales coverage).`,
+            category: 'finance',
+            dataSource: 'Live Finance Context',
+            highlights: [
+              { label: 'Accounts', value: `${customers.length}` },
+              { label: 'Advance', value: `${advanceAccounts.length}` },
+              { label: 'Watch / Low Cover', value: `${lowAdvance.length}` },
+            ],
+            table: rows.length > 0 ? {
+              title: lowAdvance.length > 0 ? 'Advance Accounts Below 5-Day Cover' : 'Key Customer Accounts',
+              columns: ['Customer', 'Type', 'Balance', '5-Day Est.'],
+              rows,
+            } : undefined,
+            action: { label: 'Open Finance Module', view: 'finance' },
+            confidence: 'high',
           };
         }
       }
-      return {
-        response: {
-          answer: `Finance Master Overview: Track customer balances, prepayments, credit limits, and flight-to-customer mappings. Key accounts include Emirates, Singapore Airlines, Qatar Airways, and Maldivian (IAS).`,
-          category: 'finance',
-          action: { label: 'Go to Finance Module', view: 'finance' }
-        },
-        updatedConvCtx
+    }
+
+    // ── 18. OPERATIONAL BRIEFING & ALERTS ─────────────────────────────────
+    else if (intent === 'OPERATIONAL_BRIEFING_ALERTS') {
+      const activeAlerts = (ctx.alerts || []).filter(a => !a.acknowledged);
+      const critCount = activeAlerts.filter(a => a.severity === 'critical').length;
+      const pendingJobs = (ctx.flightJobs || []).filter(j => j.status === 'PENDING').length;
+      const inProgJobs = (ctx.flightJobs || []).filter(j => j.status === 'IN_PROGRESS').length;
+      const completedJobs = (ctx.flightJobs || []).filter(j => j.status === 'COMPLETED').length;
+      const maintEq = (ctx.equipment || []).filter(e => e.status === EquipmentStatus.MAINTENANCE || e.status === EquipmentStatus.OUT_OF_SERVICE).length;
+      const vvip = ctx.briefingInfo?.staffAssignments?.vvipFlights || [];
+
+      response = {
+        answer: `Live Operational Briefing (${todayIso}):\n` +
+          `• Active Flight Jobs: ${pendingJobs} pending • ${inProgJobs} in progress • ${completedJobs} completed\n` +
+          `• Active Alerts: ${activeAlerts.length} unacknowledged (${critCount} critical)\n` +
+          `• Fleet Maintenance/OOS: ${maintEq} units` +
+          (vvip.length > 0 ? `\n• VVIP Flights Today: ${vvip.map((v: any) => v.flightNumber).join(', ')}` : ''),
+        category: 'general',
+        dataSource: 'Live Operational Telemetry',
+        dateRangeUsed: `Today (${todayIso})`,
+        highlights: [
+          { label: 'Pending Jobs', value: `${pendingJobs}` },
+          { label: 'In Progress', value: `${inProgJobs}` },
+          { label: 'Active Alerts', value: `${activeAlerts.length}` },
+          { label: 'Maint / OOS', value: `${maintEq}` },
+        ],
+        table: activeAlerts.length > 0 ? {
+          title: 'Active Alerts',
+          columns: ['Severity', 'Flight/Type', 'Message'],
+          rows: activeAlerts.slice(0, 5).map(a => [a.severity.toUpperCase(), a.flightNumber || a.alertType || '-', a.message.slice(0, 48)]),
+        } : undefined,
+        action: { label: 'Open Operations Dashboard', view: 'dashboard' },
+        followUps: ['How many days of Jet A-1 stock left?', 'Fleet status and equipment in maintenance', 'Today\'s Jet A-1 sales summary'],
+        confidence: 'high',
       };
     }
 
-    // ── Intent 11: Default Smart System Answer ─────────────────────────────
-    return {
-      response: {
-        answer: `I am your MACL FMS Operations Assistant. I analyze live operational state and BigQuery historical logs across date ranges:\n\n` +
-          `• Airline Flight Records: Ask "Show Emirates flight numbers" or "Aeroflot flights history"\n` +
-          `• Date Range Analysis & Sales: Ask "Total fuel uplifted between July 1 and July 15" or "How much sales was last week"\n` +
-          `• Flight Uplifts: Ask "How much fuel does SU321 usually uplift?"\n` +
-          `• Staff Lookup: Ask "Who is A-6600?" or "Search staff Ashhad"\n` +
-          `• Tank Levels: Ask "What is Tank 101 level?"\n` +
-          `• Fleet & Refuelers: Ask "Bridging logs last week" or "Show available refuelers"`,
+    // ── DEFAULT SMART GUIDE ───────────────────────────────────────────────
+    if (!response) {
+      response = {
+        answer: `I am your ML-powered MACL FMS Assistant. Ask naturally about live operations or historical logs:\n\n` +
+          `• Sales & Comparisons: "Total fuel sales last 7 days" or "Compare this month vs last month"\n` +
+          `• Flight ML Forecasts: "Predict next uplift for SU321" or "Average uplift for EK652"\n` +
+          `• Anomaly Detection: "Any uplift anomalies this month?"\n` +
+          `• Tank Runway: "How many days of Jet A-1 stock left?"\n` +
+          `• Fleet & QC: "Equipment in maintenance" or "QC compliance today"\n` +
+          `• Archive Lookups: "Find ticket MLE-451200" or "Logs for 8Q-IAI"\n` +
+          `• Crew & Delays: "Who is on duty today?" or "Flight delays this month"`,
         category: 'general',
-        action: { label: 'Explore Operations Dashboard', view: 'dashboard' }
-      },
-      updatedConvCtx
-    };
-  }
+        dataSource: 'FMS Operations Engine',
+        followUps: [
+          'Today\'s operational briefing',
+          'How many days of Jet A-1 stock left?',
+          'Top 10 flights last 30 days',
+        ],
+        action: { label: 'Explore Operations Dashboard', view: 'dashboard' },
+      };
+    }
+
+    const decorated = decorate(response);
+    const finalResponse = await maybeEnhanceWithLLM(rawQuery, decorated);
+
+    updatedConvCtx.history = [
+      ...(updatedConvCtx.history || []).slice(-8),
+      { role: 'ai', text: finalResponse.answer.slice(0, 300), intent },
+    ];
+
+    return { response: finalResponse, updatedConvCtx };
+  },
 };

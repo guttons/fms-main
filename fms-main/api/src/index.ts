@@ -421,7 +421,7 @@ app.use(cors({
     }
   },
   allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'apikey', 'Cache-Control', 'X-Webhook-Secret'],
-  exposedHeaders: ['X-Server-Time-Ms', 'Retry-After'],
+  exposedHeaders: ['X-Server-Time-Ms', 'Retry-After', 'X-Search-Engine'],
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   credentials: true,
 }));
@@ -1530,25 +1530,336 @@ app.get('/analytics/jet-sales/pattern-volatility', requireAuth, async (req: Requ
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Unified All-Column Parameterized BigQuery Archive Search Builder
+// ═══════════════════════════════════════════════════════════════════════════
+type ArchiveTableKind = 'operations_log' | 'filling_station_log' | 'refueler_loading_log';
+
+const BQ_MONTH_MAP: Record<string, string> = {
+  jan: 'jan', january: 'jan',
+  feb: 'feb', february: 'feb',
+  mar: 'mar', march: 'mar',
+  apr: 'apr', april: 'apr',
+  may: 'may',
+  jun: 'jun', june: 'jun',
+  jul: 'jul', july: 'jul',
+  aug: 'aug', august: 'aug',
+  sep: 'sep', sept: 'sep', september: 'sep',
+  oct: 'oct', october: 'oct',
+  nov: 'nov', november: 'nov',
+  dec: 'dec', december: 'dec',
+};
+
+const BQ_MONTH_SHORT = ['', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+function safeBqDateExpr(dateCol: string): string {
+  return `IF(${dateCol} IS NULL, '', CONCAT(
+    COALESCE(FORMAT_DATE('%Y-%m-%d', ${dateCol}), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%d-%b-%y', ${dateCol})), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%d-%b-%Y', ${dateCol})), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%d-%b', ${dateCol})), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%b-%Y', ${dateCol})), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%d %B %Y', ${dateCol})), ''), ' ',
+    COALESCE(LOWER(FORMAT_DATE('%B', ${dateCol})), ''), ' ',
+    COALESCE(FORMAT_DATE('%d/%m/%Y', ${dateCol}), '')
+  ))`;
+}
+
+function getAllColumnsExpr(tableKind: ArchiveTableKind): string {
+  if (tableKind === 'filling_station_log') {
+    return `LOWER(CONCAT(
+      COALESCE(CAST(id AS STRING), ''), ' ',
+      COALESCE(station, ''), ' ',
+      CASE WHEN UPPER(COALESCE(station, '')) = 'LFS' THEN 'landside lfs' WHEN UPPER(COALESCE(station, '')) = 'AFS' THEN 'airside afs' ELSE '' END, ' ',
+      COALESCE(fuel_type, ''), ' ',
+      COALESCE(vehicle_reg, ''), ' ',
+      REGEXP_REPLACE(COALESCE(vehicle_reg, ''), r'[\\s\\-_]', ''), ' ',
+      COALESCE(driver_name, ''), ' ',
+      COALESCE(invoice_number, ''), ' ',
+      CONCAT('mle-', COALESCE(invoice_number, '')), ' ',
+      REGEXP_REPLACE(COALESCE(invoice_number, ''), r'[\\s\\-_]', ''), ' ',
+      COALESCE(payment_mode, ''), ' ',
+      COALESCE(received_by, ''), ' ',
+      COALESCE(equipment_name, ''), ' ',
+      COALESCE(operator_id, ''), ' ',
+      COALESCE(remarks, ''), ' ',
+      COALESCE(CAST(volume AS STRING), ''), ' ',
+      ${safeBqDateExpr('date')}
+    ))`;
+  }
+  if (tableKind === 'refueler_loading_log') {
+    return `LOWER(CONCAT(
+      COALESCE(CAST(id AS STRING), ''), ' ',
+      COALESCE(source_tank_id, ''), ' ',
+      REGEXP_REPLACE(COALESCE(source_tank_id, ''), r'[\\s\\-_]', ''), ' ',
+      COALESCE(vehicle_id, ''), ' ',
+      REGEXP_REPLACE(COALESCE(vehicle_id, ''), r'[\\s\\-_]', ''), ' ',
+      COALESCE(operator_name, ''), ' ',
+      COALESCE(supervisor_name, ''), ' ',
+      COALESCE(start_time, ''), ' ',
+      COALESCE(end_time, ''), ' ',
+      COALESCE(CAST(volume AS STRING), ''), ' ',
+      COALESCE(CAST(density AS STRING), ''), ' ',
+      COALESCE(CAST(temperature AS STRING), ''), ' ',
+      CASE WHEN visual_check_passed = TRUE THEN 'visual pass' ELSE 'visual fail' END, ' ',
+      CASE WHEN cwd_check_passed = TRUE THEN 'cwd pass' ELSE 'cwd fail' END, ' ',
+      ${safeBqDateExpr('date')}
+    ))`;
+  }
+  // operations_log
+  return `LOWER(CONCAT(
+    COALESCE(CAST(id AS STRING), ''), ' ',
+    COALESCE(log_type, ''), ' ',
+    COALESCE(flight_number, ''), ' ',
+    REGEXP_REPLACE(COALESCE(flight_number, ''), r'[\\s\\-_]', ''), ' ',
+    COALESCE(airline, ''), ' ',
+    COALESCE(co, ''), ' ',
+    COALESCE(aircraft_reg, ''), ' ',
+    REGEXP_REPLACE(COALESCE(aircraft_reg, ''), r'[\\s\\-_]', ''), ' ',
+    COALESCE(aircraft_type, ''), ' ',
+    COALESCE(stand, ''), ' ',
+    COALESCE(pit_number, ''), ' ',
+    COALESCE(vehicle_id, ''), ' ',
+    REGEXP_REPLACE(COALESCE(vehicle_id, ''), r'[\\s\\-_]', ''), ' ',
+    COALESCE(delivery_number, ''), ' ',
+    REGEXP_REPLACE(COALESCE(delivery_number, ''), r'[\\s\\-_]', ''), ' ',
+    COALESCE(int_dom, ''), ' ',
+    CASE WHEN is_domestic = TRUE THEN 'dom domestic' ELSE 'int international' END, ' ',
+    CASE WHEN is_adhoc = TRUE THEN 'adhoc extra' ELSE '' END, ' ',
+    COALESCE(route, ''), ' ',
+    COALESCE(destination, ''), ' ',
+    COALESCE(status, ''), ' ',
+    COALESCE(operator_id, ''), ' ',
+    COALESCE(operator_name, ''), ' ',
+    COALESCE(tactical_operator, ''), ' ',
+    COALESCE(officer, ''), ' ',
+    COALESCE(payment_type, ''), ' ',
+    COALESCE(remarks, ''), ' ',
+    COALESCE(std, ''), ' ',
+    COALESCE(tobt, ''), ' ',
+    COALESCE(frt_airline, ''), ' ',
+    COALESCE(frt_aocc, ''), ' ',
+    COALESCE(frt_for, ''), ' ',
+    COALESCE(signer_name, ''), ' ',
+    COALESCE(signer_designation, ''), ' ',
+    COALESCE(signer_email, ''), ' ',
+    COALESCE(CAST(volume AS STRING), ''), ' ',
+    COALESCE(CAST(meter_open AS STRING), ''), ' ',
+    COALESCE(CAST(meter_close AS STRING), ''), ' ',
+    COALESCE(CAST(psi AS STRING), ''), ' ',
+    COALESCE(CAST(lpm AS STRING), ''), ' ',
+    ${safeBqDateExpr('COALESCE(operational_date, DATE(created_at))')}
+  ))`;
+}
+
+function getFieldColumnExpr(field: string, tableKind: ArchiveTableKind): string | null {
+  if (tableKind === 'operations_log') {
+    const map: Record<string, string> = {
+      flight: "LOWER(CONCAT(COALESCE(flight_number,''), ' ', REGEXP_REPLACE(COALESCE(flight_number,''), r'[\\s\\-_]', '')))",
+      flt: "LOWER(CONCAT(COALESCE(flight_number,''), ' ', REGEXP_REPLACE(COALESCE(flight_number,''), r'[\\s\\-_]', '')))",
+      airline: "LOWER(CONCAT(COALESCE(airline,''), ' ', COALESCE(co,'')))",
+      co: "LOWER(CONCAT(COALESCE(airline,''), ' ', COALESCE(co,'')))",
+      cust: "LOWER(CONCAT(COALESCE(airline,''), ' ', COALESCE(co,'')))",
+      customer: "LOWER(CONCAT(COALESCE(airline,''), ' ', COALESCE(co,'')))",
+      reg: "LOWER(CONCAT(COALESCE(aircraft_reg,''), ' ', REGEXP_REPLACE(COALESCE(aircraft_reg,''), r'[\\s\\-_]', '')))",
+      type: "LOWER(COALESCE(aircraft_type,''))",
+      ac: "LOWER(COALESCE(aircraft_type,''))",
+      eq: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+      equip: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+      rf: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+      hd: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+      veh: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+      stand: "LOWER(COALESCE(stand,''))",
+      pit: "LOWER(COALESCE(pit_number,''))",
+      ticket: "LOWER(CONCAT(COALESCE(delivery_number,''), ' ', REGEXP_REPLACE(COALESCE(delivery_number,''), r'[\\s\\-_]', '')))",
+      tkt: "LOWER(CONCAT(COALESCE(delivery_number,''), ' ', REGEXP_REPLACE(COALESCE(delivery_number,''), r'[\\s\\-_]', '')))",
+      inv: "LOWER(CONCAT(COALESCE(delivery_number,''), ' ', REGEXP_REPLACE(COALESCE(delivery_number,''), r'[\\s\\-_]', '')))",
+      cat: "LOWER(CONCAT(COALESCE(int_dom,''), ' ', CASE WHEN is_domestic = TRUE THEN 'dom domestic' ELSE 'int international' END, ' ', COALESCE(log_type,'')))",
+      operator: "LOWER(CONCAT(COALESCE(operator_id,''), ' ', COALESCE(operator_name,''), ' ', COALESCE(tactical_operator,'')))",
+      op: "LOWER(CONCAT(COALESCE(operator_id,''), ' ', COALESCE(operator_name,''), ' ', COALESCE(tactical_operator,'')))",
+      officer: "LOWER(COALESCE(officer,''))",
+      route: "LOWER(CONCAT(COALESCE(route,''), ' ', COALESCE(destination,'')))",
+      remarks: "LOWER(COALESCE(remarks,''))",
+      payment: "LOWER(COALESCE(payment_type,''))",
+      signer: "LOWER(CONCAT(COALESCE(signer_name,''), ' ', COALESCE(signer_email,'')))",
+    };
+    return map[field] || null;
+  }
+  if (tableKind === 'filling_station_log') {
+    const map: Record<string, string> = {
+      station: "LOWER(CONCAT(COALESCE(station,''), ' ', CASE WHEN UPPER(COALESCE(station,''))='LFS' THEN 'landside' WHEN UPPER(COALESCE(station,''))='AFS' THEN 'airside' ELSE '' END))",
+      fuel: "LOWER(COALESCE(fuel_type,''))",
+      reg: "LOWER(CONCAT(COALESCE(vehicle_reg,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_reg,''), r'[\\s\\-_]', '')))",
+      eq: "LOWER(CONCAT(COALESCE(vehicle_reg,''), ' ', COALESCE(equipment_name,'')))",
+      ticket: "LOWER(CONCAT(COALESCE(invoice_number,''), ' mle-', COALESCE(invoice_number,'')))",
+      inv: "LOWER(CONCAT(COALESCE(invoice_number,''), ' mle-', COALESCE(invoice_number,'')))",
+      operator: "LOWER(CONCAT(COALESCE(operator_id,''), ' ', COALESCE(driver_name,''), ' ', COALESCE(received_by,'')))",
+      remarks: "LOWER(COALESCE(remarks,''))",
+      payment: "LOWER(COALESCE(payment_mode,''))",
+    };
+    return map[field] || null;
+  }
+  // refueler_loading_log
+  const map: Record<string, string> = {
+    tank: "LOWER(COALESCE(source_tank_id,''))",
+    eq: "LOWER(CONCAT(COALESCE(vehicle_id,''), ' ', REGEXP_REPLACE(COALESCE(vehicle_id,''), r'[\\s\\-_]', '')))",
+    operator: "LOWER(COALESCE(operator_name,''))",
+    officer: "LOWER(COALESCE(supervisor_name,''))",
+  };
+  return map[field] || null;
+}
+
+function buildBigQueryArchiveSearch(
+  rawSearch: string,
+  tableKind: ArchiveTableKind,
+  queryParams: Record<string, any>
+): string[] {
+  const trimmed = String(rawSearch || '').trim();
+  if (!trimmed) return [];
+
+  const allColsExpr = getAllColumnsExpr(tableKind);
+  const dateCol = tableKind === 'operations_log' ? 'COALESCE(operational_date, DATE(created_at))' : 'date';
+  const clauses: string[] = [];
+  let pIdx = 0;
+  const nextParam = (val: any) => {
+    const key = `st_${pIdx++}`;
+    queryParams[key] = val;
+    return `@${key}`;
+  };
+
+  // Tokenize keeping quoted phrases intact
+  const segments: string[] = [];
+  const tokRegex = /(-?[a-z]+:"[^"]+"|"[^"]+"|\S+)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = tokRegex.exec(trimmed)) !== null) {
+    segments.push(m[1]);
+  }
+
+  const monthNamesPat = Object.keys(BQ_MONTH_MAP).join('|');
+
+  for (const seg of segments) {
+    // 1. Negation: -VOID
+    if (seg.startsWith('-') && seg.length > 1) {
+      const val = seg.slice(1).replace(/^"|"$/g, '').toLowerCase().trim();
+      if (val) {
+        const p = nextParam(`%${val}%`);
+        clauses.push(`NOT (${allColsExpr} LIKE ${p})`);
+      }
+      continue;
+    }
+
+    // 2. Quoted phrase
+    if (seg.startsWith('"') && seg.endsWith('"') && seg.length > 2) {
+      const val = seg.slice(1, -1).toLowerCase().trim();
+      if (val) {
+        const p = nextParam(`%${val}%`);
+        clauses.push(`(${allColsExpr} LIKE ${p})`);
+      }
+      continue;
+    }
+
+    // 3. key:value structured operator
+    const kv = seg.match(/^([a-z]+):(.+)$/i);
+    if (kv) {
+      const key = kv[1].toLowerCase();
+      const val = kv[2].replace(/^"|"$/g, '').trim();
+      if (['vol', 'volume', 'qty', 'ltr', 'liters'].includes(key)) {
+        const cleanVal = val.replace(/[,l]/gi, '');
+        const rangeM = cleanVal.match(/^(\d+(?:\.\d+)?)\.\.(\d+(?:\.\d+)?)$/);
+        if (rangeM) {
+          const pMin = nextParam(parseFloat(rangeM[1]));
+          const pMax = nextParam(parseFloat(rangeM[2]));
+          clauses.push(`(COALESCE(volume, 0) >= ${pMin} AND COALESCE(volume, 0) <= ${pMax})`);
+          continue;
+        }
+        const cmpM = cleanVal.match(/^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)$/);
+        if (cmpM) {
+          const op = cmpM[1] || '=';
+          const pNum = nextParam(parseFloat(cmpM[2]));
+          clauses.push(`(COALESCE(volume, 0) ${op} ${pNum})`);
+          continue;
+        }
+      }
+      if (['date', 'dt', 'on'].includes(key)) {
+        const dm = val.toLowerCase().match(new RegExp(`^(\\d{1,2})[-/](${monthNamesPat})(?:[-/](\\d{2}|\\d{4}))?$`));
+        if (dm) {
+          const dd = String(parseInt(dm[1], 10)).padStart(2, '0');
+          const mon = BQ_MONTH_MAP[dm[2]];
+          if (dm[3]) {
+            const yr = dm[3].length === 2 ? `20${dm[3]}` : dm[3];
+            const moIdx = String(BQ_MONTH_SHORT.indexOf(mon)).padStart(2, '0');
+            const p = nextParam(`${yr}-${moIdx}-${dd}`);
+            clauses.push(`(FORMAT_DATE('%Y-%m-%d', ${dateCol}) = ${p})`);
+          } else {
+            const p = nextParam(`%${dd}-${mon}%`);
+            clauses.push(`(LOWER(FORMAT_DATE('%d-%b', ${dateCol})) LIKE ${p})`);
+          }
+          continue;
+        }
+        const p = nextParam(`%${val.toLowerCase()}%`);
+        clauses.push(`(LOWER(${safeBqDateExpr(dateCol)}) LIKE ${p})`);
+        continue;
+      }
+      const fieldExpr = getFieldColumnExpr(key, tableKind);
+      if (fieldExpr && val) {
+        const p = nextParam(`%${val.toLowerCase()}%`);
+        clauses.push(`(${fieldExpr} LIKE ${p})`);
+        continue;
+      }
+    }
+
+    // 4. Smart implicit date tokens (e.g. 13-dec, 13-dec-25, 2025-12-13)
+    const low = seg.toLowerCase();
+    const ddMmm = low.match(new RegExp(`^(\\d{1,2})[-/](${monthNamesPat})(?:[-/](\\d{2}|\\d{4}))?$`));
+    if (ddMmm) {
+      const dd = String(parseInt(ddMmm[1], 10)).padStart(2, '0');
+      const mon = BQ_MONTH_MAP[ddMmm[2]];
+      if (ddMmm[3]) {
+        const yr = ddMmm[3].length === 2 ? `20${ddMmm[3]}` : ddMmm[3];
+        const moIdx = String(BQ_MONTH_SHORT.indexOf(mon)).padStart(2, '0');
+        const p = nextParam(`${yr}-${moIdx}-${dd}`);
+        clauses.push(`(FORMAT_DATE('%Y-%m-%d', ${dateCol}) = ${p})`);
+      } else {
+        const p = nextParam(`${dd}-${mon}`);
+        clauses.push(`(LOWER(FORMAT_DATE('%d-%b', ${dateCol})) = ${p})`);
+      }
+      continue;
+    }
+
+    // 5. Standalone volume comparison e.g. >30000
+    const bareCmp = low.replace(/,/g, '').match(/^(>=|<=|>|<)(\d+(?:\.\d+)?)$/);
+    if (bareCmp) {
+      const pNum = nextParam(parseFloat(bareCmp[2]));
+      clauses.push(`(COALESCE(volume, 0) ${bareCmp[1]} ${pNum})`);
+      continue;
+    }
+
+    // 6. Standard all-column LIKE match (also matches compact code with spaces/hyphens removed)
+    const pLike = nextParam(`%${low}%`);
+    clauses.push(`(${allColsExpr} LIKE ${pLike})`);
+  }
+
+  return clauses;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // filling_station_log Endpoints
 // ═══════════════════════════════════════════════════════════════════════════
 app.get('/filling-station-log', requireAuth, async (req: Request, res: Response) => {
   const { startDate, endDate, searchTerm, page, limit } = req.query;
 
-  let filterClauses = [];
+  let filterClauses: string[] = [];
   const queryParams: Record<string, any> = {};
 
-  if (startDate) {
+  if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) {
     filterClauses.push("date >= @startDate");
-    queryParams.startDate = startDate;
+    queryParams.startDate = String(startDate);
   }
-  if (endDate) {
+  if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(String(endDate))) {
     filterClauses.push("date <= @endDate");
-    queryParams.endDate = endDate;
+    queryParams.endDate = String(endDate);
   }
   if (searchTerm) {
-    filterClauses.push("(LOWER(vehicle_reg) LIKE @searchTerm OR LOWER(driver_name) LIKE @searchTerm OR LOWER(invoice_number) LIKE @searchTerm OR LOWER(station) LIKE @searchTerm OR LOWER(fuel_type) LIKE @searchTerm)");
-    queryParams.searchTerm = `%${String(searchTerm).toLowerCase()}%`;
+    filterClauses.push(...buildBigQueryArchiveSearch(String(searchTerm), 'filling_station_log', queryParams));
   }
 
   const whereClause = filterClauses.length > 0
@@ -1564,7 +1875,7 @@ app.get('/filling-station-log', requireAuth, async (req: Request, res: Response)
   const countSql = `
     SELECT COUNT(1) AS total, SUM(volume) AS total_volume
     FROM (
-      SELECT id, is_deleted, created_at, updated_at, date, vehicle_reg, driver_name, invoice_number, station, fuel_type, volume,
+      SELECT *,
              ROW_NUMBER() OVER (
                PARTITION BY id
                ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC
@@ -1595,6 +1906,7 @@ app.get('/filling-station-log', requireAuth, async (req: Request, res: Response)
     ]);
     const totalCount = countResult ? parseInt(countResult[0]?.total || '0') : 0;
     const totalVolume = countResult ? parseFloat(countResult[0]?.total_volume || '0') : 0;
+    res.setHeader('X-Search-Engine', 'fms-all-col-v2');
     res.json({ logs: rows.map(cleanBigQueryRow), totalCount, totalVolume });
   } catch (err: any) {
     console.error('[BigQuery] GET filling-station-log error:', err.message);
@@ -1695,20 +2007,19 @@ app.delete('/filling-station-log/:id', requireAuth, requireRole(...BQ_DELETE_ROL
 app.get('/refueler-loading-log', requireAuth, async (req: Request, res: Response) => {
   const { startDate, endDate, searchTerm, page, limit } = req.query;
 
-  let filterClauses = [];
+  let filterClauses: string[] = [];
   const queryParams: Record<string, any> = {};
 
-  if (startDate) {
+  if (startDate && /^\d{4}-\d{2}-\d{2}$/.test(String(startDate))) {
     filterClauses.push("date >= @startDate");
-    queryParams.startDate = startDate;
+    queryParams.startDate = String(startDate);
   }
-  if (endDate) {
+  if (endDate && /^\d{4}-\d{2}-\d{2}$/.test(String(endDate))) {
     filterClauses.push("date <= @endDate");
-    queryParams.endDate = endDate;
+    queryParams.endDate = String(endDate);
   }
   if (searchTerm) {
-    filterClauses.push("(LOWER(vehicle_id) LIKE @searchTerm OR LOWER(source_tank_id) LIKE @searchTerm OR LOWER(operator_name) LIKE @searchTerm)");
-    queryParams.searchTerm = `%${String(searchTerm).toLowerCase()}%`;
+    filterClauses.push(...buildBigQueryArchiveSearch(String(searchTerm), 'refueler_loading_log', queryParams));
   }
 
   const whereClause = filterClauses.length > 0
@@ -1724,7 +2035,7 @@ app.get('/refueler-loading-log', requireAuth, async (req: Request, res: Response
   const countSql = `
     SELECT COUNT(1) AS total, SUM(volume) AS total_volume
     FROM (
-      SELECT id, is_deleted, created_at, updated_at, date, vehicle_id, source_tank_id, operator_name, volume,
+      SELECT *,
              ROW_NUMBER() OVER (
                PARTITION BY id
                ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC
@@ -1754,6 +2065,7 @@ app.get('/refueler-loading-log', requireAuth, async (req: Request, res: Response
     ]);
     const totalCount = countResult ? parseInt(countResult[0]?.total || '0') : 0;
     const totalVolume = countResult ? parseFloat(countResult[0]?.total_volume || '0') : 0;
+    res.setHeader('X-Search-Engine', 'fms-all-col-v2');
     res.json({ logs: rows.map(cleanBigQueryRow), totalCount, totalVolume });
   } catch (err: any) {
     console.error('[BigQuery] GET refueler-loading-log error:', err.message);
@@ -1864,8 +2176,7 @@ app.get('/operations-log', requireAuth, async (req: Request, res: Response) => {
     filterClauses.push(`COALESCE(operational_date, DATE(created_at)) <= DATE('${String(endDate)}')`);
   }
   if (searchTerm) {
-    filterClauses.push("(LOWER(flight_number) LIKE @searchTerm OR LOWER(aircraft_reg) LIKE @searchTerm OR LOWER(airline) LIKE @searchTerm OR LOWER(vehicle_id) LIKE @searchTerm OR LOWER(delivery_number) LIKE @searchTerm OR LOWER(remarks) LIKE @searchTerm)");
-    queryParams.searchTerm = `%${String(searchTerm).toLowerCase()}%`;
+    filterClauses.push(...buildBigQueryArchiveSearch(String(searchTerm), 'operations_log', queryParams));
   }
 
   // Handle logType filter in database
@@ -1985,6 +2296,7 @@ app.get('/operations-log', requireAuth, async (req: Request, res: Response) => {
     ]);
     const totalCount = countResult ? parseInt(countResult[0]?.total || '0') : 0;
     const totalVolume = countResult ? parseFloat(countResult[0]?.total_volume || '0') : 0;
+    res.setHeader('X-Search-Engine', 'fms-all-col-v2');
     res.json({ logs: rows.map(rowToLog), totalCount, totalVolume });
   } catch (err: any) {
     console.error('[BigQuery] GET operations-log error:', err.message);
@@ -2485,6 +2797,534 @@ app.post('/api/push/send', requireAuth, requireRole(...PUSH_SEND_ROLES), async (
   } catch (err: any) {
     console.error('[Push API] Error sending push notifications:', err);
     res.status(500).json({ error: 'Failed to dispatch push notifications' });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AI Assistant Exact BigQuery Aggregation & Optional LLM Synthesis Endpoints
+// ═══════════════════════════════════════════════════════════════════════════
+app.post('/ai/aggregate', requireAuth, async (req: Request, res: Response) => {
+  const {
+    queryType,
+    startDate,
+    endDate,
+    flightNumber,
+    airline,
+    vehicleId,
+    ticketNumber,
+    aircraftReg,
+    stand,
+    limit,
+  } = req.body || {};
+
+  const isoRe = /^\d{4}-\d{2}-\d{2}$/;
+  const safeStart = isoRe.test(String(startDate || '')) ? String(startDate) : new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const safeEnd = isoRe.test(String(endDate || '')) ? String(endDate) : new Date().toISOString().slice(0, 10);
+  const safeLimit = Math.min(Math.max(1, parseInt(String(limit || '10'), 10) || 10), 50);
+
+  const cacheKey = `ai_agg_${queryType}_${safeStart}_${safeEnd}_${flightNumber || ''}_${airline || ''}_${vehicleId || ''}_${ticketNumber || ''}_${aircraftReg || ''}_${stand || ''}_${safeLimit}`;
+  const cached = getCached<any>(cacheKey);
+  if (cached) {
+    res.setHeader('X-Cache', 'HIT');
+    res.json(cached);
+    return;
+  }
+
+  try {
+    let payload: any = null;
+
+    if (queryType === 'sales_summary') {
+      const summarySql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT
+          COALESCE(SUM(volume), 0) AS total_volume,
+          COUNT(1) AS flight_count,
+          COUNT(DISTINCT op_date) AS active_days
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+      `;
+      const catSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT flight_category AS category, SUM(volume) AS volume, COUNT(1) AS count
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+        GROUP BY category
+        ORDER BY volume DESC
+      `;
+      const dailySql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT FORMAT_DATE('%Y-%m-%d', op_date) AS date, SUM(volume) AS volume, COUNT(1) AS count
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+        GROUP BY date
+        ORDER BY date ASC
+      `;
+      const topFlightsSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT flight_number, SUM(volume) AS total_volume, AVG(volume) AS avg_volume, COUNT(1) AS count
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND flight_number NOT IN ('', 'N/A', '-')
+        GROUP BY flight_number
+        ORDER BY total_volume DESC
+        LIMIT @safeLimit
+      `;
+      const topAirlinesSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT customer_name AS airline, SUM(volume) AS total_volume, AVG(volume) AS avg_volume, COUNT(1) AS count
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND customer_name NOT IN ('', 'Unknown')
+        GROUP BY airline
+        ORDER BY total_volume DESC
+        LIMIT @safeLimit
+      `;
+      const params = { startDate: safeStart, endDate: safeEnd, safeLimit };
+      const [[sumRows], [catRows], [dailyRows], [tfRows], [taRows]] = await Promise.all([
+        bigquery.query({ query: summarySql, params, location: 'US' }),
+        bigquery.query({ query: catSql, params, location: 'US' }),
+        bigquery.query({ query: dailySql, params, location: 'US' }),
+        bigquery.query({ query: topFlightsSql, params, location: 'US' }),
+        bigquery.query({ query: topAirlinesSql, params, location: 'US' }),
+      ]);
+      const sr = sumRows?.[0] ? cleanBigQueryRow(sumRows[0]) : {};
+      payload = {
+        queryType,
+        totalVolume: Math.round(Number(sr.total_volume || 0)),
+        flightCount: Number(sr.flight_count || 0),
+        activeDays: Number(sr.active_days || 0),
+        categories: (catRows || []).map(r => {
+          const c = cleanBigQueryRow(r);
+          return { category: String(c.category || 'International'), volume: Math.round(Number(c.volume || 0)), count: Number(c.count || 0) };
+        }),
+        daily: (dailyRows || []).map(r => {
+          const d = cleanBigQueryRow(r);
+          return { date: String(d.date || ''), volume: Math.round(Number(d.volume || 0)), count: Number(d.count || 0) };
+        }),
+        topFlights: (tfRows || []).map(r => {
+          const f = cleanBigQueryRow(r);
+          return { flightNumber: String(f.flight_number || ''), totalVolume: Math.round(Number(f.total_volume || 0)), avgVolume: Math.round(Number(f.avg_volume || 0)), count: Number(f.count || 0) };
+        }),
+        topAirlines: (taRows || []).map(r => {
+          const a = cleanBigQueryRow(r);
+          return { airline: String(a.airline || ''), totalVolume: Math.round(Number(a.total_volume || 0)), avgVolume: Math.round(Number(a.avg_volume || 0)), count: Number(a.count || 0) };
+        }),
+      };
+    } else if (queryType === 'flight_stats' && flightNumber) {
+      const cleanFlt = String(flightNumber).toUpperCase().replace(/[\s\-]/g, '');
+      const statsSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT
+          COUNT(1) AS sample_size,
+          COALESCE(SUM(volume), 0) AS total_volume,
+          COALESCE(AVG(volume), 0) AS avg_volume,
+          COALESCE(STDDEV(volume), 0) AS std_dev,
+          COALESCE(MIN(volume), 0) AS min_volume,
+          COALESCE(MAX(volume), 0) AS max_volume,
+          APPROX_QUANTILES(volume, 100) AS quantiles,
+          COALESCE(AVG(NULLIF(refueling_mins, 0)), 0) AS avg_refuel_mins,
+          COALESCE(AVG(NULLIF(lpm, 0)), 0) AS avg_lpm,
+          COALESCE(AVG(NULLIF(psi, 0)), 0) AS avg_psi,
+          ARRAY_AGG(DISTINCT aircraft_type IGNORE NULLS LIMIT 5) AS aircraft_types
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND REGEXP_REPLACE(flight_number, r'[\\s\\-]', '') = @cleanFlt
+      `;
+      const recentSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT FORMAT_DATE('%Y-%m-%d', op_date) AS date, volume, equipment_id AS vehicle, aircraft_type, refueling_mins, lpm
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND REGEXP_REPLACE(flight_number, r'[\\s\\-]', '') = @cleanFlt
+        ORDER BY op_date DESC
+        LIMIT 25
+      `;
+      const params = { startDate: safeStart, endDate: safeEnd, cleanFlt };
+      const [[sRows], [rRows]] = await Promise.all([
+        bigquery.query({ query: statsSql, params, location: 'US' }),
+        bigquery.query({ query: recentSql, params, location: 'US' }),
+      ]);
+      const sr = sRows?.[0] ? cleanBigQueryRow(sRows[0]) : {};
+      const q = Array.isArray(sr.quantiles) ? sr.quantiles : [];
+      payload = {
+        queryType,
+        flightNumber: cleanFlt,
+        sampleSize: Number(sr.sample_size || 0),
+        totalVolume: Math.round(Number(sr.total_volume || 0)),
+        avgVolume: Math.round(Number(sr.avg_volume || 0)),
+        stdDev: Math.round(Number(sr.std_dev || 0)),
+        minVolume: Math.round(Number(sr.min_volume || 0)),
+        maxVolume: Math.round(Number(sr.max_volume || 0)),
+        p10: Math.round(Number(q[10] || 0)),
+        p25: Math.round(Number(q[25] || 0)),
+        p50: Math.round(Number(q[50] || 0)),
+        p75: Math.round(Number(q[75] || 0)),
+        p90: Math.round(Number(q[90] || 0)),
+        avgRefuelMins: Math.round(Number(sr.avg_refuel_mins || 0) * 10) / 10,
+        avgLpm: Math.round(Number(sr.avg_lpm || 0)),
+        avgPsi: Math.round(Number(sr.avg_psi || 0)),
+        aircraftTypes: Array.isArray(sr.aircraft_types) ? sr.aircraft_types : [],
+        recentLogs: (rRows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return { date: String(x.date || ''), volume: Math.round(Number(x.volume || 0)), vehicle: String(x.vehicle || 'N/A'), aircraftType: String(x.aircraft_type || ''), refuelingMins: Number(x.refueling_mins || 0), lpm: Number(x.lpm || 0) };
+        }),
+      };
+    } else if (queryType === 'airline_stats') {
+      const cleanPrefix = String(req.body?.airlinePrefix || '').toUpperCase().trim();
+      const cleanName = String(airline || '').toLowerCase().trim();
+      const sql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT
+          flight_number,
+          SUM(volume) AS total_volume,
+          AVG(volume) AS avg_volume,
+          MIN(volume) AS min_volume,
+          MAX(volume) AS max_volume,
+          COUNT(1) AS count,
+          ARRAY_AGG(DISTINCT aircraft_type IGNORE NULLS LIMIT 3) AS aircraft_types
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND (
+            (@cleanPrefix != '' AND STARTS_WITH(REGEXP_REPLACE(flight_number, r'[\\s\\-]', ''), @cleanPrefix))
+            OR (@cleanName != '' AND LOWER(customer_name) LIKE @nameLike)
+          )
+        GROUP BY flight_number
+        ORDER BY total_volume DESC
+        LIMIT 30
+      `;
+      const [[rows], [totalRows]] = await Promise.all([
+        bigquery.query({
+          query: sql,
+          params: { startDate: safeStart, endDate: safeEnd, cleanPrefix, cleanName, nameLike: `%${cleanName}%` },
+          location: 'US',
+        }),
+        bigquery.query({
+          query: `${JET_SALES_CLEAN_CTE} SELECT SUM(volume) AS airport_total FROM jet_clean WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)`,
+          params: { startDate: safeStart, endDate: safeEnd },
+          location: 'US',
+        }),
+      ]);
+      const distinctFlights = (rows || []).map(r => {
+        const x = cleanBigQueryRow(r);
+        return {
+          flightNumber: String(x.flight_number || ''),
+          totalVolume: Math.round(Number(x.total_volume || 0)),
+          avgVolume: Math.round(Number(x.avg_volume || 0)),
+          minVolume: Math.round(Number(x.min_volume || 0)),
+          maxVolume: Math.round(Number(x.max_volume || 0)),
+          count: Number(x.count || 0),
+          aircraftTypes: Array.isArray(x.aircraft_types) ? x.aircraft_types : [],
+        };
+      });
+      const totalVolume = distinctFlights.reduce((s, f) => s + f.totalVolume, 0);
+      const flightCount = distinctFlights.reduce((s, f) => s + f.count, 0);
+      const airportTotal = Number(cleanBigQueryRow(totalRows?.[0] || {}).airport_total || 0);
+      payload = {
+        queryType,
+        totalVolume,
+        flightCount,
+        airportSharePct: airportTotal > 0 ? Math.round((totalVolume / airportTotal) * 1000) / 10 : 0,
+        distinctFlights,
+      };
+    } else if (queryType === 'equipment_usage') {
+      const cleanVeh = vehicleId ? String(vehicleId).toUpperCase().replace(/[\s\-]/g, '') : '';
+      const eqSql = `
+        ${JET_SALES_CLEAN_CTE}
+        SELECT
+          equipment_id,
+          SUM(volume) AS total_volume,
+          COUNT(1) AS ops_count,
+          AVG(NULLIF(lpm, 0)) AS avg_lpm,
+          AVG(NULLIF(psi, 0)) AS avg_psi,
+          AVG(NULLIF(refueling_mins, 0)) AS avg_mins
+        FROM jet_clean
+        WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND equipment_id NOT IN ('', 'Unknown', 'N/A', 'SCADA', '-')
+          ${cleanVeh ? "AND REGEXP_REPLACE(UPPER(equipment_id), r'[\\s\\-]', '') = @cleanVeh" : ''}
+        GROUP BY equipment_id
+        ORDER BY total_volume DESC
+        LIMIT 20
+      `;
+      const brSql = `
+        WITH dedup AS (
+          SELECT vehicle_id, volume, date, is_deleted,
+                 ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+          FROM ${REFUELER_LOADING_TABLE_REF}
+        )
+        SELECT vehicle_id, SUM(volume) AS total_volume, COUNT(1) AS count
+        FROM dedup
+        WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)
+          AND date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          ${cleanVeh ? "AND REGEXP_REPLACE(UPPER(vehicle_id), r'[\\s\\-]', '') = @cleanVeh" : ''}
+        GROUP BY vehicle_id
+      `;
+      const params: Record<string, any> = { startDate: safeStart, endDate: safeEnd, ...(cleanVeh ? { cleanVeh } : {}) };
+      const [[eqRows], [brRows]] = await Promise.all([
+        bigquery.query({ query: eqSql, params, location: 'US' }),
+        bigquery.query({ query: brSql, params, location: 'US' }).catch(() => [[] as any[]]),
+      ]);
+      payload = {
+        queryType,
+        equipment: (eqRows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return {
+            equipmentId: String(x.equipment_id || ''),
+            totalVolume: Math.round(Number(x.total_volume || 0)),
+            opsCount: Number(x.ops_count || 0),
+            avgLpm: Math.round(Number(x.avg_lpm || 0)),
+            avgPsi: Math.round(Number(x.avg_psi || 0)),
+            avgMins: Math.round(Number(x.avg_mins || 0) * 10) / 10,
+          };
+        }),
+        bridging: (brRows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return { vehicleId: String(x.vehicle_id || ''), totalVolume: Math.round(Number(x.total_volume || 0)), count: Number(x.count || 0) };
+        }),
+      };
+    } else if (queryType === 'operator_ranking') {
+      const sql = `
+        WITH dedup AS (
+          SELECT
+            COALESCE(operational_date, DATE(TIMESTAMP_ADD(created_at, INTERVAL 5 HOUR))) AS op_date,
+            COALESCE(NULLIF(TRIM(operator_name), ''), NULLIF(TRIM(tactical_operator), ''), NULLIF(TRIM(officer), ''), 'Unknown') AS op_name,
+            COALESCE(volume, 0) AS volume,
+            is_deleted,
+            UPPER(COALESCE(int_dom, '')) AS int_dom,
+            ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+          FROM ${TABLE_REF}
+        )
+        SELECT op_name, SUM(volume) AS total_volume, COUNT(1) AS ops_count
+        FROM dedup
+        WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE) AND int_dom != 'VOID'
+          AND op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          AND op_name != 'Unknown'
+        GROUP BY op_name
+        ORDER BY ops_count DESC, total_volume DESC
+        LIMIT @safeLimit
+      `;
+      const [rows] = await bigquery.query({ query: sql, params: { startDate: safeStart, endDate: safeEnd, safeLimit }, location: 'US' });
+      payload = {
+        queryType,
+        operators: (rows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return { name: String(x.op_name || ''), totalVolume: Math.round(Number(x.total_volume || 0)), opsCount: Number(x.ops_count || 0) };
+        }),
+      };
+    } else if (queryType === 'ticket_or_reg_lookup') {
+      const term = String(ticketNumber || aircraftReg || stand || '').trim().toLowerCase();
+      if (!term) {
+        return res.status(400).json({ error: 'ticketNumber, aircraftReg, or stand is required' });
+      }
+      const queryParams: Record<string, any> = { likeTerm: `%${term}%`, compactTerm: `%${term.replace(/[\s\-]/g, '')}%` };
+      const whereParts: string[] = [];
+      if (ticketNumber) {
+        whereParts.push("LOWER(COALESCE(delivery_number,'')) LIKE @likeTerm OR LOWER(REGEXP_REPLACE(COALESCE(delivery_number,''), r'[\\s\\-]', '')) LIKE @compactTerm");
+      } else if (aircraftReg) {
+        whereParts.push("LOWER(COALESCE(aircraft_reg,'')) LIKE @likeTerm OR LOWER(REGEXP_REPLACE(COALESCE(aircraft_reg,''), r'[\\s\\-]', '')) LIKE @compactTerm");
+      } else if (stand) {
+        whereParts.push("LOWER(COALESCE(stand,'')) = @exactStand OR LOWER(COALESCE(pit_number,'')) = @exactStand");
+        queryParams.exactStand = term;
+      }
+      const sql = `
+        SELECT * EXCEPT(rn)
+        FROM (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+          FROM ${TABLE_REF}
+        )
+        WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE) AND (${whereParts.join(' OR ')})
+        ORDER BY COALESCE(operational_date, DATE(created_at)) DESC
+        LIMIT 25
+      `;
+      const [rows] = await bigquery.query({ query: sql, params: queryParams, location: 'US' });
+      payload = { queryType, logs: (rows || []).map(rowToLog) };
+    } else if (queryType === 'filling_station_summary') {
+      const sql = `
+        WITH dedup AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+          FROM ${FILLING_STATION_TABLE_REF}
+        )
+        SELECT UPPER(station) AS station, UPPER(fuel_type) AS fuel_type, SUM(volume) AS total_volume, COUNT(1) AS ops_count
+        FROM dedup
+        WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)
+          AND date BETWEEN DATE(@startDate) AND DATE(@endDate)
+        GROUP BY station, fuel_type
+        ORDER BY total_volume DESC
+      `;
+      const [rows] = await bigquery.query({ query: sql, params: { startDate: safeStart, endDate: safeEnd }, location: 'US' });
+      payload = {
+        queryType,
+        breakdown: (rows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return { station: String(x.station || ''), fuelType: String(x.fuel_type || ''), totalVolume: Math.round(Number(x.total_volume || 0)), opsCount: Number(x.ops_count || 0) };
+        }),
+      };
+    } else if (queryType === 'bridging_summary') {
+      const sql = `
+        WITH dedup AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY id ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC) AS rn
+          FROM ${REFUELER_LOADING_TABLE_REF}
+        )
+        SELECT source_tank_id, vehicle_id, SUM(volume) AS total_volume, COUNT(1) AS count
+        FROM dedup
+        WHERE rn = 1 AND (is_deleted IS NULL OR is_deleted = FALSE)
+          AND date BETWEEN DATE(@startDate) AND DATE(@endDate)
+        GROUP BY source_tank_id, vehicle_id
+        ORDER BY total_volume DESC
+        LIMIT 30
+      `;
+      const [rows] = await bigquery.query({ query: sql, params: { startDate: safeStart, endDate: safeEnd }, location: 'US' });
+      payload = {
+        queryType,
+        rows: (rows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return { sourceTankId: String(x.source_tank_id || ''), vehicleId: String(x.vehicle_id || ''), totalVolume: Math.round(Number(x.total_volume || 0)), count: Number(x.count || 0) };
+        }),
+      };
+    } else if (queryType === 'anomalies') {
+      const cleanFlt = flightNumber ? String(flightNumber).toUpperCase().replace(/[\s\-]/g, '') : '';
+      const sql = `
+        ${JET_SALES_CLEAN_CTE},
+        stats AS (
+          SELECT
+            REGEXP_REPLACE(flight_number, r'[\\s\\-]', '') AS fn,
+            AVG(volume) AS mean_vol,
+            STDDEV(volume) AS std_vol,
+            COUNT(1) AS cnt
+          FROM jet_clean
+          WHERE op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+            AND flight_number NOT IN ('', 'N/A', '-')
+          GROUP BY fn
+          HAVING cnt >= 4 AND std_vol > 0
+        )
+        SELECT
+          FORMAT_DATE('%Y-%m-%d', j.op_date) AS date,
+          j.flight_number,
+          j.customer_name AS airline,
+          j.aircraft_type,
+          j.equipment_id,
+          j.volume,
+          ROUND(s.mean_vol) AS mean_vol,
+          ROUND((j.volume - s.mean_vol) / s.std_vol, 2) AS z_score
+        FROM jet_clean j
+        JOIN stats s ON REGEXP_REPLACE(j.flight_number, r'[\\s\\-]', '') = s.fn
+        WHERE j.op_date BETWEEN DATE(@startDate) AND DATE(@endDate)
+          ${cleanFlt ? "AND REGEXP_REPLACE(j.flight_number, r'[\\s\\-]', '') = @cleanFlt" : ''}
+          AND ABS((j.volume - s.mean_vol) / s.std_vol) >= 2.2
+        ORDER BY ABS((j.volume - s.mean_vol) / s.std_vol) DESC
+        LIMIT 15
+      `;
+      const [rows] = await bigquery.query({
+        query: sql,
+        params: { startDate: safeStart, endDate: safeEnd, ...(cleanFlt ? { cleanFlt } : {}) },
+        location: 'US',
+      });
+      payload = {
+        queryType,
+        anomalies: (rows || []).map(r => {
+          const x = cleanBigQueryRow(r);
+          return {
+            date: String(x.date || ''),
+            flightNumber: String(x.flight_number || ''),
+            airline: String(x.airline || ''),
+            aircraftType: String(x.aircraft_type || ''),
+            equipmentId: String(x.equipment_id || ''),
+            volume: Math.round(Number(x.volume || 0)),
+            meanVol: Math.round(Number(x.mean_vol || 0)),
+            zScore: Number(x.z_score || 0),
+          };
+        }),
+      };
+    } else {
+      return res.status(400).json({ error: `Unsupported queryType: ${String(queryType || '')}` });
+    }
+
+    setCached(cacheKey, payload, 2 * 60 * 1000);
+    res.setHeader('X-Cache', 'MISS');
+    res.json(payload);
+  } catch (err: any) {
+    console.error('[BigQuery] POST /ai/aggregate error:', err.message);
+    res.status(500).json({ error: 'Failed to run AI aggregation query' });
+  }
+});
+
+app.post('/ai/ask', requireAuth, async (req: Request, res: Response) => {
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const openaiKey = process.env.OPENAI_API_KEY;
+
+  if (!geminiKey && !openaiKey) {
+    res.json({ llmAvailable: false });
+    return;
+  }
+
+  const { question, structuredFacts } = req.body || {};
+  if (!question || !structuredFacts) {
+    res.status(400).json({ error: 'question and structuredFacts are required' });
+    return;
+  }
+
+  const systemPrompt =
+    'You are the MACL Fuel Management System (FMS) Operations Analyst for Velana International Airport (MLE). ' +
+    'Answer concisely in plain text (no markdown asterisks or bold symbols) using ONLY the verified JSON facts provided. ' +
+    'Never invent numbers, dates, flight numbers, or names that are not in the facts. Highlight key figures and actionable insights.';
+  const userContent = `Question: ${String(question).slice(0, 500)}\n\nVerified Operational Facts:\n${JSON.stringify(structuredFacts).slice(0, 8000)}`;
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let answer = '';
+
+    if (geminiKey) {
+      const apiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts: [{ text: userContent }] }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 500 },
+          }),
+        }
+      );
+      clearTimeout(timer);
+      if (apiRes.ok) {
+        const json = (await apiRes.json()) as any;
+        answer = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      }
+    } else if (openaiKey) {
+      const apiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        signal: controller.signal,
+        body: JSON.stringify({
+          model: 'gpt-4o-mini',
+          temperature: 0.2,
+          max_tokens: 500,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userContent },
+          ],
+        }),
+      });
+      clearTimeout(timer);
+      if (apiRes.ok) {
+        const json = (await apiRes.json()) as any;
+        answer = json?.choices?.[0]?.message?.content || '';
+      }
+    }
+
+    if (!answer.trim()) {
+      res.json({ llmAvailable: false });
+      return;
+    }
+    res.json({ llmAvailable: true, answer: answer.trim(), provider: geminiKey ? 'gemini' : 'openai' });
+  } catch (err: any) {
+    console.warn('[AI Ask] Optional LLM synthesis unavailable:', err.message);
+    res.json({ llmAvailable: false });
   }
 });
 

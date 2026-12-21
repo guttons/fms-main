@@ -1065,7 +1065,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     const hasAnyTasks = myTasks.length > 0 || myDomesticTeam || visibleEquipment.length > 0 || myAssignedQcTasks.length > 0;
 
     return (
-      <div className="space-y-4 lg:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300 max-w-4xl mx-auto p-4 lg:p-0">
+      <div className="space-y-4 lg:space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300 w-full">
         {/* Welcome Message - above all others */}
         <div className={`transition-all duration-1000 overflow-hidden ${showWelcome ? 'max-h-40 opacity-100 mb-4 lg:mb-6' : 'max-h-0 opacity-0 mb-0'}`}>
            <div className="card-premium p-6 lg:p-8 border-outline flex items-center justify-between shadow-glow">
@@ -2977,7 +2977,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
   };
 
   return (
-    <div className="px-2.5 py-4 sm:p-6 lg:p-10 max-w-[1600px] mx-auto pb-24">
+    <div className="p-3 sm:p-6 lg:p-8 pb-24 w-full">
       {/* ITP Manager: full ops center + all operator task boards */}
       {isItpManager ? (
         <div className="space-y-10">
@@ -2989,19 +2989,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
             {/* View Switcher for Admins/Execs */}
             {isDualRole && (
                 <div className="mb-10 flex justify-start">
-                        <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline flex relative w-full sm:w-[320px] shadow-inner overflow-hidden">
+                        <div className="bg-surface-dim p-1 rounded-xl border border-outline flex relative w-full sm:w-[320px] shadow-inner overflow-hidden">
                             <div 
-                                className={`absolute top-1.5 bottom-1.5 left-1.5 w-[calc(50%-6px)] kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none ${viewMode === 'DEPOT' ? 'translate-x-full' : 'translate-x-0'}`}
+                                className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] kinetic-gradient-no-glow rounded-lg transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none ${viewMode === 'DEPOT' ? 'translate-x-full' : 'translate-x-0'}`}
                             />
                             <button
                                 onClick={() => setViewMode('ITP')}
-                                className={`flex-1 py-3 px-6 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ITP' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
+                                className={`flex-1 py-3 px-6 rounded-lg text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ITP' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
                             >
                                 ITP Ops
                             </button>
                             <button
                                 onClick={() => setViewMode('DEPOT')}
-                                className={`flex-1 py-3 px-6 rounded-xl text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DEPOT' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
+                                className={`flex-1 py-3 px-6 rounded-lg text-[10px] font-black uppercase tracking-[0.2em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DEPOT' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
                             >
                                 Depot Ops
                             </button>

@@ -5,7 +5,7 @@ import {
   Layers, TrendingUp, TrendingDown, ClipboardList, Anchor,
   Database, User as UserIcon, X, PlusCircle, CheckCircle, BarChart2,
   Droplet, Fuel, Info, Sailboat, Truck, Flame, Gauge, ArrowDownToLine, BookOpen, Scale,
-  LayoutDashboard, CalendarRange, ArrowLeftRight, Zap
+  LayoutDashboard, CalendarRange, ArrowLeftRight, Zap, BarChart3
 } from 'lucide-react';
 import { useOperationalData } from '../context/OperationalDataContext';
 import { FuelType, FlightLog, User } from '../types';
@@ -2392,27 +2392,32 @@ const emptyGroundData = {
   }, [selectedFacility, tanks, equipment, stockReportDate]);
 
   return (
-    <div className="p-4 lg:p-10 space-y-6 lg:space-y-10 pb-32">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10 pb-32">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 lg:gap-8 border-b border-outline pb-6 lg:pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tight mb-2 uppercase flex items-center">
-            FUEL <span className="text-primary font-semibold ml-3">REPORTS</span>
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.16em] sm:tracking-[0.3em] font-mono whitespace-nowrap">Registry: FUEL DISPATCH</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30 shrink-0"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.16em] sm:tracking-[0.3em] whitespace-nowrap">Operational Stock Audits</span>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 lg:gap-8 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <BarChart3 className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              FUEL <span className="font-medium italic text-primary">REPORTS</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+               <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.16em] sm:tracking-[0.3em] font-mono whitespace-nowrap">Registry: FUEL DISPATCH</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30 shrink-0"></div>
+               <span className="text-[10px] font-black text-primary uppercase tracking-[0.16em] sm:tracking-[0.3em] whitespace-nowrap">Operational Stock Audits</span>
+            </div>
           </div>
         </div>
 
         {/* Tab Navigation */}
-        <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline shrink-0 overflow-hidden w-full max-w-[420px] shadow-inner">
+        <div className="relative flex bg-surface-dim p-1 rounded-xl border border-outline shrink-0 overflow-hidden w-full max-w-[420px] shadow-inner">
           <div 
-            className={`absolute top-1.5 bottom-1.5 w-[calc(33.333%-4px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
-              ${activeTab === 'reconciliation' ? 'left-1.5 translate-x-[0%]' : ''}
-              ${activeTab === 'sales' ? 'left-1.5 translate-x-[100%]' : ''}
-              ${activeTab === 'shipments' ? 'left-1.5 translate-x-[200%]' : ''}
+            className={`absolute top-1 bottom-1 w-[calc((100%-8px)/3)] rounded-lg kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+              ${activeTab === 'reconciliation' ? 'left-1 translate-x-[0%]' : ''}
+              ${activeTab === 'sales' ? 'left-1 translate-x-[100%]' : ''}
+              ${activeTab === 'shipments' ? 'left-1 translate-x-[200%]' : ''}
             `}
           />
           <button 
@@ -2473,10 +2478,10 @@ const emptyGroundData = {
           {/* Inline Fuel Type Switcher (Left) + Jet A-1 Analytics View Switcher (Right on Desktop, Icon+Tooltip on Mobile) */}
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
             {/* Segmented control for Fuel Type switcher */}
-            <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline shrink-0 overflow-hidden w-full lg:w-[290px] shadow-inner">
+            <div className="relative flex bg-surface-dim p-1 rounded-xl border border-outline shrink-0 overflow-hidden w-full lg:w-[290px] shadow-inner">
               <div 
-                className={`absolute top-1.5 bottom-1.5 w-[calc(50%-6px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
-                  ${salesFuelType === 'JET_A1' ? 'left-1.5 translate-x-[0%]' : 'left-1.5 translate-x-[100%]'}
+                className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-lg kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+                  ${salesFuelType === 'JET_A1' ? 'left-1 translate-x-[0%]' : 'left-1 translate-x-[100%]'}
                 `}
               />
               <button 
@@ -2503,10 +2508,10 @@ const emptyGroundData = {
             {salesFuelType === 'JET_A1' && (
               <div
                 ref={jetViewPill.containerRef}
-                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline w-full lg:w-auto shadow-inner shrink-0"
+                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1 rounded-xl border border-outline w-full lg:w-auto shadow-inner shrink-0"
               >
                 <div
-                  className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
                   style={{ left: jetViewPill.style.left, width: jetViewPill.style.width, opacity: jetViewPill.style.opacity }}
                 />
                 {([
@@ -2534,7 +2539,7 @@ const emptyGroundData = {
                         setJetViewTooltip(tab.id);
                         setTimeout(() => setJetViewTooltip(prev => (prev === tab.id ? null : prev)), 1800);
                       }}
-                      className={`relative z-10 min-h-[38px] md:min-h-[34px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-1.5 rounded-xl text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer group focus:outline-none ${
+                      className={`relative z-10 min-h-[38px] md:min-h-[34px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-1.5 rounded-lg text-[10px] xl:text-[11px] font-black uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer group focus:outline-none ${
                         active
                           ? 'text-white'
                           : 'text-on-surface-dim opacity-75 hover:opacity-100 hover:text-on-surface'
@@ -3584,10 +3589,10 @@ const emptyGroundData = {
               {/* Facility Navigation Switcher: Icon+Label on desktop, Icon-only with aligned tooltips on mobile, sliding pill animation */}
               <div
                 ref={facilityPill.containerRef}
-                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline w-full md:w-auto md:max-w-[680px] shadow-inner shrink-0"
+                className="relative grid grid-cols-5 md:flex md:items-center gap-1 bg-surface-dim p-1 rounded-xl border border-outline w-full md:w-auto md:max-w-[680px] shadow-inner shrink-0"
               >
                 <div
-                  className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
                   style={{ left: facilityPill.style.left, width: facilityPill.style.width, opacity: facilityPill.style.opacity }}
                 />
                 {([
@@ -3615,7 +3620,7 @@ const emptyGroundData = {
                         setFacilityTooltip(fac.id);
                         setTimeout(() => setFacilityTooltip(prev => (prev === fac.id ? null : prev)), 1800);
                       }}
-                      className={`relative z-10 min-h-[40px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-colors whitespace-nowrap cursor-pointer group ${
+                      className={`relative z-10 min-h-[40px] flex items-center justify-center gap-1.5 px-2 md:px-3 py-2 rounded-lg text-[9px] font-black uppercase tracking-widest transition-colors whitespace-nowrap cursor-pointer group ${
                         active
                           ? 'text-white'
                           : 'text-on-surface-dim opacity-70 hover:opacity-100 hover:text-on-surface'

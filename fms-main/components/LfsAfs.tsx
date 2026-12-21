@@ -458,15 +458,15 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
     }
 
     return (
-        <div className="p-4 lg:p-10 space-y-6 lg:space-y-10">
-            <div className="flex items-center justify-between border-b border-outline pb-6 lg:pb-10">
-                <div className="flex items-center">
-                    <div className="p-4 lg:p-5 bg-primary/10 rounded-2xl lg:rounded-3xl mr-4 lg:mr-6 border border-primary/20 shadow-sm transition-all">
-                        <Fuel className="w-8 h-8 lg:w-10 lg:h-10 text-primary" />
+        <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10">
+            <div className="flex items-center justify-between border-b border-outline pb-5 sm:pb-6">
+                <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                    <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+                        <Fuel className="w-5 h-5 sm:w-6 sm:h-6" />
                     </div>
-                    <div>
-                        <h1 className="headline-lg tracking-tighter mb-1 lg:mb-2 uppercase flex items-center">
-                            LFS / AFS <span className="text-primary italic font-medium ml-2 lg:ml-3">INVOICES</span>
+                    <div className="min-w-0">
+                        <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+                            LFS / AFS <span className="font-medium italic text-primary">INVOICES</span>
                         </h1>
                         <div className="flex flex-wrap items-center gap-2 lg:gap-3">
                             <span className="text-[9px] lg:text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.2em] lg:tracking-[0.3em] font-mono whitespace-nowrap">Registry: GROUND STATIONS</span>
@@ -477,7 +477,7 @@ export const LfsAfs: React.FC<LfsAfsProps> = ({ user }) => {
                 </div>
             </div>
 
-            <form onSubmit={handleOpenReviewModal} className="space-y-6 lg:space-y-8 max-w-4xl mx-auto">
+            <form onSubmit={handleOpenReviewModal} className="space-y-6 lg:space-y-8 w-full">
                 {/* Delivery Ticket / Invoice Number */}
                 <div className="card-premium p-4 sm:p-6 lg:p-8 border-outline overflow-hidden">
                     <div className="flex items-center justify-between mb-4">

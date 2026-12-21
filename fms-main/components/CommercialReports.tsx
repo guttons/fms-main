@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { 
   FileText, TrendingUp, Download, PieChart as PieIcon, 
-  Activity, Clock, ShieldCheck, ArrowUpRight, Globe, Layers, CheckCircle
+  Activity, Clock, ShieldCheck, ArrowUpRight, Globe, Layers, CheckCircle, Coins
 } from 'lucide-react';
 
 // Structured mock sales data for segmenting with origin and destination
@@ -100,28 +100,33 @@ export const CommercialReports: React.FC = () => {
   const COLORS = ['var(--color-primary)', 'var(--color-success)', 'var(--color-warning)', '#8884d8', '#ff7300', '#00C49F'];
 
   return (
-    <div className="p-4 lg:p-10 space-y-6 lg:space-y-10 pb-32">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10 pb-32">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 lg:gap-8 border-b border-outline pb-6 lg:pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            COMMERCIAL <span className="text-primary italic font-medium ml-3">ANALYTICS</span>
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: FINANCIAL SECTOR</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Contract Monitoring & Volume Intelligence</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-success uppercase tracking-[0.3em] flex items-center gap-1"><Activity className="w-3.5 h-3.5 animate-pulse text-success" /> SITA AMS ONLINE</span>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 lg:gap-8 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Coins className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              COMMERCIAL <span className="font-medium italic text-primary">ANALYTICS</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+               <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: FINANCIAL SECTOR</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+               <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Contract Monitoring & Volume Intelligence</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+               <span className="text-[10px] font-black text-success uppercase tracking-[0.3em] flex items-center gap-1"><Activity className="w-3.5 h-3.5 animate-pulse text-success" /> SITA AMS ONLINE</span>
+            </div>
           </div>
         </div>
 
         {/* Tab switcher */}
-        <div className="relative flex bg-surface-dim p-1.5 rounded-2xl border border-outline shrink-0 overflow-hidden w-full max-w-[360px] shadow-inner">
+        <div className="relative flex bg-surface-dim p-1 rounded-xl border border-outline shrink-0 overflow-hidden w-full max-w-[360px] shadow-inner">
           <div 
-            className={`absolute top-1.5 bottom-1.5 w-[calc(50%-4px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
-              ${activeTab === 'granular' ? 'left-1.5 translate-x-[0%]' : ''}
-              ${activeTab === 'peaks' ? 'left-1.5 translate-x-[100%]' : ''}
+            className={`absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-lg kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+              ${activeTab === 'granular' ? 'left-1 translate-x-[0%]' : ''}
+              ${activeTab === 'peaks' ? 'left-1 translate-x-[100%]' : ''}
             `}
           />
           <button 
@@ -183,9 +188,9 @@ export const CommercialReports: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2.5 tracking-widest opacity-45">Reporting Frequency</label>
-              <div className="relative flex bg-surface-dim p-1 rounded-2xl border border-outline overflow-hidden">
+              <div className="relative flex bg-surface-dim p-1 rounded-xl border border-outline overflow-hidden">
                 <div 
-                  className={`absolute top-1 bottom-1 w-[calc(25%-2px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+                  className={`absolute top-1 bottom-1 w-[calc(25%-2px)] rounded-lg kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
                     ${selectedFrequency === 'ALL' ? 'left-1 translate-x-[0%]' : ''}
                     ${selectedFrequency === 'Daily' ? 'left-1 translate-x-[100%]' : ''}
                     ${selectedFrequency === 'Weekly' ? 'left-1 translate-x-[200%]' : ''}
@@ -208,9 +213,9 @@ export const CommercialReports: React.FC = () => {
 
             <div>
               <label className="block text-[10px] font-black text-on-surface-dim uppercase mb-2.5 tracking-widest opacity-45">Segment Dimension</label>
-              <div className="relative flex bg-surface-dim p-1 rounded-2xl border border-outline overflow-hidden">
+              <div className="relative flex bg-surface-dim p-1 rounded-xl border border-outline overflow-hidden">
                 <div 
-                  className={`absolute top-1 bottom-1 w-[calc(33.333%-2.67px)] rounded-xl kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
+                  className={`absolute top-1 bottom-1 w-[calc((100%-8px)/3)] rounded-lg kinetic-gradient transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform
                     ${segmentBy === 'airline' ? 'left-1 translate-x-[0%]' : ''}
                     ${segmentBy === 'aircraft' ? 'left-1 translate-x-[100%]' : ''}
                     ${segmentBy === 'route' ? 'left-1 translate-x-[200%]' : ''}

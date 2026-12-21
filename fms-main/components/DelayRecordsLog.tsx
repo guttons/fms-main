@@ -526,12 +526,12 @@ export const DelayRecordsLog = React.forwardRef<DelayRecordsLogHandle, DelayReco
           {/* Date Presets with Animated Radio Kinetic Slider (Image 2 style) */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 w-full md:w-auto">
             <div 
-              className="relative flex items-center bg-surface-dim/90 p-1 rounded-2xl border border-outline shadow-inner select-none w-full sm:w-auto"
+              className="relative flex items-center bg-surface-dim/90 p-1 rounded-xl border border-outline shadow-inner select-none w-full sm:w-auto"
             >
               {/* Animated Kinetic Gradient Radio Slider */}
               {dateSlider.ready && (
                 <div 
-                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
                   style={{
                     left: `${dateSlider.left}px`,
                     width: `${dateSlider.width}px`,
@@ -550,7 +550,7 @@ export const DelayRecordsLog = React.forwardRef<DelayRecordsLogHandle, DelayReco
                       haptic('TAP');
                       setDatePreset(preset.id);
                     }}
-                    className={`relative z-10 flex-1 sm:flex-initial px-1.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center transition-colors duration-200 whitespace-nowrap cursor-pointer active:scale-95 select-none ${
+                    className={`relative z-10 flex-1 sm:flex-initial px-1.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center transition-colors duration-200 whitespace-nowrap cursor-pointer active:scale-95 select-none ${
                       isSelected
                         ? 'text-white font-black'
                         : 'text-on-surface-dim hover:text-on-surface font-bold'

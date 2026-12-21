@@ -772,7 +772,7 @@ export const supabaseService = {
     limit?: number;
     sortField?: string;
     sortOrder?: string;
-  }): Promise<{ logs: FlightLog[]; totalCount: number; totalVolume: number }> {
+  }): Promise<{ logs: FlightLog[]; totalCount: number; totalVolume: number; searchEngineVersion?: string }> {
     console.log('[BigQuery API] GET /operations-log');
     try {
       const headers = await this._bqAuthHeaders();
@@ -790,6 +790,7 @@ export const supabaseService = {
 
       const res = await fetch(url, { headers, cache: 'no-store' });
       if (!res.ok) throw new Error(`BigQuery GET failed: ${res.status}`);
+      const searchEngineVersion = res.headers.get('X-Search-Engine') || undefined;
       const data = await res.json();
       let logs = (data.logs || []) as FlightLog[];
 
@@ -808,11 +809,63 @@ export const supabaseService = {
       return {
         logs,
         totalCount: data.totalCount || 0,
-        totalVolume: data.totalVolume || 0
+        totalVolume: data.totalVolume || 0,
+        searchEngineVersion,
       };
     } catch (error) {
       console.warn('[BigQuery] getFlightLogs unavailable – returning cached/empty data.', (error as Error)?.message || '');
       return { logs: [], totalCount: 0, totalVolume: 0 };
+    }
+  },
+
+  _aiAggUnavailableUntil: 0,
+  _aiAskUnavailableUntil: 0,
+
+  async aiAggregate<T = any>(payload: Record<string, any>): Promise<T | null> {
+    if (Date.now() < this._aiAggUnavailableUntil) return null;
+    try {
+      const headers = await this._bqAuthHeaders();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 16000);
+      const res = await fetch(`${this._bqBase()}/ai/aggregate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.status === 404 || res.status === 501) {
+        this._aiAggUnavailableUntil = Date.now() + 15 * 60 * 1000;
+        return null;
+      }
+      if (!res.ok) return null;
+      return (await res.json()) as T;
+    } catch {
+      return null;
+    }
+  },
+
+  async aiSynthesize(payload: { question: string; structuredFacts: Record<string, any> }): Promise<{ llmAvailable: boolean; answer?: string; provider?: string }> {
+    if (Date.now() < this._aiAskUnavailableUntil) return { llmAvailable: false };
+    try {
+      const headers = await this._bqAuthHeaders();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 13000);
+      const res = await fetch(`${this._bqBase()}/ai/ask`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.status === 404 || res.status === 501) {
+        this._aiAskUnavailableUntil = Date.now() + 15 * 60 * 1000;
+        return { llmAvailable: false };
+      }
+      if (!res.ok) return { llmAvailable: false };
+      return await res.json();
+    } catch {
+      return { llmAvailable: false };
     }
   },
 
@@ -1213,7 +1266,7 @@ export const supabaseService = {
     searchTerm?: string;
     page?: number;
     limit?: number;
-  }): Promise<{ logs: BridgingLog[]; totalCount: number; totalVolume: number }> {
+  }): Promise<{ logs: BridgingLog[]; totalCount: number; totalVolume: number; searchEngineVersion?: string }> {
     console.log('[BigQuery API] GET /refueler-loading-log');
     try {
       const headers = await this._bqAuthHeaders();
@@ -1231,6 +1284,7 @@ export const supabaseService = {
 
       const res = await fetch(url, { headers, cache: 'no-store' });
       if (!res.ok) throw new Error(`BigQuery GET refueler-loading-log failed: ${res.status}`);
+      const searchEngineVersion = res.headers.get('X-Search-Engine') || undefined;
       const data = await res.json();
       const logs = (data.logs || []).map((row: any) => {
         const clean = (val: any) => (val && typeof val === 'object' && 'value' in val) ? val.value : val;
@@ -1257,7 +1311,8 @@ export const supabaseService = {
       return { 
         logs: [...logs, ...localBridgingLogs], 
         totalCount: (data.totalCount || 0) + localBridgingLogs.length,
-        totalVolume: (data.totalVolume || 0) + localBridgingVolume
+        totalVolume: (data.totalVolume || 0) + localBridgingVolume,
+        searchEngineVersion,
       };
     } catch (error) {
       console.warn('[BigQuery] getBridgingLogs failed, falling back to localBridgingLogs:', error);
@@ -1320,7 +1375,7 @@ export const supabaseService = {
     searchTerm?: string;
     page?: number;
     limit?: number;
-  }): Promise<{ logs: FlightLog[]; totalCount: number; totalVolume: number }> {
+  }): Promise<{ logs: FlightLog[]; totalCount: number; totalVolume: number; searchEngineVersion?: string }> {
     console.log('[BigQuery API] GET /filling-station-log');
     try {
       const headers = await this._bqAuthHeaders();
@@ -1338,6 +1393,7 @@ export const supabaseService = {
 
       const res = await fetch(url, { headers, cache: 'no-store' });
       if (!res.ok) throw new Error(`BigQuery GET filling-station-log failed: ${res.status}`);
+      const searchEngineVersion = res.headers.get('X-Search-Engine') || undefined;
       const data = await res.json();
       const logs = (data.logs || []).map((row: any) => {
         const clean = (val: any) => (val && typeof val === 'object' && 'value' in val) ? val.value : val;
@@ -1352,6 +1408,7 @@ export const supabaseService = {
           vehicleId: row.vehicle_reg.toUpperCase(),
           status: 'COMPLETED',
           logType: 'FILLING_STATION' as any,
+          operationalDate: rowDate,
           deliveryNumber: row.invoice_number ? `MLE-${row.invoice_number}` : undefined,
           timestampStart: `${rowDate}T08:00:00.000Z`,
           timestampFinalEnd: `${rowDate}T16:00:00.000Z`,
@@ -1366,7 +1423,7 @@ export const supabaseService = {
           remarks: `Ground support refuel: ${row.vehicle_reg} loaded with ${row.volume}L ${row.fuel_type} (On account of: ${row.driver_name || 'N/A'}, Payment: ${row.payment_mode || 'Credit'}, Received by: ${row.received_by || 'N/A'}, Equipment: ${row.equipment_name || 'N/A'})`
         };
       });
-      return { logs, totalCount: data.totalCount || 0, totalVolume: data.totalVolume || 0 };
+      return { logs, totalCount: data.totalCount || 0, totalVolume: data.totalVolume || 0, searchEngineVersion };
     } catch (error) {
       console.warn('[BigQuery] getFillingStationLogs failed:', error);
       return { logs: [], totalCount: 0, totalVolume: 0 };

@@ -6,7 +6,7 @@ import {
 import { 
   Calendar, FileText, TrendingUp, ShieldCheck, AlertTriangle, 
   ArrowUpRight, Info, Database, Layers, Ship, Plane, Compass, Activity, Clock,
-  Plus, Trash2, Sliders, RefreshCw, Eye, EyeOff, Droplets
+  Plus, Trash2, Sliders, RefreshCw, Eye, EyeOff, Droplets, Briefcase
 } from 'lucide-react';
 import { FuelType, User } from '../types';
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -439,7 +439,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
 
   return (
     <div 
-      className="p-4 lg:p-8 space-y-6 lg:space-y-8 pb-32 max-w-[1680px] mx-auto"
+      className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-8 pb-32 w-full"
       onClick={(e) => {
         const activeEl = document.activeElement;
         if (activeEl instanceof HTMLInputElement && activeEl.type === 'date') {
@@ -450,15 +450,20 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
       }}
     >
       {/* Header Panel */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 lg:gap-8 border-b border-outline pb-5 lg:pb-7">
-        <div>
-          <h1 className="headline-lg tracking-tight mb-2 uppercase flex items-center">
-            EXECUTIVE <span className="text-primary font-semibold ml-3">PORTAL</span>
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-             <span className="text-[11px] lg:text-xs font-bold text-on-surface-dim opacity-70 uppercase tracking-[0.2em] font-mono">Maldives Airports Co. Ltd</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30"></div>
-             <span className="text-[11px] lg:text-xs font-bold text-primary uppercase tracking-[0.2em]">Velana Fuel Strategy Dashboard</span>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 lg:gap-8 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Briefcase className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              EXECUTIVE <span className="font-medium italic text-primary">PORTAL</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+               <span className="text-[11px] lg:text-xs font-bold text-on-surface-dim opacity-70 uppercase tracking-[0.2em] font-mono">Maldives Airports Co. Ltd</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-30"></div>
+               <span className="text-[11px] lg:text-xs font-bold text-primary uppercase tracking-[0.2em]">Velana Fuel Strategy Dashboard</span>
+            </div>
           </div>
         </div>
 
@@ -495,10 +500,10 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
       <div className="mb-2 flex justify-center sm:justify-start">
         <div
           ref={tabPill.containerRef}
-          className="bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-3 sm:inline-flex gap-1 relative w-full sm:w-auto shadow-inner overflow-hidden"
+          className="bg-surface-dim p-1 rounded-xl border border-outline grid grid-cols-3 sm:inline-flex gap-1 relative w-full sm:w-auto shadow-inner overflow-hidden"
         >
           <div
-            className="absolute top-1.5 bottom-1.5 kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+            className="absolute top-1 bottom-1 kinetic-gradient-no-glow rounded-lg transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
             style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
           />
           {[
@@ -511,7 +516,7 @@ export const ExecutiveModule: React.FC<ExecutiveModuleProps> = ({ user, setActiv
               ref={tabPill.setItemRef(tab.id)}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2.5 sm:py-3 px-2 sm:px-6 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-wider relative z-10 transition-colors duration-300 sm:whitespace-nowrap cursor-pointer ${
+              className={`py-2.5 sm:py-3 px-2 sm:px-6 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider relative z-10 transition-colors duration-300 sm:whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface opacity-75'
               }`}
             >

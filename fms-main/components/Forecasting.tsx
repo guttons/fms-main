@@ -181,51 +181,56 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
   const visibleAlerts = showAllAlerts ? engine.proactiveAlerts : engine.proactiveAlerts.slice(0, 2);
 
   return (
-    <div className="p-3 sm:p-5 lg:p-8 space-y-6 pb-32 max-w-[1680px] mx-auto animate-in fade-in duration-300">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 pb-32 w-full animate-in fade-in duration-300">
 
       {/* ── 1. EXECUTIVE HEADER ── */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-outline">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-on-surface">
-              Fuel <span className="text-primary">Forecast</span>
-            </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[11px] lg:text-xs font-bold uppercase tracking-wider">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              {syncFreshnessLabel}
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[11px] lg:text-xs font-mono font-bold text-on-surface-dim">
-              <Clock className="w-3.5 h-3.5 text-primary" />
-              {engine.serverClock.mvtDisplayDate} · {engine.serverClock.mvtTime} MVT
-            </span>
-            {engine.hasActiveWhatIf && (
-              <button
-                onClick={engine.resetWhatIf}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[11px] lg:text-xs font-bold uppercase tracking-wider hover:bg-amber-500/25 transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" /> Scenario Active (Reset)
-              </button>
-            )}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6" />
           </div>
-          <p className="text-xs lg:text-sm text-on-surface-dim">
-            Velana International Airport (MLE) · <span className="font-semibold text-on-surface">{modelSourceLabel}</span>
-            {engine.selectedFuelType === FuelType.JET_A1 && engine.activeDepartureLegsCount > 0 && (
-              <span>
-                {' '}· {engine.activeIntSchedulesCount} INT &amp; {engine.activeDomSchedulesCount} DOM active departure legs
-                {engine.expiredSchedulesCount > 0 && ` (${engine.expiredSchedulesCount} expired auto-excluded)`}
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight">
+                Fuel <span className="font-medium italic text-primary">Forecast</span>
+              </h1>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/25 text-[11px] lg:text-xs font-bold uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {syncFreshnessLabel}
               </span>
-            )}
-          </p>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-dim border border-outline text-[11px] lg:text-xs font-mono font-bold text-on-surface-dim">
+                <Clock className="w-3.5 h-3.5 text-primary" />
+                {engine.serverClock.mvtDisplayDate} · {engine.serverClock.mvtTime} MVT
+              </span>
+              {engine.hasActiveWhatIf && (
+                <button
+                  onClick={engine.resetWhatIf}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 text-amber-500 border border-amber-500/30 text-[11px] lg:text-xs font-bold uppercase tracking-wider hover:bg-amber-500/25 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Scenario Active (Reset)
+                </button>
+              )}
+            </div>
+            <p className="text-xs lg:text-sm text-on-surface-dim">
+              Velana International Airport (MLE) · <span className="font-semibold text-on-surface">{modelSourceLabel}</span>
+              {engine.selectedFuelType === FuelType.JET_A1 && engine.activeDepartureLegsCount > 0 && (
+                <span>
+                  {' '}· {engine.activeIntSchedulesCount} INT &amp; {engine.activeDomSchedulesCount} DOM active departure legs
+                  {engine.expiredSchedulesCount > 0 && ` (${engine.expiredSchedulesCount} expired auto-excluded)`}
+                </span>
+              )}
+            </p>
+          </div>
         </div>
 
         {/* Fuel Grade Switcher + Sync + Export */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-surface-dim p-1 rounded-2xl border border-outline">
+          <div className="flex items-center bg-surface-dim p-1 rounded-xl border border-outline">
             {[FuelType.JET_A1, FuelType.DIESEL, FuelType.PETROL].map(ft => (
               <button
                 key={ft}
                 onClick={() => engine.setSelectedFuelType(ft)}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   engine.selectedFuelType === ft
                     ? 'kinetic-gradient text-white shadow-sm'
                     : 'text-on-surface-dim hover:text-on-surface'
@@ -881,9 +886,9 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
       {/* ── 6. STREAMLINED 3-TAB MANAGEMENT WORKSPACE ── */}
       <div className="space-y-5">
         <div className="pb-1">
-          <div ref={tabPill.containerRef} className="relative grid grid-cols-3 md:inline-flex gap-1 bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner w-full md:w-auto">
+          <div ref={tabPill.containerRef} className="relative grid grid-cols-3 md:inline-flex gap-1 bg-surface-dim p-1 rounded-xl border border-outline shadow-inner w-full md:w-auto">
             <div
-              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
               style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
             />
             {[
@@ -909,7 +914,7 @@ export const Forecasting: React.FC<ForecastingProps> = ({ user, setActiveView, o
                     setActiveTabTooltip(tab.id);
                     setTimeout(() => setActiveTabTooltip(prev => (prev === tab.id ? null : prev)), 1800);
                   }}
-                  className={`relative z-10 min-h-[42px] flex md:inline-flex items-center justify-center gap-2 px-2 md:px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer group ${
+                  className={`relative z-10 min-h-[42px] flex md:inline-flex items-center justify-center gap-2 px-2 md:px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer group ${
                     active ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
                   }`}
                 >

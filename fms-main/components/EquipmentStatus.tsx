@@ -591,17 +591,22 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
   };
 
   return (
-    <div className="p-4 lg:p-10 space-y-6 lg:space-y-10">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10">
       <EquipmentQrLabels isOpen={showQrLabels} onClose={() => setShowQrLabels(false)} equipment={equipment || []} />
-      <div className="flex flex-row items-center justify-between gap-3 lg:gap-10 border-b border-outline pb-5 lg:pb-10">
-        <div className="flex flex-col min-w-0">
-          <h2 className="headline-lg tracking-tighter mb-1 lg:mb-2 uppercase flex items-center flex-wrap">
-            EQUIPMENT <span className="text-primary italic font-medium ml-2 lg:ml-3">COMMAND</span>
-          </h2>
-          <div className="flex items-center space-x-2 sm:space-x-3">
-             <span className="text-[9px] lg:text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.18em] lg:tracking-[0.3em] font-mono whitespace-nowrap">Live Sync: ACTIVE</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20 shrink-0"></div>
-             <span className="text-[9px] lg:text-[10px] font-black text-primary uppercase tracking-[0.18em] lg:tracking-[0.3em] truncate">{filteredEquipment.length} Tactical units online</span>
+      <div className="flex flex-row items-center justify-between gap-3 lg:gap-10 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Truck className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="flex flex-col min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              EQUIPMENT <span className="font-medium italic text-primary">COMMAND</span>
+            </h1>
+            <div className="flex items-center space-x-2 sm:space-x-3">
+               <span className="text-[9px] lg:text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.18em] lg:tracking-[0.3em] font-mono whitespace-nowrap">Live Sync: ACTIVE</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20 shrink-0"></div>
+               <span className="text-[9px] lg:text-[10px] font-black text-primary uppercase tracking-[0.18em] lg:tracking-[0.3em] truncate">{filteredEquipment.length} Tactical units online</span>
+            </div>
           </div>
         </div>
         
@@ -628,9 +633,9 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
           )}
           
           {/* Desktop Filter Tabs */}
-          <div className="bg-surface-dim p-1 rounded-2xl border border-outline relative hidden lg:flex w-fit overflow-x-auto no-scrollbar shadow-inner">
+          <div className="bg-surface-dim p-1 rounded-xl border border-outline relative hidden lg:flex w-fit overflow-x-auto no-scrollbar shadow-inner">
             <div 
-              className={`absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform left-1
+              className={`absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform left-1
                 ${filterType === 'All' ? 'w-[70px] translate-x-0' : ''}
                 ${filterType === EquipmentType.REFUELLER ? 'w-[100px] translate-x-[70px]' : ''}
                 ${filterType === EquipmentType.HYDRANT_DISPENSER ? 'w-[150px] translate-x-[170px]' : ''}
@@ -670,10 +675,10 @@ export const EquipmentStatus: React.FC<EquipmentStatusProps> = ({ user, onOpenQc
 
       {/* Mobile Filter Tabs (Rendered below the horizontal divider line) */}
       <div className="flex lg:hidden w-full">
-        <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline relative flex w-full overflow-x-visible no-scrollbar shadow-inner">
+        <div className="bg-surface-dim p-1 rounded-xl border border-outline relative flex w-full overflow-x-visible no-scrollbar shadow-inner">
           <div 
-            className={`absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform left-1.5
-              ${isItpStaff ? 'w-[calc(33.333%-3px)]' : 'w-[calc(20%-3px)]'}
+            className={`absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium will-change-transform left-1
+              ${isItpStaff ? 'w-[calc((100%-8px)/3)]' : 'w-[calc((100%-8px)/5)]'}
               ${filterType === 'All' ? 'translate-x-[0%]' : ''}
               ${filterType === EquipmentType.REFUELLER ? 'translate-x-[100%]' : ''}
               ${filterType === EquipmentType.HYDRANT_DISPENSER ? 'translate-x-[200%]' : ''}

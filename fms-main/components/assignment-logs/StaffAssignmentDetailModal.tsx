@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Calendar, UserCheck, Shield, Truck, Droplet, Fuel, Package, Plane } from 'lucide-react';
+import { X, Calendar, UserCheck, Shield, Truck, Droplet, Fuel, Package, Home } from 'lucide-react';
 import {
   AssignmentCategory,
   StaffRotationSummary,
@@ -19,7 +19,7 @@ const CATEGORY_META: Record<
   DOM: {
     label: 'Domestic',
     badgeClass: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',
-    icon: Plane,
+    icon: Home,
   },
   DAILY: {
     label: 'Daily Check',

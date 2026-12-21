@@ -683,22 +683,22 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
   }, [delayLogs]);
 
   return (
-    <div className="p-3 sm:p-6 lg:p-8 pb-32 sm:pb-12 max-w-[1920px] mx-auto space-y-4 sm:space-y-6 animate-in fade-in duration-300">
+    <div className="p-3 sm:p-6 lg:p-8 pb-32 sm:pb-12 w-full space-y-4 sm:space-y-6 animate-in fade-in duration-300">
       {/* Header Banner */}
-      <div className="card-premium p-4 sm:p-6 lg:p-8 border-outline flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 relative overflow-hidden">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 border-b border-outline pb-5 sm:pb-6 relative">
         <div className="space-y-2 z-10">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center border border-primary/20 shadow-premium shrink-0">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white flex items-center justify-center shadow-premium shrink-0">
               <Gauge className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] text-primary">
                   Aviation Into-Plane Analytics
                 </span>
               </div>
-              <h1 className="text-xl sm:text-3xl font-[900] text-on-surface tracking-tighter uppercase italic">
-                Refuelling <span className="text-primary">Performance</span>
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight">
+                Refuelling <span className="font-medium italic text-primary">Performance</span>
               </h1>
             </div>
           </div>
@@ -732,11 +732,11 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
       </div>
 
       {/* Top Tab Switcher: Turnaround Matrix vs AOCC Delay Records Log with Animated Radio Slider */}
-      <div className="relative flex items-center p-1 sm:p-1.5 bg-surface-dim/70 border border-outline rounded-2xl w-full sm:w-fit backdrop-blur-sm select-none">
-        {/* Animated Kinetic Gradient Radio Slider with White Ring (Matches Image 1) */}
+      <div className="relative flex items-center p-1 bg-surface-dim/70 border border-outline rounded-xl w-full sm:w-fit backdrop-blur-sm select-none">
+        {/* Animated Kinetic Gradient Radio Slider */}
         {tabSlider.ready && (
           <div 
-            className="absolute top-1 bottom-1 sm:top-1.5 sm:bottom-1.5 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+            className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
             style={{
               left: `${tabSlider.left}px`,
               width: `${tabSlider.width}px`,
@@ -751,7 +751,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
             haptic('TAP');
             setActiveTab('TURNAROUND_MATRIX');
           }}
-          className={`relative z-10 flex-1 sm:flex-initial px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
+          className={`relative z-10 flex-1 sm:flex-initial px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
             activeTab === 'TURNAROUND_MATRIX'
               ? 'text-white'
               : 'text-on-surface-dim hover:text-on-surface font-bold'
@@ -774,7 +774,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
             haptic('TAP');
             setActiveTab('DELAY_LOGS');
           }}
-          className={`relative z-10 flex-1 sm:flex-initial px-3 sm:px-5 py-2 sm:py-2.5 rounded-xl text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
+          className={`relative z-10 flex-1 sm:flex-initial px-3 sm:px-5 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 sm:gap-2 transition-colors duration-200 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
             activeTab === 'DELAY_LOGS'
               ? 'text-white'
               : 'text-on-surface-dim hover:text-on-surface font-bold'
@@ -899,12 +899,12 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
             {/* Category Filter Tabs with Animated Radio Kinetic Slider */}
             <div 
-              className="relative flex items-center bg-surface-dim/90 p-1 rounded-2xl border border-outline shadow-inner select-none w-full sm:w-auto shrink-0"
+              className="relative flex items-center bg-surface-dim/90 p-1 rounded-xl border border-outline shadow-inner select-none w-full sm:w-auto shrink-0"
             >
               {/* Animated Kinetic Gradient Radio Slider */}
               {categorySlider.ready && (
                 <div 
-                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
                   style={{
                     left: `${categorySlider.left}px`,
                     width: `${categorySlider.width}px`,
@@ -936,7 +936,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
                     onMouseLeave={() => setHoveredCat(null)}
                     onTouchStart={() => setHoveredCat(cat.id)}
                     onTouchEnd={() => setTimeout(() => setHoveredCat(null), 1500)}
-                    className={`group relative z-10 flex-1 sm:flex-initial px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-colors duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
+                    className={`group relative z-10 flex-1 sm:flex-initial px-3 py-2 sm:px-3.5 sm:py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-colors duration-200 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95 select-none ${
                       isSelected
                         ? 'text-white'
                         : 'text-on-surface-dim hover:text-on-surface'
@@ -995,12 +995,12 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
 
             {/* Date Preset Radio Button Segmented Control (Even distribution on mobile, zero cut-off) */}
             <div 
-              className="relative flex items-center bg-surface-dim/90 p-1 rounded-2xl border border-outline shadow-inner select-none w-full sm:w-auto"
+              className="relative flex items-center bg-surface-dim/90 p-1 rounded-xl border border-outline shadow-inner select-none w-full sm:w-auto"
             >
-              {/* Animated Kinetic Gradient Radio Slider with White Ring */}
+              {/* Animated Kinetic Gradient Radio Slider */}
               {dateSlider.ready && (
                 <div 
-                  className="absolute top-1 bottom-1 rounded-xl kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+                  className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow shadow-premium transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
                   style={{
                     left: `${dateSlider.left}px`,
                     width: `${dateSlider.width}px`,
@@ -1019,7 +1019,7 @@ export const RefuelingPerformance: React.FC<RefuelingPerformanceProps> = ({ user
                       haptic('TAP');
                       setDatePreset(preset.id);
                     }}
-                    className={`relative z-10 flex-1 sm:flex-initial px-1.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center transition-colors duration-200 whitespace-nowrap cursor-pointer active:scale-95 select-none ${
+                    className={`relative z-10 flex-1 sm:flex-initial px-1.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-center transition-colors duration-200 whitespace-nowrap cursor-pointer active:scale-95 select-none ${
                       isSelected
                         ? 'text-white font-black'
                         : 'text-on-surface-dim hover:text-on-surface font-bold'

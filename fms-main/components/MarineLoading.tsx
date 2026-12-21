@@ -616,16 +616,21 @@ export const MarineLoading: React.FC<MarineLoadingProps> = ({ user }) => {
   }
 
   return (
-    <div className="p-4 lg:p-10 space-y-6 lg:space-y-10">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 lg:gap-10 border-b border-outline pb-6 lg:pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            MARINE <span className="text-primary italic font-medium ml-3">LOADING</span>
-          </h1>
-          <div className="flex items-center space-x-3">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: ITP → VESSEL</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Direct Refueller Provisioning</span>
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 lg:gap-10 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Ship className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              MARINE <span className="font-medium italic text-primary">LOADING</span>
+            </h1>
+            <div className="flex items-center space-x-3">
+               <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: ITP → VESSEL</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+               <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Direct Refueller Provisioning</span>
+            </div>
           </div>
         </div>
         <div className="px-6 py-3 bg-surface-dim border border-outline rounded-2xl text-[10px] font-black uppercase tracking-widest text-on-surface-dim flex items-center shadow-inner">

@@ -604,22 +604,20 @@ export const QualityControl: React.FC<QualityControlProps> = ({
   ];
 
   return (
-    <div className="p-3 sm:p-6 lg:p-10 space-y-6 animate-in fade-in duration-500 max-w-[1600px] mx-auto">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 animate-in fade-in duration-500 w-full">
       {/* Module Header */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-outline pb-5">
-        <div className="space-y-2">
-          <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl kinetic-gradient text-white shadow-premium shrink-0">
-              <ClipboardCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="headline-lg tracking-tighter uppercase leading-none">
-                QUALITY CONTROL <span className="text-primary italic font-medium">CHECKS</span>
-              </h1>
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-on-surface-dim opacity-60 mt-1">
-                MACL Aviation Fuel Services • JIG / IATA IGOM • OM-001, O-003-I &amp; O-003
-              </p>
-            </div>
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <ClipboardCheck className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight">
+              QUALITY CONTROL <span className="font-medium italic text-primary">CHECKS</span>
+            </h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.22em] text-on-surface-dim opacity-60 mt-1">
+              MACL Aviation Fuel Services • JIG / IATA IGOM • OM-001, O-003-I &amp; O-003
+            </p>
           </div>
         </div>
 
@@ -711,10 +709,10 @@ export const QualityControl: React.FC<QualityControlProps> = ({
       {/* Sub-Navigation Tabs — Squircle segmented bar with sliding indicator; Icon-only with tooltips on mobile; Icon + Label on sm+ */}
       <div
         ref={qcTabPill.containerRef}
-        className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner grid grid-cols-5 sm:inline-flex sm:items-center gap-1 w-full sm:w-auto"
+        className="relative bg-surface-dim p-1 rounded-xl border border-outline shadow-inner grid grid-cols-5 sm:inline-flex sm:items-center gap-1 w-full sm:w-auto"
       >
         <div
-          className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+          className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
           style={{ left: qcTabPill.style.left, width: qcTabPill.style.width, opacity: qcTabPill.style.opacity }}
         />
         {tabs.map((tab, idx) => {
@@ -745,7 +743,7 @@ export const QualityControl: React.FC<QualityControlProps> = ({
                   setMobileTooltipTab((prev) => (prev === tab.id ? null : prev));
                 }, 1500);
               }}
-              className={`relative z-10 flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-xl text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+              className={`relative z-10 flex items-center justify-center sm:justify-start gap-2 px-2 sm:px-4 py-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 active
                   ? 'text-white'
                   : 'text-on-surface-dim hover:text-on-surface'

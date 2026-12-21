@@ -195,13 +195,13 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                 <tr>
                   <th
                     rowSpan={3}
-                    className="sticky left-0 z-20 bg-surface-dim text-on-surface-dim text-[10px] font-black uppercase tracking-widest px-3 py-2 border-r border-b border-outline whitespace-nowrap"
+                    className="sticky left-0 z-20 bg-surface-dim text-on-surface-dim text-[10px] font-black uppercase tracking-widest px-2.5 sm:px-3 py-2 border-r border-b border-outline whitespace-nowrap min-w-[74px] sm:min-w-[82px]"
                   >
                     Date
                   </th>
                   <th
                     rowSpan={3}
-                    className="sticky left-[82px] z-20 bg-surface-dim text-on-surface-dim text-[10px] font-black uppercase tracking-widest px-2 py-2 border-r-2 border-b border-outline whitespace-nowrap"
+                    className="sticky left-[74px] sm:left-[82px] z-20 bg-surface-dim text-on-surface-dim text-[10px] font-black uppercase tracking-widest px-2 py-2 border-r-2 border-b border-outline whitespace-nowrap"
                   >
                     Day
                   </th>
@@ -290,10 +290,10 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                 ) : (
                   matrixRows.map((row) => (
                     <tr key={row.date} className="hover:bg-primary/5 transition-colors">
-                      <td className="sticky left-0 z-10 bg-surface font-mono font-bold text-on-surface px-3 py-2 border-r border-outline/30 whitespace-nowrap min-w-[82px]">
+                      <td className="sticky left-0 z-10 bg-surface font-mono font-bold text-on-surface px-2.5 sm:px-3 py-2 border-r border-outline/30 whitespace-nowrap min-w-[74px] sm:min-w-[82px]">
                         {formatDateDDMMM(row.date, true)}
                       </td>
-                      <td className="sticky left-[82px] z-10 bg-surface font-bold text-on-surface-dim px-2 py-2 border-r-2 border-outline/50 whitespace-nowrap uppercase text-[10px]">
+                      <td className="sticky left-[74px] sm:left-[82px] z-10 bg-surface font-bold text-on-surface-dim px-2 py-2 border-r-2 border-outline/50 whitespace-nowrap uppercase text-[10px]">
                         {row.day}
                       </td>
                       {[0, 1, 2].map((idx) => {

@@ -4,7 +4,7 @@ import {
   Users, Activity,
   Plus, Pencil, Trash2, X, Check, AlertTriangle,
   Truck, Fuel, ChevronDown, Phone, Mail, IdCard, UserCheck, UserX,
-  RefreshCw, Anchor, Plane, Globe, ShieldCheck, FileText, KeyRound
+  RefreshCw, Anchor, Plane, Globe, ShieldCheck, FileText, KeyRound, Settings
 } from 'lucide-react';
 import { UserRole, EquipmentType, EquipmentStatus, FuelType } from '../types';
 import type { StaffMember, Equipment, Tank, Vessel } from '../types';
@@ -1514,20 +1514,20 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
   ];
 
   return (
-    <div className="p-3 sm:p-6 lg:p-10 space-y-6 lg:space-y-10">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-10">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-8 border-b border-outline pb-6 lg:pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            SYSTEM <span className="text-primary italic font-medium ml-3">SETTINGS</span>
-          </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.2em] font-mono">Platform Administration Center</span>
-            <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20" />
-            <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
-              Supabase Live
-            </span>
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-8 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Settings className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              SYSTEM <span className="font-medium italic text-primary">SETTINGS</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-[10px] font-black text-on-surface-dim opacity-50 uppercase tracking-[0.2em] font-mono">Platform Administration Center</span>
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -1543,7 +1543,7 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
         <div className="border-b border-outline p-1.5 sm:p-3 bg-surface-container-low/40 w-full rounded-t-2xl">
           <div ref={navPill.containerRef} className="relative grid grid-cols-9 md:flex md:items-center md:justify-center gap-1 md:gap-1.5">
             <div
-              className="absolute top-0 bottom-0 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              className="absolute top-0 bottom-0 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
               style={{ left: navPill.style.left, width: navPill.style.width, opacity: navPill.style.opacity }}
             />
             {tabs.map((tab, idx) => {
@@ -1568,7 +1568,7 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
                     setActiveTab(tab.key);
                     triggerTooltip(tab.key);
                   }}
-                  className={`relative z-10 shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-1 md:px-3 lg:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-colors rounded-xl whitespace-nowrap cursor-pointer ${
+                  className={`relative z-10 shrink-0 min-h-[42px] flex items-center justify-center gap-1.5 px-1 md:px-3 lg:px-3.5 py-2 text-[10.5px] font-black uppercase tracking-wider transition-colors rounded-lg whitespace-nowrap cursor-pointer ${
                     isSelected
                       ? 'text-white'
                       : 'text-on-surface-dim hover:text-on-surface'

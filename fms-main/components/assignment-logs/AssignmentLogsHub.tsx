@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   TableProperties,
@@ -6,7 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   Users,
-  Plane,
+  Home,
   Truck,
   Fuel,
   Droplet,
@@ -20,6 +20,8 @@ import {
 import { FlightLog, StaffMember, User } from '../../types';
 import { useOperationalData } from '../../context/OperationalDataContext';
 import { useNotification } from '../../context/NotificationContext';
+import { useSlidingPill } from '../../hooks/useSlidingPill';
+import { haptic } from '../../utils/haptics';
 import { supabaseService } from '../../services/supabaseService';
 import {
   AssignmentDataset,
@@ -81,6 +83,8 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
   } = useOperationalData();
 
   const [activeTab, setActiveTab] = useState<HubTab>('ROTATION');
+  const [mobileTooltipTab, setMobileTooltipTab] = useState<HubTab | null>(null);
+  const mobileTipTimerRef = useRef<number | null>(null);
   const [startDate, setStartDate] = useState(() => getLocalIsoDate(-30));
   const [endDate, setEndDate] = useState(() => getLocalIsoDate(0));
   const [staffList, setStaffList] = useState<StaffMember[]>(contextStaff || []);
@@ -150,6 +154,24 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
     () => buildStaffRotationMatrix(dataset, staffList),
     [dataset, staffList]
   );
+
+  const tabPill = useSlidingPill(activeTab, [
+    rotationRows.length,
+    dataset.domestic.length,
+    dataset.daily.length,
+    dataset.diesel.length,
+    dataset.jetTransfer.length,
+    dataset.stock.length,
+    inchargeRecords.length,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      if (mobileTipTimerRef.current !== null) {
+        window.clearTimeout(mobileTipTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleSelectStaffId = useCallback(
     (staffIdOrRaw: string) => {
@@ -481,7 +503,7 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
 
   const tabs: { id: HubTab; label: string; icon: React.ElementType; count: number }[] = [
     { id: 'ROTATION', label: 'Rotation Matrix', icon: Users, count: rotationRows.length },
-    { id: 'DOMESTIC', label: 'Domestic', icon: Plane, count: dataset.domestic.length },
+    { id: 'DOMESTIC', label: 'Domestic', icon: Home, count: dataset.domestic.length },
     { id: 'DAILY', label: 'Daily Checks', icon: Truck, count: dataset.daily.length },
     { id: 'DIESEL', label: 'Diesel', icon: Fuel, count: dataset.diesel.length },
     { id: 'JET', label: 'Jet Transfer', icon: Droplet, count: dataset.jetTransfer.length },
@@ -489,141 +511,225 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
     { id: 'INCHARGE_LOG', label: 'Duty Manager Refuellings', icon: ClipboardList, count: inchargeRecords.length },
   ];
 
+  const activeTabMeta = tabs.find((t) => t.id === activeTab) || tabs[0];
+  const ActiveTabIcon = activeTabMeta.icon;
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6 animate-in fade-in duration-300">
-      {/* Header Card */}
-      <div className="card-premium p-5 sm:p-7 space-y-5">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-start gap-4">
-            <div className="p-3.5 rounded-2xl bg-primary/15 border border-primary/25 text-primary shrink-0">
-              <TableProperties className="w-7 h-7" />
+    <div className="p-3 sm:p-6 lg:p-8 pb-24 lg:pb-8 w-full space-y-4 sm:space-y-6 animate-in fade-in duration-300">
+      {/* Header Section */}
+      <div className="space-y-4 sm:space-y-5 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5 sm:gap-4">
+          <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+              <TableProperties className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2 mb-1">
-                <span className="text-[10px] font-black uppercase tracking-[0.25em] text-primary">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
+                <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.2em] sm:tracking-[0.25em] text-primary truncate">
                   Into-Plane Operations Archive
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider border whitespace-nowrap ${
                     canEdit
-                      ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
-                      : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
+                      : 'bg-sky-500/10 text-sky-500 border-sky-500/30'
                   }`}
                 >
-                  {canEdit ? <ShieldCheck className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                  {canEdit ? 'Admin • View & Edit' : 'ITP Manager • Read-Only View'}
+                  {canEdit ? <ShieldCheck className="w-3 h-3 shrink-0" /> : <Eye className="w-3 h-3 shrink-0" />}
+                  {canEdit ? 'Admin • Edit' : 'Manager • View'}
                 </span>
               </div>
-              <h1 className="text-xl sm:text-2xl font-[900] text-on-surface tracking-tight uppercase">
-                Assignments & Duty Manager Refuellings
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight">
+                Assignments & <span className="font-medium italic text-primary">Duty Manager Refuellings</span>
               </h1>
-              <p className="text-xs text-on-surface-dim opacity-75 mt-0.5">
+              <p className="hidden sm:block text-xs text-on-surface-dim opacity-75 mt-0.5">
                 Unified rotation overview, separate date matrices for Domestic, Daily, Diesel, Jet Transfer & Stock, plus Duty Manager refuellings log.
               </p>
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Actions — single crisp row on both mobile and desktop */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={loadData}
               disabled={loading}
-              className="px-3.5 py-2.5 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-xs font-black uppercase tracking-wider text-on-surface flex items-center gap-2 cursor-pointer"
+              title="Refresh assignments & logs"
+              className="h-10 px-3 sm:px-3.5 rounded-xl bg-surface-dim border border-outline hover:border-primary/40 text-xs font-black uppercase tracking-wider text-on-surface flex items-center justify-center gap-2 cursor-pointer shrink-0"
             >
-              {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" /> : <RefreshCw className="w-3.5 h-3.5 text-primary" />}
-              Refresh
+              {loading ? <Loader2 className="w-4 h-4 animate-spin text-primary" /> : <RefreshCw className="w-4 h-4 text-primary" />}
+              <span className="hidden sm:inline">Refresh</span>
             </button>
             <button
               type="button"
               onClick={handleExportCurrentTab}
-              className="px-3.5 py-2.5 rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/20 text-primary text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+              title="Export current tab (.xlsx)"
+              className="h-10 flex-1 sm:flex-none px-3 sm:px-3.5 rounded-xl bg-primary/10 border border-primary/30 hover:bg-primary/20 text-primary text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <Download className="w-3.5 h-3.5" /> Export Tab
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Export</span>
             </button>
             <button
               type="button"
               onClick={handleExportFullWorkbook}
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-300 text-xs font-black uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+              title="Export all 7 sheets to Excel (.xlsx)"
+              className="h-10 flex-1 sm:flex-none px-3 sm:px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-500 text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" /> Full Workbook (.xlsx)
+              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+              <span>Excel All</span>
             </button>
           </div>
         </div>
 
         {/* Date Range Bar */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-4 border-t border-outline/40">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 pt-1">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)] sm:flex items-center gap-1.5 sm:gap-2">
             <Calendar className="w-4 h-4 text-primary shrink-0" />
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
+              className="w-full min-w-0 sm:w-auto px-2 sm:px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-[11px] sm:text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
             />
-            <span className="text-[10px] font-black text-on-surface-dim uppercase">to</span>
+            <span className="text-[9px] sm:text-[10px] font-black text-on-surface-dim uppercase text-center">to</span>
             <input
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
+              className="w-full min-w-0 sm:w-auto px-2 sm:px-3 py-1.5 rounded-xl bg-surface-dim border border-outline text-[11px] sm:text-xs font-bold text-on-surface focus:outline-none focus:border-primary"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="grid grid-cols-4 sm:flex items-center gap-1.5">
             {(
               [
-                { id: 'THIS_MONTH', label: 'This Month' },
-                { id: '30D', label: 'Last 30 Days' },
-                { id: '90D', label: 'Last 90 Days' },
-                { id: 'YTD', label: 'Full Year' },
+                { id: 'THIS_MONTH', label: 'This Month', short: 'Month' },
+                { id: '30D', label: 'Last 30 Days', short: '30D' },
+                { id: '90D', label: 'Last 90 Days', short: '90D' },
+                { id: 'YTD', label: 'Full Year', short: 'Year' },
               ] as const
             ).map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => applyPreset(p.id)}
-                className="px-3 py-1.5 rounded-xl bg-surface-dim/60 border border-outline hover:border-primary/40 text-[10px] font-black uppercase tracking-wider text-on-surface-dim hover:text-primary transition-colors cursor-pointer"
+                className="px-2 sm:px-3 py-1.5 rounded-xl bg-surface-dim/60 border border-outline hover:border-primary/40 text-[9.5px] sm:text-[10px] font-black uppercase tracking-wider text-on-surface-dim hover:text-primary transition-colors cursor-pointer whitespace-nowrap text-center"
               >
-                {p.label}
+                <span className="hidden sm:inline">{p.label}</span>
+                <span className="sm:hidden">{p.short}</span>
               </button>
             ))}
           </div>
         </div>
       </div>
 
-      {/* Tab Navigation */}
-      <div className="flex gap-2 overflow-x-auto pb-1 custom-scrollbar">
-        {tabs.map((tab) => {
+      {/* Tab Navigation — Squircle segmented radio bar with spring-animated sliding pill */}
+      <div
+        ref={tabPill.containerRef}
+        role="tablist"
+        aria-label="Assignments and Logs Sections"
+        className="relative bg-surface-dim p-1 rounded-xl border border-outline shadow-inner grid grid-cols-7 lg:inline-flex lg:items-center gap-1 w-full lg:w-auto"
+      >
+        <div
+          className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none will-change-transform"
+          style={{
+            left: tabPill.style.left,
+            width: tabPill.style.width,
+            opacity: tabPill.style.opacity,
+          }}
+        />
+        {tabs.map((tab, idx) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
+          const showMobileTip = mobileTooltipTab === tab.id;
+          const isFirst = idx === 0;
+          const isLast = idx === tabs.length - 1;
+          const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : '';
+          const arrowPos = isFirst
+            ? 'left-4'
+            : isLast
+            ? 'right-4'
+            : 'left-1/2 -translate-x-1/2';
+
           return (
             <button
               key={tab.id}
+              ref={tabPill.setItemRef(tab.id)}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`shrink-0 px-4 py-2.5 rounded-2xl border text-xs font-black uppercase tracking-wider flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer ${
+              role="tab"
+              aria-selected={active}
+              title={tab.label}
+              aria-label={`${tab.label} (${tab.count})`}
+              onClick={() => {
+                haptic('TAP');
+                setActiveTab(tab.id);
+                setMobileTooltipTab(tab.id);
+                if (mobileTipTimerRef.current !== null) {
+                  window.clearTimeout(mobileTipTimerRef.current);
+                }
+                mobileTipTimerRef.current = window.setTimeout(() => {
+                  setMobileTooltipTab((prev) => (prev === tab.id ? null : prev));
+                }, 1500);
+              }}
+              className={`relative z-10 flex items-center justify-center lg:justify-start gap-2 px-1.5 lg:px-4 py-2.5 rounded-lg text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 active
-                  ? 'kinetic-gradient text-white border-transparent shadow-premium'
-                  : 'bg-surface border-outline text-on-surface-dim hover:border-primary/40 hover:text-on-surface'
+                  ? 'text-white'
+                  : 'text-on-surface-dim hover:text-on-surface'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="whitespace-nowrap">{tab.label}</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none shrink-0 ${
-                  active ? 'bg-white/25 text-white' : 'bg-surface-dim text-on-surface-dim'
-                }`}
-              >
-                {tab.count}
-              </span>
+              {showMobileTip && (
+                <div
+                  className={`lg:hidden absolute bottom-full mb-3 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 pointer-events-none flex items-center gap-1.5`}
+                >
+                  <span>{tab.label}</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-primary/15 text-primary text-[8px] leading-none">
+                    {tab.count}
+                  </span>
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container`} />
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]`} />
+                </div>
+              )}
+              <Icon className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
+              <span className="hidden lg:inline whitespace-nowrap">{tab.label}</span>
+              {tab.count > 0 && (
+                <span
+                  className={`hidden lg:inline px-1.5 py-0.5 rounded-full text-[9px] font-black leading-none shrink-0 ${
+                    active ? 'bg-white/25 text-white' : 'bg-surface text-on-surface-dim border border-outline/60'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              )}
+              {tab.count > 0 && (
+                <span
+                  className={`lg:hidden absolute -top-1 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[8.5px] font-black leading-none flex items-center justify-center border ${
+                    active
+                      ? 'bg-surface text-primary border-primary/50 shadow-sm'
+                      : 'bg-surface-container text-primary border-primary/40 shadow-xs'
+                  }`}
+                >
+                  {tab.count > 99 ? '99+' : tab.count}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
       {/* Active Tab Panel */}
-      <div className="card-premium p-4 sm:p-6">
+      <div className="card-premium p-3.5 sm:p-6 space-y-3 sm:space-y-0">
+        {/* Mobile/tablet active section indicator */}
+        <div className="lg:hidden flex items-center justify-between gap-2 pb-2.5 border-b border-outline/40">
+          <div className="flex items-center gap-2 min-w-0">
+            <ActiveTabIcon className="w-4 h-4 text-primary shrink-0" />
+            <span className="text-[11px] font-black uppercase tracking-wider text-on-surface truncate">
+              {activeTabMeta.label}
+            </span>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-primary/15 text-primary border border-primary/25 text-[9px] font-black shrink-0">
+            {activeTabMeta.count}
+          </span>
+        </div>
         {activeTab === 'ROTATION' && (
           <StaffRotationMatrixTab
             rows={rotationRows}

@@ -8,6 +8,14 @@
 import { supabaseService } from './supabaseService';
 import { FlightLog, BridgingLog } from '../types';
 import { ParsedDateRange } from './dateParser';
+import {
+  computeDistributionStats,
+  computeLinearRegressionForecast,
+  computeEWMA,
+  detectAnomaliesMAD,
+  RegressionForecast,
+} from './mlAnalytics';
+import { compactCode } from './searchEngine';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -44,6 +52,18 @@ export interface FlightUpliftStats {
   dateRange: { start: string; end: string; label: string };
   trendPct?: number;
   trendLabel?: string;
+  p10?: number;
+  p25?: number;
+  p75?: number;
+  p90?: number;
+  iqr?: number;
+  cvPct?: number;
+  ewmaPrediction?: number;
+  regForecast?: RegressionForecast;
+  avgRefuelMins?: number;
+  avgLpm?: number;
+  avgPsi?: number;
+  dataSource?: string;
 }
 
 export interface DailyConsumptionResult {
@@ -62,6 +82,10 @@ export interface DailyConsumptionResult {
     percentage: number;
   }[];
   topFlights: { flightNumber: string; totalVolume: number; count: number }[];
+  topAirlines?: { airline: string; totalVolume: number; count: number }[];
+  peakDay?: { date: string; volume: number };
+  troughDay?: { date: string; volume: number };
+  dataSource?: string;
   confidence: ConfidenceLevel;
   confidenceNote: string;
   dateRange: { start: string; end: string; label: string };
@@ -302,7 +326,150 @@ function getPreviousPeriod(range: ParsedDateRange): { startDate: string; endDate
 
 // ── Data Engine ─────────────────────────────────────────────────────────────
 
+export interface ForecastBaselineSnapshot {
+  jetDailyAvg30d: number;
+  jetDailyAvg7d: number;
+  jetStdDev30d: number;
+  dieselDailyAvg30d: number;
+  petrolDailyAvg30d: number;
+  flightAverages180d: Record<string, number>;
+  channelDailyAvg30d: Record<string, number>;
+  dowFactors: number[];
+}
+
+let cachedBaseline: { data: ForecastBaselineSnapshot; expiresAt: number } | null = null;
+let jetRecordsRouteUnavailableUntil = 0;
+
+function jetRecordToFlightLog(r: any, idx: number): FlightLog {
+  const cat = String(r.category || 'International');
+  const isDom = cat === 'Domestic' || cat === 'Ad-hoc Dom';
+  const isSea = cat === 'Seaplane';
+  return {
+    id: `bq-rec-${r.txDate}-${r.flightNumber}-${idx}`,
+    flightNumber: String(r.flightNumber || 'N/A'),
+    aircraftReg: '',
+    aircraftType: String(r.aircraftType || ''),
+    stand: String(r.stand || '-'),
+    operatorId: '',
+    vehicleId: String(r.equipmentId || ''),
+    status: 'COMPLETED',
+    operationalDate: String(r.txDate || ''),
+    logType: isSea ? 'SEAPLANE' : cat === 'Local Sales' ? 'MARINE' : 'FLIGHT',
+    volume: Number(r.volume || 0),
+    panelCheck: true,
+    walkAroundCheck: true,
+    appearanceCheck: true,
+    waterCheck: true,
+    airline: String(r.airline || ''),
+    co: String(r.airline || ''),
+    isDomestic: isDom,
+    intDom: isSea ? 'SEA' : isDom ? 'DOM' : 'INT',
+    pitNumber: String(r.pitNumber || ''),
+    psi: Number(r.psi || 0),
+    lpm: Number(r.lpm || 0),
+    timestampStart: r.arrivedTime && r.txDate ? `${r.txDate}T${r.arrivedTime}:00Z` : undefined,
+    ...(r.refuelingMins ? { _refuelingMins: Number(r.refuelingMins) } : {}),
+  } as FlightLog;
+}
+
 export const aiDataEngine = {
+
+  /**
+   * Cached 5-min fetch of /analytics/forecast-baseline (already deployed on Cloud Run)
+   */
+  async getForecastBaseline(): Promise<ForecastBaselineSnapshot | null> {
+    if (cachedBaseline && Date.now() < cachedBaseline.expiresAt) {
+      return cachedBaseline.data;
+    }
+    try {
+      const headers = await supabaseService._bqAuthHeaders();
+      const base = supabaseService._bqBase();
+      const res = await fetch(`${base}/analytics/forecast-baseline?days=90`, { headers });
+      if (!res.ok) return null;
+      const d = await res.json();
+      const snap: ForecastBaselineSnapshot = {
+        jetDailyAvg30d: Number(d?.jetA1?.avg30d || d?.jetA1?.dailyAverage || 0),
+        jetDailyAvg7d: Number(d?.jetA1?.avg7d || 0),
+        jetStdDev30d: Number(d?.jetA1?.stdDev30d || 0),
+        dieselDailyAvg30d: Number(d?.diesel?.dailyAverage || 0),
+        petrolDailyAvg30d: Number(d?.petrol?.dailyAverage || 0),
+        flightAverages180d: d?.flightAverages180d || {},
+        channelDailyAvg30d: d?.channelDailyAvg30d || {},
+        dowFactors: Array.isArray(d?.jetA1?.dowFactors) ? d.jetA1.dowFactors : [],
+      };
+      cachedBaseline = { data: snap, expiresAt: Date.now() + 5 * 60 * 1000 };
+      return snap;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * High-capacity flight log loader: uses /analytics/jet-sales/records (up to 45k rows!)
+   * and falls back to /operations-log + live in-memory context logs.
+   */
+  async _fetchHighCapacityRecords(dateRange: ParsedDateRange, liveLogs: FlightLog[] = []): Promise<{ logs: FlightLog[]; source: string }> {
+    let logs: FlightLog[] = [];
+    let source = 'Live Context';
+
+    if (Date.now() >= jetRecordsRouteUnavailableUntil) {
+      try {
+        const headers = await supabaseService._bqAuthHeaders();
+        const base = supabaseService._bqBase();
+        const url = `${base}/analytics/jet-sales/records?startDate=${encodeURIComponent(dateRange.startDate)}&endDate=${encodeURIComponent(dateRange.endDate)}`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 14000);
+        const res = await fetch(url, { headers, signal: controller.signal });
+        clearTimeout(timer);
+        if (res.status === 404 || res.status === 501) {
+          jetRecordsRouteUnavailableUntil = Date.now() + 15 * 60 * 1000;
+        } else if (res.ok) {
+          const json = await res.json();
+          if (Array.isArray(json?.records) && json.records.length > 0) {
+            logs = json.records.map((r: any, idx: number) => jetRecordToFlightLog(r, idx));
+            source = `BigQuery Full Dataset (${logs.length.toLocaleString()} records)`;
+          }
+        }
+      } catch {
+        // Fall through to /operations-log
+      }
+    }
+
+    if (logs.length === 0) {
+      try {
+        const result = await supabaseService.getFlightLogs({
+          startDate: dateRange.startDate,
+          endDate: dateRange.endDate,
+          limit: 500,
+        });
+        if (result.logs && result.logs.length > 0) {
+          logs = result.logs;
+          source = `BigQuery Archive (${logs.length} records)`;
+        }
+      } catch {
+        // Fall through to liveLogs
+      }
+    }
+
+    // Merge live in-memory logs for today's un-synced entries
+    if (liveLogs.length > 0) {
+      const seenKeys = new Set<string>();
+      logs.forEach(l => {
+        if (l.deliveryNumber) seenKeys.add(compactCode(l.deliveryNumber));
+        seenKeys.add(`${getLogDate(l)}_${compactCode(l.flightNumber)}_${Math.round(getLogVolume(l))}`);
+      });
+      for (const ll of liveLogs) {
+        const d = getLogDate(ll);
+        if (d && (d < dateRange.startDate || d > dateRange.endDate)) continue;
+        const delKey = ll.deliveryNumber ? compactCode(ll.deliveryNumber) : '';
+        const compositeKey = `${d}_${compactCode(ll.flightNumber)}_${Math.round(getLogVolume(ll))}`;
+        if ((delKey && seenKeys.has(delKey)) || seenKeys.has(compositeKey)) continue;
+        logs.push(ll);
+      }
+    }
+
+    return { logs: logs.filter(l => getLogVolume(l) > 0), source };
+  },
 
   /**
    * Fetch flight logs from BigQuery with date range and optional filters.
@@ -314,21 +481,12 @@ export const aiDataEngine = {
     logType?: string;
     airlinePrefix?: string;
     airlineName?: string;
+    liveLogs?: FlightLog[];
   }): Promise<FlightLog[]> {
     try {
-      const searchTerm = filters?.flightNumber || filters?.airlinePrefix || filters?.airlineName || filters?.vehicleId || undefined;
-      const result = await supabaseService.getFlightLogs({
-        startDate: dateRange.startDate,
-        endDate: dateRange.endDate,
-        searchTerm,
-        logType: filters?.logType,
-        equipmentId: filters?.vehicleId,
-        limit: 1000,
-      });
-      
-      let logs = result.logs || [];
+      const { logs: rawLogs } = await this._fetchHighCapacityRecords(dateRange, filters?.liveLogs || []);
+      let logs = rawLogs;
 
-      // Apply strict client-side date filtering to guarantee precision across Netlify & local endpoints
       if (dateRange.startDate && dateRange.endDate && logs.length > 0) {
         logs = logs.filter(l => {
           const logDate = getLogDate(l);
@@ -337,11 +495,10 @@ export const aiDataEngine = {
         });
       }
 
-      // Apply additional client-side filters if needed
       if (filters?.flightNumber) {
-        const code = filters.flightNumber.toUpperCase().replace(/\s+/g, '');
+        const code = compactCode(filters.flightNumber);
         logs = logs.filter(l => {
-          const logCode = l.flightNumber ? l.flightNumber.toUpperCase().replace(/\s+/g, '') : '';
+          const logCode = compactCode(l.flightNumber);
           return logCode === code || logCode.includes(code);
         });
       }
@@ -351,27 +508,262 @@ export const aiDataEngine = {
         const name = (filters.airlineName || '').toLowerCase().trim();
         logs = logs.filter(l => {
           const fn = l.flightNumber ? l.flightNumber.toUpperCase().replace(/\s+/g, '') : '';
-          const al = (l.airline || '').toLowerCase();
+          const al = `${l.airline || ''} ${l.co || ''}`.toLowerCase();
           const matchesPrefix = prefix ? fn.startsWith(prefix) : false;
           const matchesName = name ? al.includes(name) || fn.toLowerCase().includes(name) : false;
           return matchesPrefix || matchesName;
         });
       }
 
+      if (filters?.vehicleId) {
+        const vid = compactCode(filters.vehicleId);
+        logs = logs.filter(l => compactCode(l.vehicleId) === vid || compactCode(l.vehicleId).includes(vid));
+      }
+
       if (filters?.operatorId) {
         const opId = filters.operatorId.toLowerCase();
-        logs = logs.filter(l => 
+        logs = logs.filter(l =>
           (l.operatorId || '').toLowerCase().includes(opId) ||
           (l.operatorName || '').toLowerCase().includes(opId)
         );
       }
 
-      // Filter out zero-volume records
       return logs.filter(l => getLogVolume(l) > 0);
     } catch (error) {
       console.warn('[AI Data Engine] queryFlightLogs failed:', error);
       return [];
     }
+  },
+
+  /**
+   * Lookup exact/partial ticket, aircraft registration, stand, or pit across archive + live logs.
+   */
+  async queryTicketOrReg(
+    params: { ticketNumber?: string | null; aircraftReg?: string | null; stand?: string | null },
+    liveLogs: FlightLog[] = []
+  ): Promise<{ logs: FlightLog[]; source: string }> {
+    const serverRes = await supabaseService.aiAggregate<{ logs: FlightLog[] }>({
+      queryType: 'ticket_or_reg_lookup',
+      ticketNumber: params.ticketNumber || undefined,
+      aircraftReg: params.aircraftReg || undefined,
+      stand: params.stand || undefined,
+    });
+    if (serverRes && Array.isArray(serverRes.logs) && serverRes.logs.length > 0) {
+      return { logs: serverRes.logs, source: 'BigQuery Full Archive' };
+    }
+
+    const term = (params.ticketNumber || params.aircraftReg || params.stand || '').trim();
+    const compactTerm = compactCode(term);
+    let remote: FlightLog[] = [];
+    if (term) {
+      const res = await supabaseService.getFlightLogs({ searchTerm: term, limit: 25 });
+      remote = res.logs || [];
+    }
+
+    const localMatches = liveLogs.filter(l => {
+      if (params.ticketNumber && compactCode(l.deliveryNumber).includes(compactTerm)) return true;
+      if (params.aircraftReg && compactCode(l.aircraftReg).includes(compactTerm)) return true;
+      if (params.stand && (compactCode(l.stand) === compactTerm || compactCode(l.pitNumber) === compactTerm)) return true;
+      return false;
+    });
+
+    const seen = new Set<string>();
+    const combined: FlightLog[] = [];
+    for (const l of [...localMatches, ...remote]) {
+      const k = l.id || `${l.deliveryNumber}_${l.flightNumber}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      combined.push(l);
+    }
+
+    return { logs: combined.slice(0, 25), source: remote.length > 0 ? 'BigQuery Archive + Live' : 'Live Operational Logs' };
+  },
+
+  /**
+   * Aggregate filling station (LFS/AFS Diesel/Petrol) statistics.
+   */
+  async aggregateFillingStationStats(dateRange: ParsedDateRange, liveLogs: FlightLog[] = []): Promise<{
+    totalVolume: number;
+    opsCount: number;
+    breakdown: Array<{ station: string; fuelType: string; totalVolume: number; opsCount: number }>;
+    source: string;
+  }> {
+    const serverRes = await supabaseService.aiAggregate<{ breakdown: Array<{ station: string; fuelType: string; totalVolume: number; opsCount: number }> }>({
+      queryType: 'filling_station_summary',
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+    });
+    if (serverRes && Array.isArray(serverRes.breakdown)) {
+      const totalVolume = serverRes.breakdown.reduce((s, r) => s + r.totalVolume, 0);
+      const opsCount = serverRes.breakdown.reduce((s, r) => s + r.opsCount, 0);
+      return { totalVolume, opsCount, breakdown: serverRes.breakdown, source: 'BigQuery Full Dataset' };
+    }
+
+    const res = await supabaseService.getFillingStationLogs({
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+      limit: 500,
+    });
+    const pool = (res.logs && res.logs.length > 0) ? res.logs : liveLogs;
+    const map = new Map<string, { station: string; fuelType: string; totalVolume: number; opsCount: number }>();
+    for (const l of pool) {
+      const d = getLogDate(l);
+      if (d && (d < dateRange.startDate || d > dateRange.endDate)) continue;
+      const parts = (l.flightNumber || '').split('-');
+      const station = (parts[1] || 'LFS').toUpperCase();
+      const fuelType = (parts[2] || 'DIESEL').toUpperCase();
+      const key = `${station}_${fuelType}`;
+      const cur = map.get(key) || { station, fuelType, totalVolume: 0, opsCount: 0 };
+      cur.totalVolume += getLogVolume(l);
+      cur.opsCount += 1;
+      map.set(key, cur);
+    }
+    const breakdown = Array.from(map.values())
+      .map(b => ({ ...b, totalVolume: Math.round(b.totalVolume) }))
+      .sort((a, b) => b.totalVolume - a.totalVolume);
+    return {
+      totalVolume: breakdown.reduce((s, r) => s + r.totalVolume, 0),
+      opsCount: breakdown.reduce((s, r) => s + r.opsCount, 0),
+      breakdown,
+      source: res.logs.length > 0 ? 'BigQuery Archive' : 'Live Station Logs',
+    };
+  },
+
+  /**
+   * Detect statistical volume anomalies across flights using Modified Z-Score (MAD).
+   */
+  async detectFlightAnomalies(
+    dateRange: ParsedDateRange,
+    filters?: { flightNumber?: string; airlinePrefix?: string; liveLogs?: FlightLog[] }
+  ): Promise<{
+    anomalies: Array<{ date: string; flightNumber: string; airline: string; equipmentId: string; volume: number; meanVol: number; zScore: number; severity: 'high' | 'low'; deviationPct: number }>;
+    scannedCount: number;
+    source: string;
+  }> {
+    const serverRes = await supabaseService.aiAggregate<{ anomalies: any[] }>({
+      queryType: 'anomalies',
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+      flightNumber: filters?.flightNumber,
+    });
+    if (serverRes && Array.isArray(serverRes.anomalies) && serverRes.anomalies.length > 0) {
+      return {
+        anomalies: serverRes.anomalies.map(a => ({
+          ...a,
+          severity: Number(a.zScore) >= 0 ? 'high' : 'low',
+          deviationPct: a.meanVol > 0 ? Math.round(((a.volume - a.meanVol) / a.meanVol) * 1000) / 10 : 0,
+        })),
+        scannedCount: serverRes.anomalies.length,
+        source: 'BigQuery SQL Z-Score',
+      };
+    }
+
+    const { logs, source } = await this._fetchHighCapacityRecords(dateRange, filters?.liveLogs || []);
+    const byFlight = new Map<string, FlightLog[]>();
+    for (const l of logs) {
+      const fn = compactCode(l.flightNumber).toUpperCase();
+      if (!fn || fn === 'NA' || fn.startsWith('SEAPLANE') || fn.startsWith('VESSEL')) continue;
+      if (filters?.flightNumber && fn !== compactCode(filters.flightNumber).toUpperCase()) continue;
+      if (filters?.airlinePrefix && !fn.startsWith(filters.airlinePrefix.toUpperCase())) continue;
+      if (!byFlight.has(fn)) byFlight.set(fn, []);
+      byFlight.get(fn)!.push(l);
+    }
+
+    const allAnomalies: Array<{ date: string; flightNumber: string; airline: string; equipmentId: string; volume: number; meanVol: number; zScore: number; severity: 'high' | 'low'; deviationPct: number }> = [];
+    byFlight.forEach((fLogs) => {
+      if (fLogs.length < 4) return;
+      const { median, anomalies } = detectAnomaliesMAD(fLogs, getLogVolume, 2.5);
+      anomalies.forEach(a => {
+        allAnomalies.push({
+          date: getLogDate(a.item),
+          flightNumber: a.item.flightNumber,
+          airline: a.item.co || a.item.airline || '',
+          equipmentId: a.item.vehicleId || '-',
+          volume: a.value,
+          meanVol: median,
+          zScore: a.modifiedZScore,
+          severity: a.severity,
+          deviationPct: a.deviationPct,
+        });
+      });
+    });
+
+    allAnomalies.sort((a, b) => Math.abs(b.zScore) - Math.abs(a.zScore));
+    return {
+      anomalies: allAnomalies.slice(0, 15),
+      scannedCount: logs.length,
+      source: `${source} + MAD Detector`,
+    };
+  },
+
+  /**
+   * Equipment utilization analytics (both single unit & full fleet ranking).
+   */
+  async aggregateEquipmentUsage(
+    dateRange: ParsedDateRange,
+    vehicleId?: string,
+    liveLogs: FlightLog[] = []
+  ): Promise<{
+    equipment: Array<{ equipmentId: string; totalVolume: number; opsCount: number; avgLpm: number; avgPsi: number; avgMins: number }>;
+    bridging: Array<{ vehicleId: string; totalVolume: number; count: number }>;
+    source: string;
+  }> {
+    const serverRes = await supabaseService.aiAggregate<{ equipment: any[]; bridging: any[] }>({
+      queryType: 'equipment_usage',
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+      vehicleId,
+    });
+    if (serverRes && Array.isArray(serverRes.equipment)) {
+      return {
+        equipment: serverRes.equipment,
+        bridging: serverRes.bridging || [],
+        source: 'BigQuery Full Dataset',
+      };
+    }
+
+    const [{ logs, source }, br] = await Promise.all([
+      this._fetchHighCapacityRecords(dateRange, liveLogs),
+      this.queryBridgingLogs(dateRange, vehicleId ? { vehicleId } : undefined),
+    ]);
+
+    const eqMap = new Map<string, { totalVolume: number; opsCount: number; lpmSum: number; lpmCnt: number; psiSum: number; psiCnt: number }>();
+    const targetCompact = vehicleId ? compactCode(vehicleId) : '';
+    for (const l of logs) {
+      const vid = (l.vehicleId || '').trim().toUpperCase();
+      if (!vid || vid === 'N/A' || vid === 'UNKNOWN') continue;
+      if (targetCompact && compactCode(vid) !== targetCompact) continue;
+      const cur = eqMap.get(vid) || { totalVolume: 0, opsCount: 0, lpmSum: 0, lpmCnt: 0, psiSum: 0, psiCnt: 0 };
+      cur.totalVolume += getLogVolume(l);
+      cur.opsCount += 1;
+      if (l.lpm && l.lpm > 0) { cur.lpmSum += l.lpm; cur.lpmCnt += 1; }
+      if (l.psi && l.psi > 0) { cur.psiSum += l.psi; cur.psiCnt += 1; }
+      eqMap.set(vid, cur);
+    }
+
+    const equipment = Array.from(eqMap.entries())
+      .map(([equipmentId, d]) => ({
+        equipmentId,
+        totalVolume: Math.round(d.totalVolume),
+        opsCount: d.opsCount,
+        avgLpm: d.lpmCnt > 0 ? Math.round(d.lpmSum / d.lpmCnt) : 0,
+        avgPsi: d.psiCnt > 0 ? Math.round(d.psiSum / d.psiCnt) : 0,
+        avgMins: 0,
+      }))
+      .sort((a, b) => b.totalVolume - a.totalVolume)
+      .slice(0, 15);
+
+    const brMap = new Map<string, { totalVolume: number; count: number }>();
+    br.forEach(b => {
+      const vid = b.vehicleId.toUpperCase();
+      const cur = brMap.get(vid) || { totalVolume: 0, count: 0 };
+      cur.totalVolume += b.volume;
+      cur.count += 1;
+      brMap.set(vid, cur);
+    });
+    const bridging = Array.from(brMap.entries()).map(([vid, d]) => ({ vehicleId: vid, totalVolume: Math.round(d.totalVolume), count: d.count }));
+
+    return { equipment, bridging, source };
   },
 
   /**
@@ -468,17 +860,23 @@ export const aiDataEngine = {
   },
 
   /**
-   * Compute uplift statistics for a specific flight number.
+   * Compute uplift statistics + ML trend regression & EWMA prediction for a specific flight number.
    */
-  async aggregateUpliftByFlight(flightNumber: string, dateRange: ParsedDateRange): Promise<FlightUpliftStats> {
-    const logs = await this.queryFlightLogs(dateRange, { flightNumber });
+  async aggregateUpliftByFlight(flightNumber: string, dateRange: ParsedDateRange, liveLogs: FlightLog[] = []): Promise<FlightUpliftStats> {
+    const logs = await this.queryFlightLogs(dateRange, { flightNumber, liveLogs });
+    const chronLogs = [...logs].sort((a, b) => (getLogDate(a) || '').localeCompare(getLogDate(b) || ''));
     const volumes = logs.map(l => getLogVolume(l)).sort((a, b) => a - b);
+    const dist = computeDistributionStats(volumes);
     const { level, note } = getConfidence(volumes.length);
 
-    const total = volumes.reduce((a, b) => a + b, 0);
-    const avg = volumes.length > 0 ? Math.round(total / volumes.length) : 0;
-    const median = computeMedian(volumes);
-    const stdDev = computeStdDev(volumes, avg);
+    const chronSeries = chronLogs.map((l, idx) => ({ x: idx, y: getLogVolume(l) }));
+    const regForecast = chronSeries.length >= 3 ? computeLinearRegressionForecast(chronSeries, 1) : undefined;
+    const ewmaPrediction = chronSeries.length >= 2 ? computeEWMA(chronSeries.map(p => p.y), 0.35) : undefined;
+
+    const lpmVals = logs.map(l => Number(l.lpm || 0)).filter(v => v > 0);
+    const psiVals = logs.map(l => Number(l.psi || 0)).filter(v => v > 0);
+    const refuelVals = logs.map(l => Number((l as any)._refuelingMins || 0)).filter(v => v > 0);
+    const avgOf = (arr: number[]) => arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : undefined;
 
     // Get recent logs for display (last 5)
     const recentLogs = logs
@@ -490,14 +888,15 @@ export const aiDataEngine = {
         vehicle: l.vehicleId || 'N/A',
       }));
 
-    // Unique aircraft types, routes, operators
     const aircraftTypes = Array.from(new Set(logs.map(l => l.aircraftType).filter(Boolean))) as string[];
     const routes = Array.from(new Set(logs.map(l => l.route || l.destination).filter(Boolean))) as string[];
     const operators = Array.from(new Set(logs.map(l => l.operatorName || l.operatorId).filter(Boolean))) as string[];
 
-    // Compute trend vs previous period
     let trendPct: number | undefined;
     let trendLabel: string | undefined;
+    if (regForecast && volumes.length >= 3) {
+      trendLabel = `${regForecast.trend} trend (slope ${regForecast.slope >= 0 ? '+' : ''}${regForecast.slope.toLocaleString()} L/op, R²=${regForecast.rSquared})`;
+    }
     if (volumes.length >= 3) {
       try {
         const prevPeriod = getPreviousPeriod(dateRange);
@@ -509,25 +908,25 @@ export const aiDataEngine = {
         if (prevVolumes.length >= 2) {
           const prevAvg = prevVolumes.reduce((a, b) => a + b, 0) / prevVolumes.length;
           if (prevAvg > 0) {
-            trendPct = Math.round(((avg - prevAvg) / prevAvg) * 1000) / 10;
+            trendPct = Math.round(((dist.mean - prevAvg) / prevAvg) * 1000) / 10;
             const arrow = trendPct >= 0 ? '↑' : '↓';
             trendLabel = `${arrow} ${Math.abs(trendPct)}% vs previous period (${prevVolumes.length} flights)`;
           }
         }
       } catch {
-        // Trend computation is optional
+        // Optional comparison
       }
     }
 
     return {
       flightNumber: flightNumber.toUpperCase(),
-      avgVolume: avg,
-      medianVolume: median,
-      minVolume: volumes.length > 0 ? volumes[0] : 0,
-      maxVolume: volumes.length > 0 ? volumes[volumes.length - 1] : 0,
-      totalVolume: total,
-      stdDeviation: stdDev,
-      sampleSize: volumes.length,
+      avgVolume: dist.mean,
+      medianVolume: dist.median,
+      minVolume: dist.min,
+      maxVolume: dist.max,
+      totalVolume: dist.sum,
+      stdDeviation: dist.stdDev,
+      sampleSize: dist.count,
       confidence: level,
       confidenceNote: note,
       recentLogs,
@@ -537,19 +936,83 @@ export const aiDataEngine = {
       dateRange: { start: dateRange.startDate, end: dateRange.endDate, label: dateRange.label },
       trendPct,
       trendLabel,
+      p10: dist.p10,
+      p25: dist.p25,
+      p75: dist.p75,
+      p90: dist.p90,
+      iqr: dist.iqr,
+      cvPct: dist.cvPct,
+      ewmaPrediction,
+      regForecast,
+      avgRefuelMins: avgOf(refuelVals),
+      avgLpm: avgOf(lpmVals),
+      avgPsi: avgOf(psiVals),
+      dataSource: logs.length > 0 ? 'BigQuery Full Dataset + ML Regression' : 'No Matching Logs',
     };
   },
 
   /**
-   * Compute daily fuel consumption totals across all operations.
+   * Compute daily fuel consumption totals across all operations (exact server agg or 45k-row BigQuery records).
    */
-  async aggregateDailyConsumption(dateRange: ParsedDateRange): Promise<DailyConsumptionResult> {
-    const logs = await this.queryFlightLogs(dateRange);
+  async aggregateDailyConsumption(dateRange: ParsedDateRange, liveLogs: FlightLog[] = []): Promise<DailyConsumptionResult> {
+    // 1. Try exact server-side BigQuery SQL aggregation first
+    const serverAgg = await supabaseService.aiAggregate<{
+      totalVolume: number;
+      flightCount: number;
+      activeDays: number;
+      categories: Array<{ category: string; volume: number; count: number }>;
+      daily: Array<{ date: string; volume: number; count: number }>;
+      topFlights: Array<{ flightNumber: string; totalVolume: number; avgVolume: number; count: number }>;
+      topAirlines: Array<{ airline: string; totalVolume: number; avgVolume: number; count: number }>;
+    }>({
+      queryType: 'sales_summary',
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+      limit: 10,
+    });
+
+    if (serverAgg && serverAgg.flightCount > 0) {
+      const totalVolume = serverAgg.totalVolume || 0;
+      const dayCount = serverAgg.activeDays || 1;
+      const byCategory = (serverAgg.categories || []).map(c => {
+        const up = c.category.toUpperCase();
+        const catKey: 'INT' | 'DOM' | 'SEA' | 'LOCAL' = up.includes('SEA') ? 'SEA' : up.includes('LOCAL') ? 'LOCAL' : up.includes('DOM') ? 'DOM' : 'INT';
+        return {
+          category: catKey,
+          label: c.category,
+          volume: c.volume,
+          mass: Math.round(c.volume * 0.8),
+          count: c.count,
+          percentage: totalVolume > 0 ? Math.round((c.volume / totalVolume) * 1000) / 10 : 0,
+        };
+      });
+      const sortedDaily = [...(serverAgg.daily || [])].sort((a, b) => b.volume - a.volume);
+      const { level, note } = getConfidence(serverAgg.flightCount);
+      return {
+        totalVolume,
+        totalMass: Math.round(totalVolume * 0.8),
+        flightCount: serverAgg.flightCount,
+        dailyAvg: Math.round(totalVolume / dayCount),
+        dayCount,
+        byDay: serverAgg.daily || [],
+        byCategory,
+        topFlights: serverAgg.topFlights || [],
+        topAirlines: serverAgg.topAirlines || [],
+        peakDay: sortedDaily[0] ? { date: sortedDaily[0].date, volume: sortedDaily[0].volume } : undefined,
+        troughDay: sortedDaily.length > 1 ? { date: sortedDaily[sortedDaily.length - 1].date, volume: sortedDaily[sortedDaily.length - 1].volume } : undefined,
+        dataSource: 'BigQuery Full Dataset (Exact SQL)',
+        confidence: level,
+        confidenceNote: note,
+        dateRange: { start: dateRange.startDate, end: dateRange.endDate, label: dateRange.label },
+      };
+    }
+
+    // 2. Fallback: high-capacity /analytics/jet-sales/records (up to 45k rows!) + live logs
+    const { logs, source } = await this._fetchHighCapacityRecords(dateRange, liveLogs);
     const { level, note } = getConfidence(logs.length);
 
     const totalVolume = logs.reduce((acc, l) => acc + getLogVolume(l), 0);
 
-    // Group by day
     const byDayMap: Record<string, { volume: number; count: number }> = {};
     logs.forEach(l => {
       const date = getLogDate(l);
@@ -564,8 +1027,8 @@ export const aiDataEngine = {
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const dayCount = byDay.length || 1;
+    const sortedDaily = [...byDay].sort((a, b) => b.volume - a.volume);
 
-    // Group by category (INT, DOM, SEA, LOCAL)
     const byCategoryMap: Record<string, { volume: number; count: number }> = {
       INT: { volume: 0, count: 0 },
       DOM: { volume: 0, count: 0 },
@@ -575,11 +1038,8 @@ export const aiDataEngine = {
 
     logs.forEach(l => {
       const cat = detectLogCategory(l);
-      if (!byCategoryMap[cat]) {
-        byCategoryMap[cat] = { volume: 0, count: 0 };
-      }
-      const vol = getLogVolume(l);
-      byCategoryMap[cat].volume += vol;
+      if (!byCategoryMap[cat]) byCategoryMap[cat] = { volume: 0, count: 0 };
+      byCategoryMap[cat].volume += getLogVolume(l);
       byCategoryMap[cat].count += 1;
     });
 
@@ -603,19 +1063,35 @@ export const aiDataEngine = {
       }))
       .sort((a, b) => b.volume - a.volume);
 
-    // Top flights by volume (excluding N/A or empty numbers)
     const byFlightMap: Record<string, { totalVolume: number; count: number }> = {};
+    const byAirlineMap: Record<string, { totalVolume: number; count: number }> = {};
     logs.forEach(l => {
       const fn = l.flightNumber ? l.flightNumber.toUpperCase().replace(/\s+/g, '') : '';
-      if (!fn || fn === 'N/A') return;
-      if (!byFlightMap[fn]) byFlightMap[fn] = { totalVolume: 0, count: 0 };
-      byFlightMap[fn].totalVolume += getLogVolume(l);
-      byFlightMap[fn].count += 1;
+      if (fn && fn !== 'N/A') {
+        if (!byFlightMap[fn]) byFlightMap[fn] = { totalVolume: 0, count: 0 };
+        byFlightMap[fn].totalVolume += getLogVolume(l);
+        byFlightMap[fn].count += 1;
+      }
+      const al = (l.co || l.airline || '').trim();
+      if (al && al !== 'N/A' && al !== 'Unknown') {
+        if (!byAirlineMap[al]) byAirlineMap[al] = { totalVolume: 0, count: 0 };
+        byAirlineMap[al].totalVolume += getLogVolume(l);
+        byAirlineMap[al].count += 1;
+      }
     });
 
     const topFlights = Object.entries(byFlightMap)
       .map(([flightNumber, data]) => ({
         flightNumber,
+        totalVolume: Math.round(data.totalVolume),
+        count: data.count,
+      }))
+      .sort((a, b) => b.totalVolume - a.totalVolume)
+      .slice(0, 10);
+
+    const topAirlines = Object.entries(byAirlineMap)
+      .map(([airline, data]) => ({
+        airline,
         totalVolume: Math.round(data.totalVolume),
         count: data.count,
       }))
@@ -631,6 +1107,10 @@ export const aiDataEngine = {
       byDay,
       byCategory,
       topFlights,
+      topAirlines,
+      peakDay: sortedDaily[0] ? { date: sortedDaily[0].date, volume: sortedDaily[0].volume } : undefined,
+      troughDay: sortedDaily.length > 1 ? { date: sortedDaily[sortedDaily.length - 1].date, volume: sortedDaily[sortedDaily.length - 1].volume } : undefined,
+      dataSource: source,
       confidence: level,
       confidenceNote: note,
       dateRange: { start: dateRange.startDate, end: dateRange.endDate, label: dateRange.label },

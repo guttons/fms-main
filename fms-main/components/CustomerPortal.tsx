@@ -5,7 +5,7 @@ import { serverTimeService } from '../services/serverTimeService';
 import { useSlidingPill } from '../hooks/useSlidingPill';
 import { UserRole } from '../types';
 import { 
-  Coins, UploadCloud, FileText, CheckCircle, Calendar, Plane, 
+  Coins, UploadCloud, FileText, CheckCircle, Calendar, Building2, 
   DollarSign, AlertCircle, Download, Search, RefreshCw, FileCheck, X, Printer, Eye
 } from 'lucide-react';
 
@@ -118,20 +118,25 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
   );
 
   return (
-    <div className="p-4 lg:p-8 space-y-8 animate-in slide-in-from-bottom-2 duration-300">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-8 animate-in slide-in-from-bottom-2 duration-300">
       
       {/* Portal Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-outline pb-6">
-        <div>
-          <span className="text-[10px] font-black uppercase text-success tracking-widest bg-success/10 px-3 py-1.5 rounded-full border border-success/20">
-            CUSTOMER SELF-SERVICE PORTAL
-          </span>
-          <h2 className="headline-lg text-on-surface tracking-tighter uppercase mt-3">
-            {customer.name} Portal
-          </h2>
-          <p className="text-on-surface-dim uppercase tracking-wider text-[9px] font-black opacity-60">
-            Fuel Uplifts Management • Statement ledger • Payment upload
-          </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Building2 className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-black uppercase text-success tracking-widest bg-success/10 px-3 py-1 rounded-full border border-success/20 inline-block">
+              CUSTOMER SELF-SERVICE PORTAL
+            </span>
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mt-1">
+              {customer.name} <span className="font-medium italic text-primary">PORTAL</span>
+            </h1>
+            <p className="text-on-surface-dim uppercase tracking-wider text-[9px] font-black opacity-60">
+              Fuel Uplifts Management • Statement ledger • Payment upload
+            </p>
+          </div>
         </div>
         
         {/* Top Balance indicator */}
@@ -153,9 +158,9 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
         <div className="lg:col-span-2 space-y-6 lg:space-y-8 min-w-0">
           
           {/* Tablet & Mobile Safe Navigation Tabs */}
-          <div ref={tabPill.containerRef} className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-3 gap-1.5 w-full shadow-inner">
+          <div ref={tabPill.containerRef} className="relative bg-surface-dim p-1 rounded-xl border border-outline grid grid-cols-3 gap-1 w-full shadow-inner">
             <div
-              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
               style={{ left: tabPill.style.left, width: tabPill.style.width, opacity: tabPill.style.opacity }}
             />
             {([
@@ -167,7 +172,7 @@ export const CustomerPortal: React.FC<{ user: any }> = ({ user }) => {
                 key={t.id}
                 ref={tabPill.setItemRef(t.id)}
                 onClick={() => setActiveTab(t.id)}
-                className={`relative z-10 min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-center text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer
+                className={`relative z-10 min-h-[44px] px-3 py-2.5 rounded-lg flex items-center justify-center text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer
                   ${activeTab === t.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               >
                 <span className="truncate">{t.label}</span>

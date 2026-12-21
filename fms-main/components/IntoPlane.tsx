@@ -1579,7 +1579,7 @@ const ScreenDashboard: React.FC<{
                                       <span className="opacity-20 shrink-0">|</span>
                                   </>
                               )}
-                              <span className="bg-surface-container-low px-2 py-0.5 rounded-md text-[9px] font-black text-on-surface-dim border-transparent uppercase tracking-wider whitespace-nowrap">{cleanAircraftTypeName(job.aircraftType)}</span>
+                              <span className="bg-surface-container-low px-2.5 py-0.5 rounded-md text-[13px] font-black text-on-surface border border-outline/40 uppercase tracking-wide whitespace-nowrap leading-tight">{cleanAircraftTypeName(job.aircraftType)}</span>
                               {canEditAircraft && (
                                   <button
                                       type="button"
@@ -1624,7 +1624,7 @@ const ScreenDashboard: React.FC<{
                                   </>
                               )}
                               <span className="opacity-20 shrink-0">|</span>
-                              <span className="bg-surface-container-low px-2 py-0.5 rounded-md text-[9px] font-black text-on-surface-dim border-transparent uppercase tracking-wider whitespace-nowrap shrink-0">{cleanAircraftTypeName(job.aircraftType)}</span>
+                              <span className="bg-surface-container-low px-2.5 py-0.5 rounded-md text-[13px] font-black text-on-surface border border-outline/40 uppercase tracking-wide whitespace-nowrap shrink-0 leading-tight">{cleanAircraftTypeName(job.aircraftType)}</span>
                               {job.route && (
                                   <>
                                       <span className="opacity-20 shrink-0">|</span>
@@ -1771,7 +1771,7 @@ const ScreenDashboard: React.FC<{
   };
 
   return (
-    <div className="p-5 flex flex-col space-y-8 pb-24">
+    <div className="p-5 flex flex-col space-y-8 lg:space-y-4 pb-24">
       {/* Active Fueling Alert & Quick Resume / Cancel Banner */}
       {activeFlight && activeFlight.status === 'IN_PROGRESS' && (
         <div className="bg-warning/10 border border-warning/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-premium animate-in fade-in slide-in-from-top-2 duration-300">
@@ -1816,55 +1816,63 @@ const ScreenDashboard: React.FC<{
       )}
 
       {/* Category Toggle */}
-      <div className="flex justify-center items-center mt-2 mb-4">
-          <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner flex relative w-full max-w-[370px] sm:max-w-[440px] h-[44px]">
-              <div 
-                  className={`absolute top-1.5 bottom-1.5 w-[calc(33.333%-4px)] kinetic-gradient-no-glow rounded-xl transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium ${
-                    viewMode === 'INT' ? 'translate-x-0' : 
-                    viewMode === 'DOM' ? 'translate-x-[100%] ml-[1px]' : 'translate-x-[200%] ml-[2px]'
-                  }`}
-              />
+      <div className="flex justify-center items-center mt-2 mb-4 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:gap-4 lg:mt-0 lg:mb-0">
+          <h2 className="hidden lg:block text-[10px] font-black text-primary uppercase tracking-[0.3em] whitespace-nowrap px-1">
+              {viewMode === 'INT' ? 'International Operations' : viewMode === 'DOM' ? 'Domestic Operations' : 'Ad-Hoc Operations'}
+          </h2>
+          <div className="flex justify-center items-center gap-2 sm:gap-3 w-full max-w-full lg:w-auto">
+              <div className="bg-surface-dim p-1 rounded-xl border border-outline shadow-inner grid grid-cols-3 relative flex-1 min-w-0 sm:flex-initial sm:w-[380px] lg:w-[440px] h-[44px]">
+                  <div 
+                      className={`absolute top-1 bottom-1 left-1 w-[calc((100%-8px)/3)] kinetic-gradient-no-glow rounded-lg transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none ${
+                        viewMode === 'INT' ? 'translate-x-0' : 
+                        viewMode === 'DOM' ? 'translate-x-full' : 'translate-x-[200%]'
+                      }`}
+                  />
+                  <button 
+                      onClick={() => setViewMode('INT')}
+                      className={`flex-1 flex items-center justify-center rounded-lg text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'INT' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
+                  >
+                      <span className="hidden sm:inline">International</span>
+                      <span className="sm:hidden">INT</span>
+                  </button>
+                  <button 
+                      onClick={() => setViewMode('DOM')}
+                      className={`flex-1 flex items-center justify-center rounded-lg text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DOM' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
+                  >
+                      <span className="hidden sm:inline">Domestic</span>
+                      <span className="sm:hidden">DOM</span>
+                  </button>
+                  <button 
+                      onClick={() => setViewMode('ADHOC')}
+                      className={`flex-1 flex items-center justify-center rounded-lg text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ADHOC' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
+                  >
+                      <span className="hidden sm:inline">Ad-Hoc</span>
+                      <span className="sm:hidden">ADHOC</span>
+                  </button>
+              </div>
+
               <button 
-                  onClick={() => setViewMode('INT')}
-                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'INT' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
+                  onClick={() => setFilterMyTasks(!filterMyTasks)}
+                  className={`w-[44px] sm:w-auto sm:px-4 h-[44px] shrink-0 rounded-xl border transition-all flex items-center gap-2 justify-center sm:justify-start cursor-pointer
+                      ${filterMyTasks 
+                          ? 'kinetic-gradient-no-glow text-white border-transparent shadow-premium' 
+                          : 'bg-surface-dim text-on-surface-dim border-outline opacity-80 hover:opacity-100'}
+                  `}
+                  title={filterMyTasks ? 'Showing My Tasks' : 'Showing All Tasks'}
               >
-                  <span className="hidden sm:inline">International</span>
-                  <span className="sm:hidden">INT</span>
-              </button>
-              <button 
-                  onClick={() => setViewMode('DOM')}
-                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'DOM' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
-              >
-                  <span className="hidden sm:inline">Domestic</span>
-                  <span className="sm:hidden">DOM</span>
-              </button>
-              <button 
-                  onClick={() => setViewMode('ADHOC')}
-                  className={`flex-1 flex items-center justify-center rounded-xl text-[10px] font-black uppercase tracking-[0.12em] relative z-10 transition-colors duration-300 cursor-pointer ${viewMode === 'ADHOC' ? 'text-white' : 'text-on-surface-dim opacity-60 hover:opacity-100'}`}
-              >
-                  <span className="hidden sm:inline">Ad-Hoc</span>
-                  <span className="sm:hidden">ADHOC</span>
+                  <UserIcon className="w-4 h-4" />
+                  <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                      {filterMyTasks ? 'My Tasks Only' : 'All Tasks'}
+                  </span>
               </button>
           </div>
-
-          <button 
-              onClick={() => setFilterMyTasks(!filterMyTasks)}
-              className={`ml-3 px-4 h-[44px] rounded-2xl border transition-all flex items-center gap-2 justify-center sm:justify-start cursor-pointer
-                  ${filterMyTasks 
-                      ? 'kinetic-gradient-no-glow text-white border-transparent shadow-premium' 
-                      : 'bg-surface-dim text-on-surface-dim border-outline opacity-80 hover:opacity-100'}
-              `}
-              title={filterMyTasks ? 'Showing My Tasks' : 'Showing All Tasks'}
-          >
-              <UserIcon className="w-4 h-4" />
-              <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-                  {filterMyTasks ? 'My Tasks Only' : 'All Tasks'}
-              </span>
-          </button>
+          <div className="hidden lg:flex justify-end px-1">
+              <span className="text-[10px] font-black bg-primary/5 text-primary px-3 py-1 rounded-full border border-primary/10 whitespace-nowrap">{activeJobs.length} Flights</span>
+          </div>
       </div>
 
       <div key={viewMode} className={`space-y-4 animate-in fade-in duration-500 ${viewMode === 'INT' ? 'slide-in-from-left-4' : 'slide-in-from-right-4'}`}>
-          <div className="flex justify-between items-center px-1">
+          <div className="flex lg:hidden justify-between items-center px-1">
               <h2 className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">
                   {viewMode === 'INT' ? 'International Operations' : viewMode === 'DOM' ? 'Domestic Operations' : 'Ad-Hoc Operations'}
               </h2>

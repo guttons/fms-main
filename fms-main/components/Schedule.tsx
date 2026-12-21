@@ -1339,30 +1339,35 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
   };
 
   return (
-    <div className="p-4 md:p-5 lg:p-6 space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-outline pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            SHIFT <span className="text-primary italic font-medium ml-3">OPERATIONS</span>
-          </h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em]">FUEL SERVICES HUB</span>
-            <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-            <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Fleet Deployment Active</span>
-            {isHistoricalView && (
-              <>
-                <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-                <div className="flex items-center space-x-2 px-2.5 py-1 bg-amber-500/10 rounded-full border border-amber-500/30">
-                  <Calendar className="w-3 h-3 text-amber-400" />
-                  <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">HISTORY MODE — READ ONLY</span>
-                </div>
-              </>
-            )}
+    <div className="p-3 sm:p-6 lg:p-8 space-y-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 md:gap-8 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Calendar className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              SHIFT <span className="font-medium italic text-primary">OPERATIONS</span>
+            </h1>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em]">FUEL SERVICES HUB</span>
+              <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+              <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">Fleet Deployment Active</span>
+              {isHistoricalView && (
+                <>
+                  <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+                  <div className="flex items-center space-x-2 px-2.5 py-1 bg-amber-500/10 rounded-full border border-amber-500/30">
+                    <Calendar className="w-3 h-3 text-amber-400" />
+                    <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">HISTORY MODE — READ ONLY</span>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center w-full sm:w-auto">
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-stretch sm:items-center w-full sm:w-auto">
+          <div className="grid grid-cols-2 sm:flex sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
             {/* Date Picker */}
             <div
               onClick={() => {
@@ -1373,10 +1378,10 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                   else el.click();
                 } catch {}
               }}
-              className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors w-auto shrink-0 px-3.5 py-2.5 cursor-pointer ${isHistoricalView ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' : 'bg-surface-dim border-outline hover:border-primary/40'}`}
+              className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors w-full sm:w-auto sm:shrink-0 justify-center sm:justify-start px-2 sm:px-3.5 py-2.5 min-w-0 cursor-pointer ${isHistoricalView ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' : 'bg-surface-dim border-outline hover:border-primary/40'}`}
             >
-              <Calendar className={`w-4 h-4 mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
-              <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap pointer-events-none">
+              <Calendar className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
+              <span className="text-[10px] sm:text-[11px] font-black text-on-surface uppercase tracking-tight sm:tracking-wider whitespace-nowrap pointer-events-none">
                 {formatDateWithWeekday(selectedBriefingDate)}
               </span>
               <input
@@ -1396,46 +1401,46 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               />
             </div>
 
-            {/* Return to Today */}
-            {isHistoricalView && (
-              <button
-                onClick={() => setSelectedBriefingDate(todayStr)}
-                className="flex items-center space-x-2 px-3 sm:px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0"
+            {/* Shift Selector */}
+            <div className="relative w-full min-w-0 sm:w-auto">
+              <select
+                value={selectedBriefingShift || ""}
+                onChange={(e) => setSelectedBriefingShift(e.target.value as BriefingShift)}
+                className="w-full h-full sm:w-auto appearance-none pl-2.5 pr-6 sm:px-6 py-2.5 sm:py-3 sm:pr-10 kinetic-gradient text-white rounded-xl sm:rounded-2xl font-black text-[9.5px] sm:text-[11px] uppercase tracking-[-0.01em] sm:tracking-[0.2em] shadow-premium cursor-pointer outline-none"
+                style={{ colorScheme: 'dark' }}
               >
-                <Clock className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Return to Today</span>
-              </button>
-            )}
+                <option value="Morning" className="bg-surface-dim text-on-surface">Morning (07:30-16:00)</option>
+                <option value="Evening" className="bg-surface-dim text-on-surface">Evening (15:00-23:30)</option>
+                <option value="Night" className="bg-surface-dim text-on-surface">Night (22:30-08:30)</option>
+              </select>
+              <ChevronDown className="absolute right-1.5 sm:right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 sm:w-4 sm:h-4 text-white pointer-events-none" />
+            </div>
           </div>
 
-          {/* Shift Selector */}
-          <div className="relative w-full sm:w-auto">
-            <select
-              value={selectedBriefingShift || ""}
-              onChange={(e) => setSelectedBriefingShift(e.target.value as BriefingShift)}
-              className="w-full sm:w-auto appearance-none px-4 sm:px-6 py-2.5 sm:py-3 pr-9 sm:pr-10 kinetic-gradient text-white rounded-xl sm:rounded-2xl font-black text-[11px] uppercase tracking-[0.14em] sm:tracking-[0.2em] shadow-premium cursor-pointer outline-none"
-              style={{ colorScheme: 'dark' }}
+          {/* Return to Today */}
+          {isHistoricalView && (
+            <button
+              onClick={() => setSelectedBriefingDate(todayStr)}
+              className="flex items-center space-x-2 px-3 sm:px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 self-start sm:self-auto"
             >
-              <option value="Morning" className="bg-surface-dim text-on-surface">Morning (07:30-16:00)</option>
-              <option value="Evening" className="bg-surface-dim text-on-surface">Evening (15:00-23:30)</option>
-              <option value="Night" className="bg-surface-dim text-on-surface">Night (22:30-08:30)</option>
-            </select>
-            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white pointer-events-none" />
-          </div>
+              <Clock className="w-3.5 h-3.5" />
+              <span className="text-[10px] font-black uppercase tracking-widest">Return to Today</span>
+            </button>
+          )}
         </div>
       </div>
 
       {/* Tabs */}
       <div className="relative">
-        <div className="bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner relative flex w-full md:w-fit overflow-x-visible md:overflow-x-auto scrollbar-none">
+        <div className="bg-surface-dim p-1 rounded-xl border border-outline shadow-inner relative flex w-full md:w-fit overflow-x-visible md:overflow-x-auto scrollbar-none">
           <div
-            className={`absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium
-              ${activeTab === 'international' ? 'w-[calc(16.666%-2px)] left-1.5 md:w-[140px] md:translate-x-0' : ''}
-              ${activeTab === 'domestic' ? 'w-[calc(16.666%-2px)] left-[calc(16.666%+4px)] md:w-[110px] md:left-1.5 md:translate-x-[140px]' : ''}
-              ${activeTab === 'adhoc' ? 'w-[calc(16.666%-2px)] left-[calc(33.333%+2px)] md:w-[110px] md:left-1.5 md:translate-x-[250px]' : ''}
-              ${activeTab === 'equipment' ? 'w-[calc(16.666%-2px)] left-[50%] md:w-[110px] md:left-1.5 md:translate-x-[360px]' : ''}
-              ${activeTab === 'status' ? 'w-[calc(16.666%-2px)] left-[calc(66.666%-2px)] md:w-[150px] md:left-1.5 md:translate-x-[470px]' : ''}
-              ${activeTab === 'live' ? 'w-[calc(16.666%-2px)] left-[calc(83.333%-4px)] md:w-[150px] md:left-1.5 md:translate-x-[620px]' : ''}
+            className={`absolute top-1 bottom-1 rounded-lg kinetic-gradient transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium
+              ${activeTab === 'international' ? 'w-[calc(16.666%-1.33px)] left-1 md:w-[140px] md:translate-x-0' : ''}
+              ${activeTab === 'domestic' ? 'w-[calc(16.666%-1.33px)] left-[calc(16.666%+2.67px)] md:w-[110px] md:left-1 md:translate-x-[140px]' : ''}
+              ${activeTab === 'adhoc' ? 'w-[calc(16.666%-1.33px)] left-[calc(33.333%+1.33px)] md:w-[110px] md:left-1 md:translate-x-[250px]' : ''}
+              ${activeTab === 'equipment' ? 'w-[calc(16.666%-1.33px)] left-[50%] md:w-[110px] md:left-1 md:translate-x-[360px]' : ''}
+              ${activeTab === 'status' ? 'w-[calc(16.666%-1.33px)] left-[calc(66.666%-1.33px)] md:w-[150px] md:left-1 md:translate-x-[470px]' : ''}
+              ${activeTab === 'live' ? 'w-[calc(16.666%-1.33px)] left-[calc(83.333%-2.67px)] md:w-[150px] md:left-1 md:translate-x-[620px]' : ''}
             `}
           />
           <button
@@ -1443,7 +1448,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('international');
               triggerTooltip('international');
             }}
-            className={`flex-1 md:w-[140px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'international' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[140px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'international' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'international' && (
@@ -1461,7 +1466,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('domestic');
               triggerTooltip('domestic');
             }}
-            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'domestic' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'domestic' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'domestic' && (
@@ -1479,7 +1484,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('adhoc');
               triggerTooltip('adhoc');
             }}
-            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'adhoc' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'adhoc' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'adhoc' && (
@@ -1497,7 +1502,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('equipment');
               triggerTooltip('equipment');
             }}
-            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'equipment' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[110px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'equipment' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'equipment' && (
@@ -1519,7 +1524,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('status');
               triggerTooltip('status');
             }}
-            className={`flex-1 md:w-[150px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'status' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[150px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'status' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'status' && (
@@ -1537,7 +1542,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               setActiveTab('live');
               triggerTooltip('live');
             }}
-            className={`flex-1 md:w-[150px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'live' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+            className={`flex-1 md:w-[150px] flex items-center justify-center gap-1.5 sm:gap-2.5 px-2 md:px-8 py-3 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${activeTab === 'live' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
               }`}
           >
             {activeTooltip === 'live' && (
@@ -1777,13 +1782,13 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                           <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-black text-on-surface-dim uppercase tracking-tight min-w-0 overflow-hidden">
                             <div
                               onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                              className={`group/ac inline-flex items-center gap-1 bg-surface-container-low px-1.5 sm:px-2 py-0.5 rounded-md min-w-0 ${
+                              className={`group/ac inline-flex items-center gap-1 bg-surface-container-low border border-outline/40 px-2 py-0.5 rounded-md min-w-0 ${
                                 isItpManagerOrAdmin ? 'cursor-pointer hover:text-primary active:scale-95 transition-all' : ''
                               }`}
                               title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
                             >
-                              <span className="opacity-85 truncate">{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
-                              {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-60 group-hover/ac:opacity-100 transition-opacity shrink-0" />}
+                              <span className="text-[13px] font-black text-on-surface tracking-wide truncate leading-tight">{cleanDisplayReg(item.aircraftReg) ? `${cleanDisplayReg(item.aircraftReg)} • ${cleanDisplayType(item.aircraftType)}` : cleanDisplayType(item.aircraftType)}</span>
+                              {isItpManagerOrAdmin && <Pencil className="w-3 h-3 text-primary opacity-60 group-hover/ac:opacity-100 transition-opacity shrink-0" />}
                             </div>
                             {item.route && (
                               <>
@@ -2050,7 +2055,7 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                 </div>
                               )}
                             </div>
-                            <div className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-widest flex items-center gap-1.5 flex-wrap">
+                            <div className="text-[10px] font-black text-on-surface-dim uppercase tracking-widest flex items-center gap-1.5 flex-wrap">
                               <div
                                 onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(flight); } : undefined}
                                 className={`group/ac inline-flex items-center gap-1 ${
@@ -2060,16 +2065,16 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               >
                                 {cleanDisplayReg(flight.aircraftReg) && (
                                   <>
-                                    <span>{cleanDisplayReg(flight.aircraftReg)}</span>
-                                    <span>•</span>
+                                    <span className="opacity-45">{cleanDisplayReg(flight.aircraftReg)}</span>
+                                    <span className="opacity-45">•</span>
                                   </>
                                 )}
-                                <span>{cleanDisplayType(flight.aircraftType) || 'ATR'}</span>
-                                {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-0 group-hover/ac:opacity-100 transition-opacity" />}
+                                <span className="bg-surface-container-low border border-outline/40 px-2 py-0.5 rounded-md text-[13px] font-black text-on-surface tracking-wide leading-tight">{cleanDisplayType(flight.aircraftType) || 'ATR'}</span>
+                                {isItpManagerOrAdmin && <Pencil className="w-3 h-3 text-primary opacity-0 group-hover/ac:opacity-100 transition-opacity" />}
                               </div>
                                 {flight.route && (
                                   <>
-                                    <span>•</span>
+                                    <span className="opacity-45">•</span>
                                     {renderRoute(flight.route, "text-[10px]", true)}
                                   </>
                                 )}
@@ -2264,8 +2269,8 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               >
                                 <span className="text-on-surface font-black">{cleanDisplayReg(flight.aircraftReg) || '---'}</span>
                                 <span className="text-on-surface-dim opacity-40">•</span>
-                                <span className="text-on-surface-dim opacity-40 font-bold">{cleanDisplayType(flight.aircraftType)}</span>
-                                {isItpManagerOrAdmin && <Pencil className="w-2.5 h-2.5 text-primary opacity-0 group-hover/ac:opacity-100 transition-opacity" />}
+                                <span className="bg-surface-container-low border border-outline/40 px-2 py-0.5 rounded-md text-[13px] font-black text-on-surface tracking-wide leading-tight">{cleanDisplayType(flight.aircraftType)}</span>
+                                {isItpManagerOrAdmin && <Pencil className="w-3 h-3 text-primary opacity-0 group-hover/ac:opacity-100 transition-opacity" />}
                               </div>
                                 {flight.route && (
                                   <>

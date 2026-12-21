@@ -22,7 +22,8 @@ import {
   Users, 
   Gauge,
   ClipboardCheck,
-  TableProperties
+  TableProperties,
+  Building2
 } from 'lucide-react';
 import { StockIcon } from '../components/StockIcon';
 import { roleService, PermissionMatrix } from '../services/roleService';
@@ -72,7 +73,7 @@ export const MODULE_NAV_MAP: Record<string, { label: string; icon: React.Element
   'commercial-reports': { label: 'Commercial Reports', icon: Coins },
   finance: { label: 'Finance & Billing', icon: Receipt },
   reports: { label: 'Financial Reports', icon: FileText },
-  'customer-portal': { label: 'Customer Portal', icon: Plane },
+  'customer-portal': { label: 'Customer Portal', icon: Building2 },
   'system-admin': { label: 'System Settings', icon: Settings },
   admin: { label: 'System Settings', icon: Settings },
 };
@@ -174,7 +175,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
 
     case UserRole.CUSTOMER:
       return [
-        { id: 'customer-portal', label: 'Customer Portal', icon: Plane },
+        { id: 'customer-portal', label: 'Customer Portal', icon: Building2 },
       ];
 
     case UserRole.FUEL_MANAGEMENT:
@@ -241,7 +242,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'executive', label: 'Executive Module', icon: Briefcase },
         { id: 'commercial-reports', label: 'Commercial Reports', icon: Coins },
         { id: 'finance', label: 'Finance & Billing', icon: Receipt },
-        { id: 'customer-portal', label: 'Customer Portal', icon: Plane },
+        { id: 'customer-portal', label: 'Customer Portal', icon: Building2 },
       ];
     
     default:

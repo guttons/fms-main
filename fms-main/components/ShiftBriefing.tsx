@@ -5074,183 +5074,193 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
   };
 
   return (
-    <div className="p-3 sm:p-6 lg:p-10 space-y-6 sm:space-y-10 animate-in fade-in duration-700 relative overflow-x-hidden transition-colors">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 sm:space-y-10 animate-in fade-in duration-700 relative overflow-x-hidden transition-colors">
       
       {/* Dynamic Background Pulse */}
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[100px] -mr-64 -mt-64 pointer-events-none"></div>
 
       {/* Tactical Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-8 border-b border-outline pb-10 relative z-10">
-        <div className="space-y-4 w-full">
-          <div className="flex items-center space-x-5">
-            <div className={`hidden sm:block text-white p-4 rounded-2xl shadow-premium transform hover:scale-110 transition-transform ${isHistoricalView ? 'bg-amber-500/80' : 'kinetic-gradient'}`}>
-              <Shield className="w-8 h-8" />
+      <div className="!mt-0 flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-outline pb-5 sm:pb-6 relative z-10">
+        <div className="space-y-3.5 sm:space-y-4 w-full">
+          {/* Row 1: Module Icon + Title */}
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl text-white shadow-premium flex items-center justify-center shrink-0 transform hover:scale-105 transition-transform ${isHistoricalView ? 'bg-amber-500/80' : 'kinetic-gradient'}`}>
+              <Shield className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <div className="w-full">
-              <h1 className="headline-lg tracking-tighter mb-1 uppercase">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight">
                 SHIFT INFRASTRUCTURE <span className={`font-medium italic ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`}>BRIEFING</span>
               </h1>
               {(isHistoricalView || isViewOnly) && (
-                <div className="flex flex-wrap items-center gap-4 mb-4">
+                <div className="flex flex-wrap items-center gap-2 mt-1.5">
                   {isHistoricalView ? (
-                    <div className="flex items-center space-x-2 px-3 py-1.5 bg-amber-500/10 rounded-full border border-amber-500/30">
+                    <div className="flex items-center space-x-2 px-3 py-1 bg-amber-500/10 rounded-full border border-amber-500/30">
                       <Calendar className="w-3 h-3 text-amber-400" />
                       <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">HISTORY MODE — READ ONLY</span>
                     </div>
                   ) : (
-                    <div className="flex items-center space-x-2 px-3 py-1.5 bg-amber-500/10 rounded-full border border-amber-500/30">
+                    <div className="flex items-center space-x-2 px-3 py-1 bg-amber-500/10 rounded-full border border-amber-500/30">
                       <Lock className="w-3 h-3 text-amber-400" />
                       <span className="text-[10px] font-black text-amber-400 uppercase tracking-widest">BRIEFING VIEW ONLY</span>
                     </div>
                   )}
                 </div>
               )}
-              
-              <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
-                {/* Shift Tabs */}
-                <div className="bg-surface-dim p-1 rounded-xl border border-outline shadow-inner relative flex w-full md:w-fit overflow-hidden">
-                  <div 
-                    className={`absolute top-1 bottom-1 rounded-lg transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium
-                      ${isHistoricalView ? 'bg-amber-500/70' : 'kinetic-gradient'}
-                      ${selectedBriefingShift === 'Morning' ? 'left-1 w-[calc(33.33%-2px)] sm:w-[180px] translate-x-0' : ''}
-                      ${selectedBriefingShift === 'Evening' ? 'left-1 w-[calc(33.33%-2px)] sm:w-[180px] translate-x-[100%] sm:translate-x-[180px]' : ''}
-                      ${selectedBriefingShift === 'Night' ? 'left-1 w-[calc(33.33%-2px)] sm:w-[180px] translate-x-[200%] sm:translate-x-[360px]' : ''}
-                    `}
-                  />
-                  {[
-                    { id: 'Morning', label: 'Morning (07:30-16:00)' },
-                    { id: 'Evening', label: 'Evening (15:00-23:30)' },
-                    { id: 'Night', label: 'Night (22:30-08:30)' }
-                  ].map((shift) => (
-                    <button
-                      key={shift.id}
-                      onClick={() => setSelectedBriefingShift(shift.id as any)}
-                      className={`flex-1 sm:w-[180px] flex items-center justify-center py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 ${
-                        selectedBriefingShift === shift.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
-                      }`}
-                    >
-                      <span className="hidden sm:inline">{shift.label}</span>
-                      <span className="inline sm:hidden">{shift.id}</span>
-                    </button>
-                  ))}
-                </div>
+            </div>
+          </div>
 
-                <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap w-full md:w-auto">
-                  {/* Date Picker */}
-                  <div
-                    onClick={() => {
-                      const el = document.getElementById('briefing-date-picker') as HTMLInputElement | null;
-                      if (!el) return;
-                      try {
-                        if (typeof el.showPicker === 'function') el.showPicker();
-                        else el.click();
-                      } catch {}
-                    }}
-                    className={`relative flex items-center border rounded-xl shadow-inner focus-within:border-primary transition-colors w-auto shrink-0 px-3.5 py-2.5 cursor-pointer ${
-                      isHistoricalView 
-                        ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' 
-                        : 'bg-surface-dim border-outline hover:border-primary/40'
-                    }`}
-                  >
-                    <Calendar className={`w-4 h-4 mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
-                    <span className="text-[11px] font-black text-on-surface uppercase tracking-wider whitespace-nowrap pointer-events-none">
-                      {formatDateWithWeekday(selectedBriefingDate)}
-                    </span>
-                    <input 
-                      type="date"
-                      id="briefing-date-picker"
-                      value={selectedBriefingDate}
-                      max={todayStr}
-                      onChange={(e) => setSelectedBriefingDate(e.target.value)}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        try {
-                          if (typeof e.currentTarget.showPicker === 'function') e.currentTarget.showPicker();
-                        } catch {}
-                      }}
-                      className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                      style={{ position: 'absolute', colorScheme: 'dark' }}
-                    />
-                  </div>
+          {/* Row 2: Full-width Controls Bar (un-indented on mobile) */}
+          <div className="flex flex-col xl:flex-row xl:items-center gap-2.5 sm:gap-3 w-full">
+            {/* Shift Tabs — full-width centered on mobile */}
+            <div className="bg-surface-dim p-1 rounded-xl border border-outline shadow-inner relative flex w-full sm:w-fit overflow-hidden">
+              <div 
+                className={`absolute top-1 bottom-1 rounded-lg transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium
+                  ${isHistoricalView ? 'bg-amber-500/70' : 'kinetic-gradient'}
+                  ${selectedBriefingShift === 'Morning' ? 'left-1 w-[calc((100%-8px)/3)] sm:w-[180px] translate-x-0' : ''}
+                  ${selectedBriefingShift === 'Evening' ? 'left-1 w-[calc((100%-8px)/3)] sm:w-[180px] translate-x-[100%] sm:translate-x-[180px]' : ''}
+                  ${selectedBriefingShift === 'Night' ? 'left-1 w-[calc((100%-8px)/3)] sm:w-[180px] translate-x-[200%] sm:translate-x-[360px]' : ''}
+                `}
+              />
+              {[
+                { id: 'Morning', label: 'Morning (07:30-16:00)' },
+                { id: 'Evening', label: 'Evening (15:00-23:30)' },
+                { id: 'Night', label: 'Night (22:30-08:30)' }
+              ].map((shift) => (
+                <button
+                  key={shift.id}
+                  onClick={() => setSelectedBriefingShift(shift.id as any)}
+                  className={`flex-1 sm:flex-none sm:w-[180px] flex items-center justify-center text-center py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all relative z-10 cursor-pointer ${
+                    selectedBriefingShift === shift.id ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'
+                  }`}
+                >
+                  <span className="hidden sm:inline">{shift.label}</span>
+                  <span className="inline sm:hidden">{shift.id}</span>
+                </button>
+              ))}
+            </div>
 
-                  {/* Return to Today button — shown only in history mode */}
-                  {isHistoricalView && (
-                    <button
-                      onClick={() => setSelectedBriefingDate(todayStr)}
-                      className="flex items-center space-x-2 px-3 sm:px-4 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
-                    >
-                      <Clock className="w-3.5 h-3.5" />
-                      <span className="text-[10px] font-black uppercase tracking-widest">Return to Today</span>
-                    </button>
-                  )}
-
-                  {/* Carry Forward Flights Button */}
-                  {!isHistoricalView && (canEdit || canSignHandover) && (
-                    <button
-                      type="button"
-                      onClick={() => openCarryForwardPush()}
-                      className="flex items-center space-x-2 px-3.5 py-2.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
-                      title={`Carry delayed or ongoing flights to ${nextShiftTarget.shift}`}
-                    >
-                      <Forward className="w-3.5 h-3.5" />
-                      <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-                        Carry Forward
-                      </span>
-                      {carriedForwardOut.length > 0 && (
-                        <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black leading-none">
-                          {carriedForwardOut.length}
-                        </span>
-                      )}
-                    </button>
-                  )}
-
-                  {/* Logs & Rotation Shortcut (Admin & ITP Manager) */}
-                  {onOpenAssignmentLogs && (
-                    <button
-                      type="button"
-                      onClick={onOpenAssignmentLogs}
-                      className="flex items-center space-x-2 px-3.5 py-2.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-400/60 rounded-xl text-cyan-300 transition-all shrink-0 cursor-pointer"
-                      title="Open Assignment Matrices, Rotation Overview & Duty In-Charge Refuelling Logs"
-                    >
-                      <TableProperties className="w-3.5 h-3.5" />
-                      <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-                        Logs & Rotation
-                      </span>
-                    </button>
-                  )}
-
-                  {/* VVIP Sample Bottles Button */}
-                  <button
-                    type="button"
-                    onClick={() => openVvipBottleModal()}
-                    className="flex items-center space-x-2 px-3.5 py-2.5 badge-vvip rounded-xl transition-all shrink-0 cursor-pointer"
-                    title="Open VVIP Sample Bottle Monitoring Sheet"
-                  >
-                    <FlaskConical className="w-3.5 h-3.5" />
-                    <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-                      VVIP Bottles
-                    </span>
-                    {vvipBottles.filter((b) => b.status === 'ISSUED').length > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[9px] font-black leading-none">
-                        {vvipBottles.filter((b) => b.status === 'ISSUED').length}
-                      </span>
-                    )}
-                  </button>
-
-                  {/* Signed Archive Button */}
-                  <button
-                    type="button"
-                    onClick={() => setIsArchiveModalOpen(true)}
-                    className="flex items-center space-x-2 px-3.5 py-2.5 bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50 rounded-xl text-primary transition-all shrink-0 cursor-pointer"
-                    title="View archived signed shift briefing PDFs"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span className="text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
-                      Archive
-                    </span>
-                  </button>
-                </div>
+            {/* Date Picker + Action Buttons — single inline row on mobile */}
+            <div className="flex items-center gap-1.5 sm:gap-2 w-full xl:w-auto flex-nowrap sm:flex-wrap">
+              {/* Date Picker */}
+              <div
+                onClick={() => {
+                  const el = document.getElementById('briefing-date-picker') as HTMLInputElement | null;
+                  if (!el) return;
+                  try {
+                    if (typeof el.showPicker === 'function') el.showPicker();
+                    else el.click();
+                  } catch {}
+                }}
+                className={`relative h-10 flex-1 sm:flex-none min-w-0 flex items-center justify-center sm:justify-start border rounded-xl shadow-inner focus-within:border-primary transition-colors px-2.5 sm:px-3.5 cursor-pointer ${
+                  isHistoricalView 
+                    ? 'bg-amber-500/5 border-amber-500/30 focus-within:border-amber-500' 
+                    : 'bg-surface-dim border-outline hover:border-primary/40'
+                }`}
+              >
+                <Calendar className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 sm:mr-2.5 shrink-0 pointer-events-none ${isHistoricalView ? 'text-amber-400' : 'text-primary'}`} />
+                <span className="text-[10px] sm:text-[11px] font-black text-on-surface uppercase tracking-tight sm:tracking-wider whitespace-nowrap truncate pointer-events-none">
+                  {formatDateWithWeekday(selectedBriefingDate)}
+                </span>
+                <input 
+                  type="date"
+                  id="briefing-date-picker"
+                  value={selectedBriefingDate}
+                  max={todayStr}
+                  onChange={(e) => setSelectedBriefingDate(e.target.value)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    try {
+                      if (typeof e.currentTarget.showPicker === 'function') e.currentTarget.showPicker();
+                    } catch {}
+                  }}
+                  className="absolute inset-0 opacity-0 w-full h-full cursor-pointer z-10 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                  style={{ position: 'absolute', colorScheme: 'dark' }}
+                />
               </div>
+
+              {/* Return to Today button — shown only in history mode */}
+              {isHistoricalView && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedBriefingDate(todayStr)}
+                  title="Return to Today"
+                  aria-label="Return to Today"
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
+                >
+                  <Clock className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Return to Today</span>
+                </button>
+              )}
+
+              {/* Carry Forward Flights Button */}
+              {!isHistoricalView && (canEdit || canSignHandover) && (
+                <button
+                  type="button"
+                  onClick={() => openCarryForwardPush()}
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
+                  title={`Carry delayed or ongoing flights to ${nextShiftTarget.shift}`}
+                  aria-label={`Carry Forward flights to ${nextShiftTarget.shift}`}
+                >
+                  <Forward className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                    Carry Forward
+                  </span>
+                  {carriedForwardOut.length > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 sm:static px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[9px] font-black leading-none">
+                      {carriedForwardOut.length}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {/* Logs & Rotation Shortcut (Admin & ITP Manager) */}
+              {onOpenAssignmentLogs && (
+                <button
+                  type="button"
+                  onClick={onOpenAssignmentLogs}
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-400/60 rounded-xl text-cyan-300 transition-all shrink-0 cursor-pointer"
+                  title="Open Assignment Matrices, Rotation Overview & Duty In-Charge Refuelling Logs"
+                  aria-label="Open Logs and Rotation"
+                >
+                  <TableProperties className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                  <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                    Logs & Rotation
+                  </span>
+                </button>
+              )}
+
+              {/* VVIP Sample Bottles Button */}
+              <button
+                type="button"
+                onClick={() => openVvipBottleModal()}
+                className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 badge-vvip rounded-xl transition-all shrink-0 cursor-pointer"
+                title="Open VVIP Sample Bottle Monitoring Sheet"
+                aria-label="Open VVIP Sample Bottles"
+              >
+                <FlaskConical className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                  VVIP Bottles
+                </span>
+                {vvipBottles.filter((b) => b.status === 'ISSUED').length > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 sm:static px-1.5 py-0.5 rounded-full bg-purple-500 text-white text-[9px] font-black leading-none">
+                    {vvipBottles.filter((b) => b.status === 'ISSUED').length}
+                  </span>
+                )}
+              </button>
+
+              {/* Signed Archive Button */}
+              <button
+                type="button"
+                onClick={() => setIsArchiveModalOpen(true)}
+                className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50 rounded-xl text-primary transition-all shrink-0 cursor-pointer"
+                title="View archived signed shift briefing PDFs"
+                aria-label="View Signed Briefing Archive"
+              >
+                <Archive className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+                  Archive
+                </span>
+              </button>
             </div>
           </div>
         </div>
@@ -5390,8 +5400,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   {intlFlightsToRender.map((job) => {
                     const cleanNo = (job.flightNumber || '').replace(/\s+/g, '').toLowerCase();
                     const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    const vvipEntry = vvipByFlightKey.get((job.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                    const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(job.status);
                     return (
-                    <div key={job.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                    <div key={job.id} className={`relative flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
                       job.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-sky-400/30'
                     }`}>
                       <div className="flex justify-between items-center w-full mb-1">
@@ -5412,53 +5424,49 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         {getIntlFlightTimeLabel(job)}
                       </div>
-                      {(() => {
-                        const vvipEntry = vvipByFlightKey.get((job.flightNumber || '').replace(/\s+/g, '').toUpperCase());
-                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(job.status);
-                        if (!vvipEntry && !job.isCarriedForward && !isOutCarried && !canCarry) return null;
-                        return (
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {vvipEntry && (
-                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
-                                  VVIP • {vvipEntry.fuelCheckTime}
-                                </span>
-                              )}
-                              {job.isCarriedForward && (
-                                <div className="flex items-center gap-1">
-                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
-                                    Carried from {job.carryForwardInfo?.sourceShift}
-                                  </span>
-                                  {!isHistoricalView && (canEdit || canSignHandover) && job.carryForwardInfo && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveCarriedIn(job.carryForwardInfo)}
-                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
-                                      title="Remove carried-forward flight"
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                            {isOutCarried ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
-                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                      {(vvipEntry || job.isCarriedForward || isOutCarried) && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {vvipEntry && (
+                              <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                VVIP • {vvipEntry.fuelCheckTime}
                               </span>
-                            ) : canCarry ? (
-                              <button
-                                type="button"
-                                onClick={() => openCarryForwardPush(job.id)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
-                                title={`Carry forward to ${nextShiftTarget.shift}`}
-                              >
-                                Carry <ArrowRight className="w-2.5 h-2.5" />
-                              </button>
-                            ) : null}
+                            )}
+                            {job.isCarriedForward && (
+                              <div className="flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                  Carried from {job.carryForwardInfo?.sourceShift}
+                                </span>
+                                {!isHistoricalView && (canEdit || canSignHandover) && job.carryForwardInfo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCarriedIn(job.carryForwardInfo)}
+                                    className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                    title="Remove carried-forward flight"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        );
-                      })()}
+                          {isOutCarried && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                              <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {canCarry && (
+                        <button
+                          type="button"
+                          onClick={() => openCarryForwardPush(job.id)}
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          title={`Carry forward to ${nextShiftTarget.shift}`}
+                        >
+                          Carry <ArrowRight className="w-2.5 h-2.5" />
+                        </button>
+                      )}
                     </div>
                   );})}
                 </div>
@@ -5500,8 +5508,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   {domesticFlightsToRender.map((flight) => {
                     const cleanNo = (flight.flightNumber || '').replace(/\s+/g, '').toLowerCase();
                     const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                    const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
                     return (
-                    <div key={flight.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                    <div key={flight.id} className={`relative flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
                       flight.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-sky-400/30'
                     }`}>
                       <div className="flex justify-between items-center w-full mb-1">
@@ -5522,53 +5532,49 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         {getDomesticFlightTimeLabel(flight)}
                       </div>
-                      {(() => {
-                        const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
-                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
-                        if (!vvipEntry && !flight.isCarriedForward && !isOutCarried && !canCarry) return null;
-                        return (
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {vvipEntry && (
-                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
-                                  VVIP • {vvipEntry.fuelCheckTime}
-                                </span>
-                              )}
-                              {flight.isCarriedForward && (
-                                <div className="flex items-center gap-1">
-                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
-                                    Carried from {flight.carryForwardInfo?.sourceShift}
-                                  </span>
-                                  {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
-                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
-                                      title="Remove carried-forward flight"
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                            {isOutCarried ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
-                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                      {(vvipEntry || flight.isCarriedForward || isOutCarried) && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {vvipEntry && (
+                              <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                VVIP • {vvipEntry.fuelCheckTime}
                               </span>
-                            ) : canCarry ? (
-                              <button
-                                type="button"
-                                onClick={() => openCarryForwardPush(flight.id)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
-                                title={`Carry forward to ${nextShiftTarget.shift}`}
-                              >
-                                Carry <ArrowRight className="w-2.5 h-2.5" />
-                              </button>
-                            ) : null}
+                            )}
+                            {flight.isCarriedForward && (
+                              <div className="flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                  Carried from {flight.carryForwardInfo?.sourceShift}
+                                </span>
+                                {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
+                                    className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                    title="Remove carried-forward flight"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        );
-                      })()}
+                          {isOutCarried && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                              <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {canCarry && (
+                        <button
+                          type="button"
+                          onClick={() => openCarryForwardPush(flight.id)}
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          title={`Carry forward to ${nextShiftTarget.shift}`}
+                        >
+                          Carry <ArrowRight className="w-2.5 h-2.5" />
+                        </button>
+                      )}
                     </div>
                   );})}
                 </div>
@@ -5606,8 +5612,10 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   {adhocFlightsToRender.map((flight) => {
                     const cleanNo = (flight.flightNumber || '').replace(/\s+/g, '').toLowerCase();
                     const isOutCarried = carriedOutFlightKeySet.has(cleanNo);
+                    const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
+                    const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
                     return (
-                    <div key={flight.id} className={`flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
+                    <div key={flight.id} className={`relative flex flex-col p-5 bg-surface-dim border rounded-3xl group/item hover:bg-surface-container transition-all cursor-default shadow-sm hover:shadow-md w-full ${
                       flight.isCarriedForward ? 'border-amber-500/40' : 'border-outline hover:border-amber-500/30'
                     }`}>
                       <div className="flex justify-between items-center w-full mb-1">
@@ -5628,53 +5636,49 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                       <div className="text-[10px] opacity-40 font-bold uppercase tracking-wider text-on-surface">
                         DEP: {flight.std || '--:--'}
                       </div>
-                      {(() => {
-                        const vvipEntry = vvipByFlightKey.get((flight.flightNumber || '').replace(/\s+/g, '').toUpperCase());
-                        const canCarry = !isOutCarried && !isHistoricalView && (canEdit || canSignHandover) && !isFlightFinishedForCarry(flight.status);
-                        if (!vvipEntry && !flight.isCarriedForward && !isOutCarried && !canCarry) return null;
-                        return (
-                          <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {vvipEntry && (
-                                <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
-                                  VVIP • {vvipEntry.fuelCheckTime}
-                                </span>
-                              )}
-                              {flight.isCarriedForward && (
-                                <div className="flex items-center gap-1">
-                                  <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
-                                    Carried from {flight.carryForwardInfo?.sourceShift}
-                                  </span>
-                                  {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
-                                      className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
-                                      title="Remove carried-forward flight"
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                            {isOutCarried ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
-                                <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                      {(vvipEntry || flight.isCarriedForward || isOutCarried) && (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 mt-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {vvipEntry && (
+                              <span className="px-2 py-0.5 rounded-full badge-vvip text-[8px] font-black uppercase whitespace-nowrap">
+                                VVIP • {vvipEntry.fuelCheckTime}
                               </span>
-                            ) : canCarry ? (
-                              <button
-                                type="button"
-                                onClick={() => openCarryForwardPush(flight.id)}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 group-hover/item:opacity-100 focus:opacity-100"
-                                title={`Carry forward to ${nextShiftTarget.shift}`}
-                              >
-                                Carry <ArrowRight className="w-2.5 h-2.5" />
-                              </button>
-                            ) : null}
+                            )}
+                            {flight.isCarriedForward && (
+                              <div className="flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[8px] font-black uppercase tracking-wider">
+                                  Carried from {flight.carryForwardInfo?.sourceShift}
+                                </span>
+                                {!isHistoricalView && (canEdit || canSignHandover) && flight.carryForwardInfo && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveCarriedIn(flight.carryForwardInfo)}
+                                    className="p-0.5 text-error hover:bg-error/10 rounded-full transition-all cursor-pointer"
+                                    title="Remove carried-forward flight"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        );
-                      })()}
+                          {isOutCarried && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[8px] font-black uppercase tracking-wider">
+                              <ArrowRight className="w-2.5 h-2.5" /> {nextShiftTarget.shift}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {canCarry && (
+                        <button
+                          type="button"
+                          onClick={() => openCarryForwardPush(flight.id)}
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          title={`Carry forward to ${nextShiftTarget.shift}`}
+                        >
+                          Carry <ArrowRight className="w-2.5 h-2.5" />
+                        </button>
+                      )}
                     </div>
                   );})}
                 </div>

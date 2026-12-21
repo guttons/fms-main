@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Tank, FuelType, User, UserRole } from '../types';
 import { RefreshCw, AlertTriangle, Save, Droplet, Plane, Fuel, Database, Search, LayoutGrid, List, AlertCircle, Calendar, ChevronDown } from 'lucide-react';
 import { useOperationalData } from '../context/OperationalDataContext';
@@ -7,6 +7,7 @@ import { CALIBRATED_TANK_IDS, lookupVolumeSync, preloadCalibrationData } from '.
 import { serverTimeService } from '../services/serverTimeService';
 import { haptic } from '../utils/haptics';
 import { useSlidingPill } from '../hooks/useSlidingPill';
+import { StockIcon } from './StockIcon';
 
 interface StockProps {
   user?: User | null;
@@ -26,6 +27,29 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
   });
   const layoutPill = useSlidingPill(layoutMode);
   const [serviceTankDropdownOpen, setServiceTankDropdownOpen] = useState(false);
+  const serviceTankRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!serviceTankDropdownOpen) return;
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      if (serviceTankRef.current && !serviceTankRef.current.contains(event.target as Node)) {
+        setServiceTankDropdownOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setServiceTankDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [serviceTankDropdownOpen]);
 
   // Preload calibration data on mount
   React.useEffect(() => {
@@ -150,30 +174,86 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
   const order = ['NEW FUEL FARM', 'OLD FUEL FARM', 'SEAPLANE FUEL', 'FILLING STATIONS', 'OTHER INFRASTRUCTURE'];
 
   return (
-    <div className="p-4 lg:p-10 space-y-8 lg:space-y-12 pb-32">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 lg:gap-8 border-b border-outline pb-6 lg:pb-10">
-        <div>
-          <h1 className="headline-lg tracking-tighter mb-2 uppercase flex items-center">
-            DEPOT <span className="text-primary italic font-medium ml-2 lg:ml-3">INVENTORY</span>
-          </h1>
-          <div className="flex items-center space-x-3">
-             <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: STOCK FLOW</span>
-             <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
-             <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">JIG Quality & Reconciliation</span>
+    <div className="p-3 sm:p-6 lg:p-8 space-y-8 lg:space-y-12 pb-32">
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 lg:gap-6 border-b border-outline pb-5 sm:pb-6">
+        <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <StockIcon className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mb-1">
+              DEPOT <span className="font-medium italic text-primary">INVENTORY</span>
+            </h1>
+            <div className="flex items-center space-x-3">
+               <span className="text-[10px] font-black text-on-surface-dim opacity-40 uppercase tracking-[0.3em] font-mono">Registry: STOCK FLOW</span>
+               <div className="h-1 w-1 rounded-full bg-on-surface-dim opacity-20"></div>
+               <span className="text-[10px] font-black text-primary uppercase tracking-[0.3em]">JIG Quality & Reconciliation</span>
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4 w-full md:w-auto justify-between md:justify-end">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full xl:w-auto justify-between xl:justify-end">
+          {/* Service Tank Selector - Depot Manager & Admin only */}
+          {user && (user.role === UserRole.DEPOT_MANAGER || user.role === UserRole.ADMIN) && (
+            <div ref={serviceTankRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setServiceTankDropdownOpen((open) => !open)}
+                title="Select Active Service Tank"
+                className="h-[46px] px-3.5 bg-surface-dim border border-outline rounded-xl hover:border-primary/40 shadow-inner flex items-center gap-2 transition-all cursor-pointer"
+              >
+                <Droplet className="w-4 h-4 text-primary shrink-0" />
+                <span className="hidden sm:inline text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Service</span>
+                <span className="text-xs font-black text-on-surface uppercase tracking-tight whitespace-nowrap">
+                  {tanks.find(t => t.id === serviceTankId)?.name?.replace(/\s\((NFF|OFF)\)/i, '') || 'TK-101'}
+                </span>
+                <ChevronDown className={`w-3.5 h-3.5 text-on-surface-dim shrink-0 transition-transform ${serviceTankDropdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {serviceTankDropdownOpen && (
+                <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-56 bg-surface border border-outline rounded-xl shadow-premium z-50 overflow-hidden">
+                  <div className="p-2 space-y-0.5">
+                    {tanks
+                      .filter(t => t.type === FuelType.JET_A1 && !t.name.toUpperCase().includes('RECOVERY') && !t.name.toUpperCase().includes('SPF'))
+                      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+                      .map(t => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setServiceTankId(t.id);
+                            setServiceTankDropdownOpen(false);
+                          }}
+                          className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-lg transition-all text-left cursor-pointer ${
+                            serviceTankId === t.id
+                              ? 'bg-primary/10 text-primary'
+                              : 'hover:bg-surface-dim text-on-surface'
+                          }`}
+                        >
+                          <Droplet className={`w-3.5 h-3.5 ${serviceTankId === t.id ? 'text-primary' : 'text-on-surface-dim opacity-40'}`} />
+                          <span className="text-[11px] font-black uppercase tracking-tight">
+                            {t.name.replace(/\s\((NFF|OFF)\)/i, '')}
+                          </span>
+                          {serviceTankId === t.id && (
+                            <span className="ml-auto text-[8px] font-black text-primary uppercase tracking-widest">Active</span>
+                          )}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Layout Toggle switcher */}
-          <div ref={layoutPill.containerRef} className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline flex items-center shadow-inner shrink-0">
+          <div ref={layoutPill.containerRef} className="relative bg-surface-dim p-1 rounded-xl border border-outline flex items-center shadow-inner shrink-0">
             <div
-              className="absolute top-1.5 bottom-1.5 rounded-xl kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
+              className="absolute top-1 bottom-1 rounded-lg kinetic-gradient-no-glow transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] shadow-premium pointer-events-none"
               style={{ left: layoutPill.style.left, width: layoutPill.style.width, opacity: layoutPill.style.opacity }}
             />
             <button 
               ref={layoutPill.setItemRef('table')}
               onClick={() => { haptic('TAP'); setLayoutMode('table'); }}
-              className={`relative z-10 p-2.5 rounded-xl transition-colors cursor-pointer ${layoutMode === 'table' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
+              className={`relative z-10 p-2.5 rounded-lg transition-colors cursor-pointer ${layoutMode === 'table' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Table View"
             >
               <List className="w-4 h-4" />
@@ -181,7 +261,7 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
             <button 
               ref={layoutPill.setItemRef('cards')}
               onClick={() => { haptic('TAP'); setLayoutMode('cards'); }}
-              className={`relative z-10 p-2.5 rounded-xl transition-colors cursor-pointer ${layoutMode === 'cards' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
+              className={`relative z-10 p-2.5 rounded-lg transition-colors cursor-pointer ${layoutMode === 'cards' ? 'text-white' : 'text-on-surface-dim hover:text-on-surface'}`}
               title="Card Grid View"
             >
               <LayoutGrid className="w-4 h-4" />
@@ -189,7 +269,7 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
           </div>
 
           {/* Date Selector - Protected for Depot Operators */}
-          <div className="relative flex-1 sm:flex-initial min-w-[148px] max-w-[200px] bg-surface-dim p-1.5 rounded-2xl border border-outline shadow-inner flex items-center">
+          <div className="relative h-[46px] flex-1 sm:flex-initial min-w-[148px] max-w-[200px] bg-surface-dim p-1 rounded-xl border border-outline shadow-inner flex items-center">
             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-primary opacity-50 pointer-events-none" />
             <input
               type="date"
@@ -204,75 +284,16 @@ export const Stock: React.FC<StockProps> = ({ user }) => {
           </div>
           
           {/* Sync Container */}
-          <div className="flex items-center sm:bg-surface-dim sm:p-1.5 sm:rounded-2xl sm:border sm:border-outline sm:shadow-inner">
-            <span className="hidden sm:block text-[10px] font-black text-on-surface-dim px-4 uppercase tracking-widest opacity-60">
+          <div className="flex items-center h-[46px] sm:bg-surface-dim sm:p-1 sm:rounded-xl sm:border sm:border-outline sm:shadow-inner shrink-0">
+            <span className="hidden sm:block text-[10px] font-black text-on-surface-dim px-3 uppercase tracking-widest opacity-60 whitespace-nowrap">
               Sync: {serverTimeService.getServerTimeString()}
             </span>
-            <button className="p-3.5 hover:bg-surface-lowest rounded-xl border border-outline bg-surface-dim transition-all active:scale-95 shadow-sm">
+            <button className="p-2.5 hover:bg-surface-lowest rounded-lg border border-outline bg-surface-dim transition-all active:scale-95 shadow-sm">
               <RefreshCw className="w-4 h-4 text-primary" />
             </button>
           </div>
         </div>
       </div>
-
-
-
-      {/* Service Tank Selector - Depot Manager & Admin only */}
-      {user && (user.role === UserRole.DEPOT_MANAGER || user.role === UserRole.ADMIN) && (
-        <div className="card-premium p-4 border border-outline flex flex-row items-center justify-between gap-4 mb-8">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-primary/10 rounded-xl border border-primary/20">
-              <Droplet className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-[11px] font-black text-on-surface uppercase tracking-wide leading-none">Active Service Tank</p>
-            </div>
-          </div>
-          <div className="relative">
-            <button
-              onClick={() => setServiceTankDropdownOpen(!serviceTankDropdownOpen)}
-              className="flex items-center space-x-3 px-5 py-3 bg-surface-dim border border-outline rounded-2xl hover:border-primary/40 transition-all"
-            >
-              <Droplet className="w-4 h-4 text-primary" />
-              <span className="text-xs font-black text-on-surface uppercase tracking-tight">
-                {tanks.find(t => t.id === serviceTankId)?.name?.replace(/\s\((NFF|OFF)\)/i, '') || 'TK-101'}
-              </span>
-              <ChevronDown className={`w-3.5 h-3.5 text-on-surface-dim transition-transform ${serviceTankDropdownOpen ? 'rotate-180' : ''}`} />
-            </button>
-            {serviceTankDropdownOpen && (
-              <div className="absolute right-0 top-full mt-2 w-56 bg-surface border border-outline rounded-2xl shadow-premium z-50 overflow-hidden">
-                <div className="p-2 space-y-0.5">
-                  {tanks
-                    .filter(t => t.type === FuelType.JET_A1 && !t.name.toUpperCase().includes('RECOVERY') && !t.name.toUpperCase().includes('SPF'))
-                    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
-                    .map(t => (
-                      <button
-                        key={t.id}
-                        onClick={() => {
-                          setServiceTankId(t.id);
-                          setServiceTankDropdownOpen(false);
-                        }}
-                        className={`w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl transition-all text-left ${
-                          serviceTankId === t.id
-                            ? 'bg-primary/10 text-primary'
-                            : 'hover:bg-surface-dim text-on-surface'
-                        }`}
-                      >
-                        <Droplet className={`w-3.5 h-3.5 ${serviceTankId === t.id ? 'text-primary' : 'text-on-surface-dim opacity-40'}`} />
-                        <span className="text-[11px] font-black uppercase tracking-tight">
-                          {t.name.replace(/\s\((NFF|OFF)\)/i, '')}
-                        </span>
-                        {serviceTankId === t.id && (
-                          <span className="ml-auto text-[8px] font-black text-primary uppercase tracking-widest">Active</span>
-                        )}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Render Main Lists */}
       <div className="space-y-16">

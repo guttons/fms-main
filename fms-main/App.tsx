@@ -6,7 +6,7 @@ import { Logo } from './components/Logo';
 import { BottomNav } from './components/BottomNav';
 import { NotificationProvider, useNotification, NotificationType } from './context/NotificationContext';
 import { OperationalDataProvider, useOperationalData } from './context/OperationalDataContext';
-import { FinanceDataProvider } from './context/FinanceDataContext';
+import { FinanceDataProvider, useFinanceData } from './context/FinanceDataContext';
 import { MOCK_USERS } from './constants';
 import { LocationPromptModal } from './components/LocationPromptModal';
 import { EquipmentDeepLinkHandler } from './components/EquipmentClaimButton';
@@ -60,6 +60,7 @@ import { useRolePermissions } from './hooks/useRolePermissions';
 import { useMySignature } from './hooks/useMySignature';
 import { SignatureEnrollmentModal } from './components/SignatureEnrollmentModal';
 import { staffSignatureService } from './services/staffSignatureService';
+import { GlobalSearchBar } from './components/GlobalSearchBar';
 
 const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -446,7 +447,8 @@ const AppContextContent: React.FC<any> = ({
   showAlertsPanel, setShowAlertsPanel, isSettingsOpen, setIsSettingsOpen, handleLogout,
   isSidebarCollapsed, toggleSidebarCollapse
 }) => {
-  const { alerts, acknowledgeAlert, acknowledgeAllAlerts, clearAllAlerts, equipment, flightJobs, refreshData, domesticFlights, domesticAssignments, updateEquipmentStatus, updateFlightJob, briefingInfo, selectedBriefingDate, selectedBriefingShift, flightLogs } = useOperationalData();
+  const { alerts, acknowledgeAlert, acknowledgeAllAlerts, clearAllAlerts, equipment, flightJobs, refreshData, domesticFlights, domesticAssignments, updateEquipmentStatus, updateFlightJob, briefingInfo, selectedBriefingDate, selectedBriefingShift, flightLogs, staff, tanks, shipments, vessels, delayLogs, bridgingLogs, fillingStationLogs } = useOperationalData();
+  const financeData = useFinanceData();
   const { notify, notifyWithAction, dismiss, clear } = useNotification();
   const { permissions: rolePerms, canView, canEdit } = useRolePermissions(currentUser?.role);
 
@@ -500,10 +502,10 @@ const AppContextContent: React.FC<any> = ({
     clear();
     handleLogout();
   };
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [aiInitialQuery, setAiInitialQuery] = useState('');
+  const [aiInitialQueryNonce, setAiInitialQueryNonce] = useState(0);
+  const [mobileSearchOpenTrigger, setMobileSearchOpenTrigger] = useState(0);
   const [isHeaderLogoSpinning, setIsHeaderLogoSpinning] = useState(false);
   const [mainElement, setMainElement] = useState<HTMLElement | null>(null);
 
@@ -1001,15 +1003,7 @@ const AppContextContent: React.FC<any> = ({
     return () => mainElement.removeEventListener('scroll', handleScroll);
   }, [mainElement, setShowHeader]);
 
-  const searchResults = React.useMemo(() => {
-    if (!searchQuery.trim()) return { equipment: [], jobs: [], personnel: [] };
-    const lower = searchQuery.toLowerCase();
-    return {
-      equipment: (equipment || []).filter(e => e.id.toLowerCase().includes(lower) || e.type.toLowerCase().includes(lower)),
-      jobs: (flightJobs || []).filter(j => j.flightNumber.toLowerCase().includes(lower) || j.aircraftReg.toLowerCase().includes(lower) || j.aircraftType.toLowerCase().includes(lower)),
-      personnel: MOCK_USERS.filter(u => u.name.toLowerCase().includes(lower) || u.role.toLowerCase().includes(lower))
-    };
-  }, [searchQuery, equipment, flightJobs]);
+  // Global search results are now computed inside <GlobalSearchBar /> using BM25 + fuzzy matching + synonyms.
 
   // Filter alerts by role — memoized so localStorage is read at most once per change
   const userAlerts = useMemo(() => {
@@ -1616,120 +1610,39 @@ const AppContextContent: React.FC<any> = ({
                   </div>
                 </div>
 
-                {/* Global Search */}
-                <div className="hidden lg:flex ml-8 items-center bg-surface-dim border border-outline rounded-[18px] px-5 py-2.5 w-96 max-w-xl group focus-within:border-primary transition-all relative z-[60]">
-                  <Search className="w-4 h-4 text-on-surface-dim opacity-40 mr-3" />
-                  <input 
-                    type="text" 
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onFocus={() => setIsSearchFocused(true)}
-                    onBlur={() => setTimeout(() => setIsSearchFocused(false), 200)}
-                    placeholder="Search operations, assets, personnel..." 
-                    className="bg-transparent border-none outline-none text-sm w-full font-bold placeholder:opacity-30 text-on-surface"
-                  />
-                  <div className="flex items-center space-x-2 ml-4">
-                    <div className="dot-live"></div>
-                    <span className="text-[9px] font-black opacity-30 uppercase whitespace-nowrap tracking-widest text-on-surface">Live</span>
-                  </div>
-
-                  {/* Search Dropdown */}
-                  {isSearchFocused && searchQuery.trim().length > 0 && (
-                    <div className="absolute top-full left-0 right-0 mt-2 bg-surface-lowest border border-outline rounded-2xl transition-allow-hidden max-h-[400px] overflow-y-auto animate-in fade-in slide-in-from-top-2 z-[100] shadow-premium">
-                      <div className="p-2 space-y-2">
-                        {/* Generative AI Quick Action */}
-                        <button
-                          onClick={() => {
-                            setAiInitialQuery(searchQuery);
-                            setIsAIChatOpen(true);
-                          }}
-                          className="w-full text-left p-3 bg-primary/10 hover:bg-primary/20 border border-primary/25 hover:border-primary/50 rounded-xl flex items-center justify-between text-primary transition-all group cursor-pointer"
-                        >
-                          <div className="flex items-center space-x-2.5">
-                            <Sparkles className="w-4 h-4 text-primary" />
-                            <span className="text-xs font-black">Search Assistant: "{searchQuery}"</span>
-                          </div>
-                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                        </button>
-                        {searchResults.jobs.length > 0 && (
-                          <div>
-                            <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Active Jobs</div>
-                            {searchResults.jobs.slice(0, 3).map(j => (
-                              <button
-                                key={j.id}
-                                onMouseDown={() => {
-                                  setPendingJob(j);
-                                  setActiveView('intoplane');
-                                  setSearchQuery('');
-                                  setIsSearchFocused(false);
-                                }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
-                              >
-                                <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center mr-3 font-bold text-xs">{j.flightNumber.substring(0, 2)}</div>
-                                <div>
-                                  <div className="text-sm font-bold group-hover:text-primary transition-colors">{j.flightNumber}</div>
-                                  <div className="text-[10px] opacity-60 font-medium">Aircraft {j.aircraftType} • Stand {j.stand}</div>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.equipment.length > 0 && (
-                          <div>
-                            <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Equipment</div>
-                            {searchResults.equipment.slice(0, 3).map(e => (
-                              <button
-                                key={e.id}
-                                onMouseDown={() => {
-                                  setPendingVehicleId(e.id);
-                                  setActiveView('equipment');
-                                  setSearchQuery('');
-                                  setIsSearchFocused(false);
-                                }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
-                              >
-                                <div className="w-8 h-8 rounded-full bg-warning/10 text-warning flex items-center justify-center mr-3 font-bold text-xs">{e.id.substring(0, 2)}</div>
-                                <div>
-                                  <div className="text-sm font-bold group-hover:text-warning transition-colors">{e.id}</div>
-                                  <div className="text-[10px] opacity-60 font-medium uppercase">{e.type.replace('_', ' ')} • {e.status}</div>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.personnel.length > 0 && (
-                          <div>
-                            <div className="px-3 py-1.5 text-[10px] font-black opacity-40 uppercase tracking-widest">Personnel</div>
-                            {searchResults.personnel.slice(0, 3).map(p => (
-                              <button
-                                key={p.id}
-                                onMouseDown={() => {
-                                  setActiveView(canView('staff-tracker') ? 'staff-tracker' : 'briefing');
-                                  setSearchQuery('');
-                                  setIsSearchFocused(false);
-                                }}
-                                className="w-full text-left px-3 py-2 hover:bg-surface-container-low rounded-xl flex items-center group transition-colors cursor-pointer"
-                              >
-                                <img src={p.avatar} alt={p.name} className="w-8 h-8 rounded-full mr-3 border border-outline" />
-                                <div>
-                                  <div className="text-sm font-bold group-hover:text-primary transition-colors">{p.name}</div>
-                                  <div className="text-[10px] opacity-60 font-medium uppercase">{p.role.replace('_', ' ')}</div>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {searchResults.jobs.length === 0 && searchResults.equipment.length === 0 && searchResults.personnel.length === 0 && (
-                          <div className="p-6 text-center">
-                            <Search className="w-6 h-6 mx-auto opacity-20 mb-2" />
-                            <div className="text-sm font-bold opacity-60">No results found</div>
-                            <div className="text-[10px] opacity-40 mt-1 uppercase tracking-widest">Try a different term</div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                {/* Modern Global Search / Command-K Palette */}
+                <GlobalSearchBar
+                  currentUser={currentUser}
+                  permissions={rolePerms}
+                  canView={canView}
+                  equipment={equipment || []}
+                  flightJobs={flightJobs || []}
+                  staff={staff || []}
+                  tanks={tanks || []}
+                  flightLogs={flightLogs || []}
+                  bridgingLogs={bridgingLogs || []}
+                  fillingStationLogs={fillingStationLogs || []}
+                  shipments={shipments || []}
+                  vessels={vessels || []}
+                  alerts={alerts || []}
+                  delayLogs={delayLogs || []}
+                  financeCustomers={financeData?.customers || []}
+                  onNavigate={(view: string) => setActiveView(view)}
+                  onSelectFlightJob={(job: FlightJob) => {
+                    setPendingJob(job);
+                    setActiveView('intoplane');
+                  }}
+                  onSelectEquipment={(eqId: string) => {
+                    setPendingVehicleId(eqId);
+                    setActiveView('equipment');
+                  }}
+                  onOpenAssistant={(q: string) => {
+                    setAiInitialQuery(q);
+                    setAiInitialQueryNonce(n => n + 1);
+                    setIsAIChatOpen(true);
+                  }}
+                  paletteOpenTrigger={mobileSearchOpenTrigger}
+                />
               </div>
 
               <div className="flex items-center space-x-2 sm:space-x-6">
@@ -1744,7 +1657,7 @@ const AppContextContent: React.FC<any> = ({
                         setIsSettingsOpen(false);
                         setActiveView('tv-display');
                       }}
-                      className="relative p-3 bg-surface-dim hover:bg-surface-container border border-outline hover:border-primary/40 rounded-xl text-on-surface-dim hover:text-primary transition-all active:scale-90 group flex items-center justify-center cursor-pointer"
+                      className="hidden lg:flex relative p-3 bg-surface-dim hover:bg-surface-container border border-outline hover:border-primary/40 rounded-xl text-on-surface-dim hover:text-primary transition-all active:scale-90 group items-center justify-center cursor-pointer"
                       title="Launch ITP TV Portrait Display"
                       aria-label="Launch ITP TV Portrait Display"
                     >
@@ -1953,7 +1866,7 @@ const AppContextContent: React.FC<any> = ({
                         setIsSettingsOpen(!isSettingsOpen);
                         if (showAlertsPanel) setShowAlertsPanel(false);
                       }}
-                      className={`flex items-center space-x-4 bg-surface-dim p-1.5 pr-5 rounded-xl border transition-all cursor-pointer active:scale-95 group ${isSettingsOpen ? 'border-primary' : 'border-outline hover:border-primary'}`}
+                      className={`flex items-center xl:space-x-4 bg-surface-dim p-1.5 xl:pr-5 rounded-xl border transition-all cursor-pointer active:scale-95 group ${isSettingsOpen ? 'border-primary' : 'border-outline hover:border-primary'}`}
                     >
                       <img src={currentUser.avatar} alt="" className="w-9 h-9 rounded-lg border border-surface-container" />
                       <div className="hidden xl:block">
@@ -1980,15 +1893,46 @@ const AppContextContent: React.FC<any> = ({
                           <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-5">
                             {/* Appearance Section */}
                             <div className="p-4 bg-surface-dim/40 rounded-[32px] transition-all flex flex-col space-y-3">
-                              <div className="flex items-center space-x-3">
-                                <div className={`p-2.5 rounded-lg transition-all ${theme === 'light' ? 'bg-warning/10 text-warning' : theme === 'black' ? 'bg-primary/10 text-on-surface' : 'bg-primary/10 text-primary'}`}>
-                                  {theme === 'light' && <Sun className="w-4 h-4" />}
-                                  {theme === 'dark' && <Moon className="w-4 h-4" />}
-                                  {theme === 'black' && <Eclipse className="w-4 h-4" />}
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center space-x-3">
+                                  <div className={`p-2.5 rounded-lg transition-all ${theme === 'light' ? 'bg-warning/10 text-warning' : theme === 'black' ? 'bg-primary/10 text-on-surface' : 'bg-primary/10 text-primary'}`}>
+                                    {theme === 'light' && <Sun className="w-4 h-4" />}
+                                    {theme === 'dark' && <Moon className="w-4 h-4" />}
+                                    {theme === 'black' && <Eclipse className="w-4 h-4" />}
+                                  </div>
+                                  <div>
+                                    <h4 className="text-[11px] font-black text-on-surface uppercase tracking-tight">Appearance</h4>
+                                    <p className="text-[9px] font-bold text-on-surface-dim opacity-50">Select application theme</p>
+                                  </div>
                                 </div>
-                                <div>
-                                  <h4 className="text-[11px] font-black text-on-surface uppercase tracking-tight">Appearance</h4>
-                                  <p className="text-[9px] font-bold text-on-surface-dim opacity-50">Select application theme</p>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    onClick={() => {
+                                      haptic('TAP');
+                                      setIsSettingsOpen(false);
+                                      setMobileSearchOpenTrigger(t => t + 1);
+                                    }}
+                                    className="p-2.5 rounded-xl bg-surface-container-low hover:bg-primary/15 border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                                    title="Global Search"
+                                    aria-label="Global Search"
+                                  >
+                                    <Search className="w-4 h-4" />
+                                  </button>
+                                  {canLaunchTvDisplay && (
+                                    <button
+                                      onClick={() => {
+                                        haptic('TAP');
+                                        setIsSettingsOpen(false);
+                                        setShowAlertsPanel(false);
+                                        setActiveView('tv-display');
+                                      }}
+                                      className="p-2.5 rounded-xl bg-surface-container-low hover:bg-primary/15 border border-outline hover:border-primary/40 text-on-surface-dim hover:text-primary transition-all active:scale-95 flex items-center justify-center cursor-pointer"
+                                      title="Launch ITP TV Portrait Display"
+                                      aria-label="Launch ITP TV Portrait Display"
+                                    >
+                                      <Tv className="w-4 h-4" />
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                               <div className="grid grid-cols-3 gap-2 bg-surface-container-low p-1 rounded-2xl border border-outline">
@@ -2548,6 +2492,7 @@ const AppContextContent: React.FC<any> = ({
               onClose={() => setIsAIChatOpen(false)}
               onNavigate={(view) => setActiveView(view as any)}
               initialQuery={aiInitialQuery}
+              initialQueryNonce={aiInitialQueryNonce}
               user={currentUser}
             />
           </Suspense>

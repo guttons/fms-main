@@ -130,6 +130,33 @@ export function parseDateRange(query: string): ParsedDateRange | null {
     };
   }
 
+  // ── 3b. Dash/slash named date: "13-dec", "13-dec-25", "13-dec-2025" ────
+  const dashNamedRegex = new RegExp(`\\b(\\d{1,2})[-/](${monthNames})(?:[-/](\\d{2}|\\d{4}))?\\b`, 'i');
+  const dashNamedMatch = q.match(dashNamedRegex);
+  if (dashNamedMatch && !isoRangeMatch && !namedRangeMatch) {
+    const dayNum = parseInt(dashNamedMatch[1], 10);
+    const monthStr = dashNamedMatch[2].toLowerCase();
+    const monthIdx = MONTH_NAMES[monthStr];
+    let yearNum = now.getFullYear();
+    if (dashNamedMatch[3]) {
+      const yr = parseInt(dashNamedMatch[3], 10);
+      yearNum = dashNamedMatch[3].length === 2 ? 2000 + yr : yr;
+    } else if (new Date(yearNum, monthIdx, dayNum) > today) {
+      // If user asks "13-dec" before Dec 13 of current year, default to previous year
+      yearNum -= 1;
+    }
+    if (monthIdx !== undefined && dayNum >= 1 && dayNum <= 31) {
+      const d = new Date(yearNum, monthIdx, dayNum);
+      const monthLabel = monthStr.charAt(0).toUpperCase() + monthStr.slice(1);
+      return {
+        startDate: formatDate(d),
+        endDate: formatDate(d),
+        label: `${monthLabel} ${dayNum}, ${yearNum}`,
+        shiftFilter,
+      };
+    }
+  }
+
   // ── 4. Specific named date: "on July 25" / "on 25th July" / "July 25, 2026"
   const specificDateRegex = new RegExp(
     `(?:on\\s+)?(?:(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?|(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${monthNames}))(?:\\s*,?\\s*(\\d{4}))?`,
@@ -319,4 +346,64 @@ export function formatDateLabel(range: ParsedDateRange): string {
     return range.label;
   }
   return `${range.label} (${range.startDate} → ${range.endDate})`;
+}
+
+/**
+ * Parse comparison expressions into two date ranges:
+ *  - "compare this week vs last week"
+ *  - "January vs February"
+ *  - "2025 vs 2026"
+ *  - "last 7 days vs previous 7 days"
+ *  - "this month versus last month"
+ */
+export function parseComparisonDateRanges(query: string): [ParsedDateRange, ParsedDateRange] | null {
+  const q = query.toLowerCase().trim();
+  const now = getMaldivesNow();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const vsMatch = q.match(/(?:compare\s+)?(.+?)\s+(?:vs\.?|versus|compared\s+to)\s+(.+)/i);
+  if (!vsMatch) return null;
+
+  let leftRaw = vsMatch[1].replace(/^.*?\b(compare|difference\s+between|change\s+in\s+.*?for)\s+/i, '').trim();
+  let rightRaw = vsMatch[2].replace(/[?.!]+$/, '').trim();
+
+  // Check explicit "previous N days/weeks/months" relative to left
+  const parseYearOnly = (s: string): ParsedDateRange | null => {
+    const ym = s.match(/\b(20\d{2})\b/);
+    if (ym && s.replace(/\b20\d{2}\b/, '').trim().length <= 8) {
+      const y = parseInt(ym[1], 10);
+      return {
+        startDate: `${y}-01-01`,
+        endDate: y === today.getFullYear() ? formatDate(today) : `${y}-12-31`,
+        label: `Year ${y}`,
+      };
+    }
+    return null;
+  };
+
+  const rangeA = parseYearOnly(leftRaw) || parseDateRange(leftRaw);
+  let rangeB = parseYearOnly(rightRaw) || parseDateRange(rightRaw);
+
+  if (rangeA && !rangeB && /previous\s+(period|\d+\s+(?:day|week|month)s?)/i.test(rightRaw)) {
+    const s = new Date(rangeA.startDate);
+    const e = new Date(rangeA.endDate);
+    const durationMs = e.getTime() - s.getTime() + 86400000;
+    const prevEnd = new Date(s.getTime() - 86400000);
+    const prevStart = new Date(prevEnd.getTime() - durationMs + 86400000);
+    rangeB = {
+      startDate: formatDate(prevStart),
+      endDate: formatDate(prevEnd),
+      label: 'Previous Period',
+    };
+  }
+
+  if (rangeA && rangeB) {
+    // Return chronological order [earlier, later]
+    if (rangeA.startDate > rangeB.startDate) {
+      return [rangeB, rangeA];
+    }
+    return [rangeA, rangeB];
+  }
+
+  return null;
 }

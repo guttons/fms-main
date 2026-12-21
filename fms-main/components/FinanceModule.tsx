@@ -18,7 +18,7 @@ import {
   DollarSign, FileText, Upload, CheckCircle, RefreshCw, BarChart2, Briefcase, 
   FileSpreadsheet, AlertTriangle, Printer, Download, ChevronRight, PlusCircle, 
   Layers, Scale, ListTodo, Shield, Trash2, ArrowUpRight, Search, Eye, X,
-  Plane, Mail, Edit3, Zap, Send, Building2, ChevronDown, ChevronUp, Tag, Coins, Percent
+  Plane, Mail, Edit3, Zap, Send, Building2, ChevronDown, ChevronUp, Tag, Coins, Percent, Receipt
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, Legend } from 'recharts';
 
@@ -56,6 +56,16 @@ export const FinanceModule: React.FC = () => {
     height: 0,
     ready: false,
   });
+  const [mobileTooltipTab, setMobileTooltipTab] = useState<string | null>(null);
+  const mobileTipTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (mobileTipTimerRef.current !== null) {
+        window.clearTimeout(mobileTipTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateTabSlider = useCallback(() => {
     const idx = FINANCE_TABS.findIndex(t => t.id === activeTab);
@@ -396,20 +406,25 @@ export const FinanceModule: React.FC = () => {
   };
 
   return (
-    <div className="p-3 sm:p-5 lg:p-8 space-y-6 lg:space-y-8 max-w-full min-w-0 overflow-x-hidden animate-in slide-in-from-bottom-2 duration-300">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6 lg:space-y-8 max-w-full min-w-0 overflow-x-hidden animate-in slide-in-from-bottom-2 duration-300">
       
       {/* Top Title & Info Bar */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-outline pb-6 min-w-0">
-        <div className="min-w-0">
-          <span className="text-[10px] font-black uppercase text-primary tracking-widest bg-primary/10 px-3 py-1.5 rounded-full border border-primary/20 inline-block">
-            INTEGRATED ERP PORTAL
-          </span>
-          <h2 className="headline-lg text-on-surface tracking-tighter uppercase mt-3 break-words">
-            FINANCE & BILLING DIVISION
-          </h2>
-          <p className="text-on-surface-dim uppercase tracking-wider text-[9px] font-black opacity-60">
-            Real-time Flight Job Deduction • Multi-Airline Accounts • Airline Email Dispatch • Oracle Sync
-          </p>
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-outline pb-5 sm:pb-6 min-w-0">
+        <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+          <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl kinetic-gradient text-white shadow-premium flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5 sm:w-6 sm:h-6" />
+          </div>
+          <div className="min-w-0">
+            <span className="text-[10px] font-black uppercase text-primary tracking-widest bg-primary/10 px-3 py-1 rounded-full border border-primary/20 inline-block">
+              INTEGRATED ERP PORTAL
+            </span>
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-[900] text-on-surface tracking-tighter uppercase leading-tight mt-1 break-words">
+              FINANCE & <span className="font-medium italic text-primary">BILLING DIVISION</span>
+            </h1>
+            <p className="text-on-surface-dim uppercase tracking-wider text-[9px] font-black opacity-60">
+              Real-time Flight Job Deduction • Multi-Airline Accounts • Airline Email Dispatch • Oracle Sync
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button
@@ -450,11 +465,15 @@ export const FinanceModule: React.FC = () => {
       </div>
 
       {/* Tablet & Mobile Safe Responsive Tabs Grid with Animated Radio Slider */}
-      <div className="relative bg-surface-dim p-1.5 rounded-2xl border border-outline grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 w-full shadow-inner select-none overflow-hidden">
+      <div
+        role="tablist"
+        aria-label="Finance Module Sections"
+        className="relative bg-surface-dim p-1 rounded-xl border border-outline grid grid-cols-6 gap-1 w-full shadow-inner select-none"
+      >
         {/* Animated Kinetic Gradient Radio Slider matching System Settings */}
         {tabSlider.ready && (
           <div
-            className="absolute rounded-xl kinetic-gradient shadow-premium transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
+            className="absolute rounded-lg kinetic-gradient shadow-premium transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] will-change-transform pointer-events-none"
             style={{
               left: `${tabSlider.left}px`,
               top: `${tabSlider.top}px`,
@@ -467,23 +486,53 @@ export const FinanceModule: React.FC = () => {
         {FINANCE_TABS.map((t, idx) => {
           const Icon = t.icon;
           const isActive = activeTab === t.id;
+          const showMobileTip = mobileTooltipTab === t.id;
+          const isFirst = idx === 0;
+          const isLast = idx === FINANCE_TABS.length - 1;
+          const bubblePos = isFirst ? 'left-0' : isLast ? 'right-0' : '';
+          const arrowPos = isFirst
+            ? 'left-4'
+            : isLast
+            ? 'right-4'
+            : 'left-1/2 -translate-x-1/2';
+
           return (
             <button
               key={t.id}
               ref={el => { tabBtnRefs.current[idx] = el; }}
               type="button"
+              role="tab"
+              aria-selected={isActive}
+              title={t.label}
+              aria-label={t.label}
               onClick={() => {
                 haptic('TAP');
                 setActiveTab(t.id as any);
+                setMobileTooltipTab(t.id);
+                if (mobileTipTimerRef.current !== null) {
+                  window.clearTimeout(mobileTipTimerRef.current);
+                }
+                mobileTipTimerRef.current = window.setTimeout(() => {
+                  setMobileTooltipTab(prev => (prev === t.id ? null : prev));
+                }, 1500);
               }}
-              className={`relative z-10 min-h-[44px] px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-wider transition-colors duration-300 cursor-pointer select-none ${
+              className={`relative z-10 min-h-[44px] px-1.5 lg:px-3 py-2.5 rounded-lg flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-wider transition-colors duration-300 cursor-pointer select-none ${
                 isActive
                   ? 'text-white font-black'
                   : 'text-on-surface-dim hover:text-on-surface hover:bg-surface-lowest/40 font-bold'
               } ${!tabSlider.ready && isActive ? 'kinetic-gradient shadow-premium' : ''}`}
             >
-              <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="leading-tight truncate">{t.label}</span>
+              {showMobileTip && (
+                <div
+                  className={`lg:hidden absolute bottom-full mb-3 ${bubblePos} bg-surface-container border border-outline px-2.5 py-1.5 rounded-xl text-[9px] font-black text-on-surface uppercase tracking-widest shadow-premium z-50 whitespace-nowrap animate-in fade-in slide-in-from-bottom-1 duration-200 pointer-events-none`}
+                >
+                  {t.label}
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-surface-container`} />
+                  <div className={`absolute top-full ${arrowPos} w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-outline -z-10 mt-[1px]`} />
+                </div>
+              )}
+              <Icon className="w-4 h-4 lg:w-3.5 lg:h-3.5 shrink-0" />
+              <span className="hidden lg:inline leading-tight truncate">{t.label}</span>
             </button>
           );
         })}
