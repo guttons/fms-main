@@ -1122,7 +1122,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                 <input 
                     ref={searchInputRef}
                     type="text" 
-                    placeholder="Search all columns (e.g. 13-dec, EK652, A350, vol:>30000)..." 
+                    placeholder="Search archive..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     className="w-full pl-11 pr-20 py-3.5 bg-surface-dim border border-outline rounded-2xl text-xs sm:text-sm font-semibold tracking-wide focus:ring-4 focus:ring-primary/10 focus:border-primary outline-none transition-all text-on-surface"

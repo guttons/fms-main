@@ -21,6 +21,7 @@ import { EquipmentClaimButton } from './EquipmentClaimButton';
 import { useServerClock } from '../hooks/useServerClock';
 import { cleanAircraftTypeName } from '../services/aircraftLookupService';
 import { useSlidingPill } from '../hooks/useSlidingPill';
+import { AirlineTailLogo } from './AirlineTailLogo';
 
 const fmtVol = (n: number) => {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}ML`;
@@ -119,27 +120,15 @@ interface DashboardProps {
   onOpenQcForm?: (vehicleId?: string, form?: string) => void;
 }
 
-const FlightTailLogoBadge: React.FC<{ flightNumber: string; isCompleted: boolean }> = React.memo(({ flightNumber, isCompleted }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-  const cleanCode = (flightNumber || '').replace(/\s+/g, '').slice(0, 2).toUpperCase();
-  const logoUrl = cleanCode.length === 2 ? `https://fis.com.mv/tail/${cleanCode}.png` : null;
-
-  useEffect(() => {
-    setImgFailed(false);
-  }, [logoUrl]);
-
+const FlightTailLogoBadge: React.FC<{ flightNumber: string; airlineName?: string; isCompleted: boolean }> = React.memo(({ flightNumber, airlineName, isCompleted }) => {
   return (
     <div className="w-10 h-10 rounded-xl bg-surface-container border border-outline/40 flex items-center justify-center shrink-0 overflow-hidden p-1.5">
-      {logoUrl && !imgFailed ? (
-        <img
-          src={logoUrl}
-          alt={cleanCode}
-          onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain select-none"
-        />
-      ) : (
-        <Plane className={`w-5 h-5 ${isCompleted ? 'text-success' : 'text-warning animate-pulse'}`} />
-      )}
+      <AirlineTailLogo
+        flightNumber={flightNumber}
+        airlineName={airlineName}
+        className="w-full h-full object-contain select-none"
+        fallback={<Plane className={`w-5 h-5 ${isCompleted ? 'text-success' : 'text-warning animate-pulse'}`} />}
+      />
     </div>
   );
 });
@@ -1757,7 +1746,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ user, setActiveView, onSta
     return (
       <div key={job.id} className="bg-surface-dim/40 border border-outline/50 p-4 rounded-2xl flex items-center justify-between hover:border-primary/30 transition-all">
         <div className="flex items-center space-x-3 min-w-0 flex-1">
-          <FlightTailLogoBadge flightNumber={job.flightNumber} isCompleted={isCompleted} />
+          <FlightTailLogoBadge flightNumber={job.flightNumber} airlineName={(job as any).airline} isCompleted={isCompleted} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-black text-on-surface tracking-tight">{job.flightNumber}</span>

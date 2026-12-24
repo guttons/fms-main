@@ -18,27 +18,27 @@ const CATEGORY_META: Record<
 > = {
   DOM: {
     label: 'Domestic',
-    badgeClass: 'bg-sky-500/15 text-sky-300 border border-sky-500/30',
+    badgeClass: 'tone-sky border',
     icon: Home,
   },
   DAILY: {
     label: 'Daily Check',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+    badgeClass: 'tone-emerald border',
     icon: Truck,
   },
   DIESEL: {
     label: 'Diesel',
-    badgeClass: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+    badgeClass: 'tone-amber border',
     icon: Fuel,
   },
   JET: {
     label: 'Jet Transfer',
-    badgeClass: 'bg-purple-500/15 text-purple-300 border border-purple-500/30',
+    badgeClass: 'tone-purple border',
     icon: Droplet,
   },
   STOCK: {
     label: 'Stock Check',
-    badgeClass: 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30',
+    badgeClass: 'tone-cyan border',
     icon: Package,
   },
 };
@@ -103,11 +103,11 @@ export const StaffAssignmentDetailModal: React.FC<StaffAssignmentDetailModalProp
         {/* Summary Stat Pills */}
         <div className="px-5 sm:px-6 py-4 grid grid-cols-3 sm:grid-cols-6 gap-2.5 border-b border-outline/40 bg-surface-dim/20">
           {[
-            { label: 'DOM', value: staffSummary.counts.dom, last: staffSummary.lastDom, cls: 'text-sky-300 border-sky-500/25 bg-sky-500/10' },
-            { label: 'DAILY', value: staffSummary.counts.daily, last: staffSummary.lastDaily, cls: 'text-emerald-300 border-emerald-500/25 bg-emerald-500/10' },
-            { label: 'DIESEL', value: staffSummary.counts.diesel, last: staffSummary.lastDiesel, cls: 'text-amber-300 border-amber-500/25 bg-amber-500/10' },
-            { label: 'JET', value: staffSummary.counts.jet, last: staffSummary.lastJet, cls: 'text-purple-300 border-purple-500/25 bg-purple-500/10' },
-            { label: 'STOCK', value: staffSummary.counts.stock, last: staffSummary.lastStock, cls: 'text-cyan-300 border-cyan-500/25 bg-cyan-500/10' },
+            { label: 'DOM', value: staffSummary.counts.dom, last: staffSummary.lastDom, cls: 'tone-sky' },
+            { label: 'DAILY', value: staffSummary.counts.daily, last: staffSummary.lastDaily, cls: 'tone-emerald' },
+            { label: 'DIESEL', value: staffSummary.counts.diesel, last: staffSummary.lastDiesel, cls: 'tone-amber' },
+            { label: 'JET', value: staffSummary.counts.jet, last: staffSummary.lastJet, cls: 'tone-purple' },
+            { label: 'STOCK', value: staffSummary.counts.stock, last: staffSummary.lastStock, cls: 'tone-cyan' },
             { label: 'TOTAL', value: staffSummary.counts.total, last: undefined, cls: 'text-primary border-primary/30 bg-primary/10' },
           ].map((stat) => (
             <div key={stat.label} className={`rounded-xl border px-3 py-2 text-center ${stat.cls}`}>
@@ -174,10 +174,10 @@ export const StaffAssignmentDetailModal: React.FC<StaffAssignmentDetailModalProp
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
                             ev.shift === 'Morning'
-                              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              ? 'tone-amber border'
                               : ev.shift === 'Evening'
-                              ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                              : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
+                              ? 'tone-sky border'
+                              : 'tone-indigo border'
                           }`}
                         >
                           {ev.shift}

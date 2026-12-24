@@ -95,7 +95,7 @@ export const EquipmentAssignmentsTab: React.FC<EquipmentAssignmentsTabProps> = (
   const headerColorForUnit = (eqId: string) => {
     const u = eqId.toUpperCase();
     if (u.startsWith('HD')) return 'bg-surface-dim text-on-surface border-b border-outline';
-    if (mode === 'DIESEL') return 'bg-amber-500/15 text-amber-300 border-b border-amber-500/30';
+    if (mode === 'DIESEL') return 'tone-amber border-b';
     return 'bg-primary/10 text-primary border-b border-primary/25';
   };
 
@@ -131,7 +131,7 @@ export const EquipmentAssignmentsTab: React.FC<EquipmentAssignmentsTabProps> = (
               onClick={() => setActiveOnly((v) => !v)}
               className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border cursor-pointer transition-all ${
                 activeOnly
-                  ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                  ? 'tone-emerald'
                   : 'bg-surface-dim/50 text-on-surface-dim border-outline'
               }`}
             >
@@ -252,7 +252,7 @@ export const EquipmentAssignmentsTab: React.FC<EquipmentAssignmentsTabProps> = (
                                           className="text-[10.5px] font-bold text-on-surface hover:text-primary cursor-pointer flex items-center gap-1"
                                         >
                                           {rec.completed && (
-                                            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 shrink-0" />
+                                            <CheckCircle2 className="w-2.5 h-2.5 tone-text-emerald shrink-0" />
                                           )}
                                           {formatShortStaffName(op1, rec.op1Id)}
                                         </StaffNameTooltip>
@@ -364,7 +364,7 @@ export const EquipmentAssignmentsTab: React.FC<EquipmentAssignmentsTabProps> = (
                         {mode === 'DAILY' && (
                           <td className="py-2.5 px-3 whitespace-nowrap">
                             {r.completed ? (
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase">
+                              <span className="px-2 py-0.5 rounded-md tone-emerald border text-[10px] font-black uppercase">
                                 Completed
                               </span>
                             ) : (

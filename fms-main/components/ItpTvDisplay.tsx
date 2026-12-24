@@ -43,6 +43,7 @@ import { useItpTvData, TvIntlFlight, TvDomFlight, TvFlightStatus } from '../hook
 import { equipmentBadgeSoftClass } from '../utils/equipmentColors';
 import { canAccessItpTvDisplay } from '../utils/navigation';
 import { Logo } from './Logo';
+import { AirlineTailLogo } from './AirlineTailLogo';
 
 type TvLayoutMode = 'SPLIT' | 'AUTO_CYCLE' | 'INTL' | 'DOM' | 'FLEET';
 type TvThemeMode = 'dark_ops' | 'daylight' | 'pitch_black';
@@ -218,39 +219,39 @@ function useAutoScrollLoop(
 /**
  * Airline Tail Fin Icon with graceful aviation monogram fallback
  */
-const AirlineTailIcon: React.FC<{ code: string; size?: 'sm' | 'md' | 'lg'; isLight?: boolean }> = React.memo(
-  ({ code, size = 'md', isLight = false }) => {
-    const [failed, setFailed] = useState(false);
+const AirlineTailIcon: React.FC<{
+  code: string;
+  flightNumber?: string;
+  airlineName?: string;
+  size?: 'sm' | 'md' | 'lg';
+  isLight?: boolean;
+}> = React.memo(
+  ({ code, flightNumber, airlineName, size = 'md', isLight = false }) => {
     const clean = (code || '').trim().toUpperCase().slice(0, 2);
-
-    useEffect(() => {
-      setFailed(false);
-    }, [clean]);
-
     const sizeClass =
       size === 'sm' ? 'w-5 h-5' : size === 'lg' ? 'w-9 h-8' : 'w-7 h-7';
 
-    if (!clean || clean.length < 2 || failed) {
-      return (
-        <div
-          className={`${sizeClass} rounded-md flex items-center justify-center font-black font-mono text-[10px] tracking-tighter shrink-0 border ${
-            isLight
-              ? 'bg-[#002046]/10 text-[#002046] border-[#002046]/20'
-              : 'bg-sky-500/15 text-sky-300 border-sky-400/30'
-          }`}
-        >
-          {clean || 'FL'}
-        </div>
-      );
-    }
+    const monogramFallback = (
+      <div
+        className={`${sizeClass} rounded-md flex items-center justify-center font-black font-mono text-[10px] tracking-tighter shrink-0 border ${
+          isLight
+            ? 'bg-[#002046]/10 text-[#002046] border-[#002046]/20'
+            : 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+        }`}
+      >
+        {clean || 'FL'}
+      </div>
+    );
 
     return (
-      <img
-        src={`https://fis.com.mv/tail/${clean}.png`}
-        alt={clean}
-        onError={() => setFailed(true)}
-        className={`${sizeClass} object-contain shrink-0 drop-shadow-sm`}
+      <AirlineTailLogo
+        code={code}
+        flightNumber={flightNumber}
+        airlineName={airlineName}
+        alt={clean || 'FL'}
         loading="lazy"
+        className={`${sizeClass} object-contain shrink-0 drop-shadow-sm`}
+        fallback={monogramFallback}
       />
     );
   }
@@ -1505,6 +1506,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <AirlineTailIcon
                         code={f.airlineCode}
+                        flightNumber={f.flightNumber}
                         size={density === 'large' ? 'lg' : 'md'}
                         isLight={isLight}
                       />
@@ -1761,7 +1763,7 @@ export const ItpTvDisplay: React.FC<ItpTvDisplayProps> = ({ user, onExit }) => {
 
                     {/* FLIGHT */}
                     <div className="flex items-center gap-2 min-w-0">
-                      <AirlineTailIcon code={f.airlineCode} size="sm" isLight={isLight} />
+                      <AirlineTailIcon code={f.airlineCode} flightNumber={f.flightNumber} size="sm" isLight={isLight} />
                       <span className={`${fontCfg.flight} font-[900] tracking-tight truncate ${T.textMain}`}>
                         {f.flightNumber}
                       </span>

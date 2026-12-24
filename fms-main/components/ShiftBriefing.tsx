@@ -5185,7 +5185,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                   onClick={() => setSelectedBriefingDate(todayStr)}
                   title="Return to Today"
                   aria-label="Return to Today"
-                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 tone-amber tone-interactive border rounded-xl transition-all shrink-0 cursor-pointer"
                 >
                   <Clock className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
                   <span className="hidden sm:inline text-[10px] font-black uppercase tracking-widest whitespace-nowrap">Return to Today</span>
@@ -5197,7 +5197,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <button
                   type="button"
                   onClick={() => openCarryForwardPush()}
-                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 hover:border-amber-500/50 rounded-xl text-amber-400 transition-all shrink-0 cursor-pointer"
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 tone-amber tone-interactive border rounded-xl transition-all shrink-0 cursor-pointer"
                   title={`Carry delayed or ongoing flights to ${nextShiftTarget.shift}`}
                   aria-label={`Carry Forward flights to ${nextShiftTarget.shift}`}
                 >
@@ -5218,7 +5218,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                 <button
                   type="button"
                   onClick={onOpenAssignmentLogs}
-                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 hover:border-cyan-400/60 rounded-xl text-cyan-300 transition-all shrink-0 cursor-pointer"
+                  className="relative h-10 w-10 sm:w-auto sm:px-3.5 flex items-center justify-center sm:gap-2 tone-cyan tone-interactive border rounded-xl transition-all shrink-0 cursor-pointer"
                   title="Open Assignment Matrices, Rotation Overview & Duty In-Charge Refuelling Logs"
                   aria-label="Open Logs and Rotation"
                 >
@@ -5461,7 +5461,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         <button
                           type="button"
                           onClick={() => openCarryForwardPush(job.id)}
-                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full tone-amber border hover:bg-amber-600 hover:text-white hover:border-amber-600 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
                           title={`Carry forward to ${nextShiftTarget.shift}`}
                         >
                           Carry <ArrowRight className="w-2.5 h-2.5" />
@@ -5569,7 +5569,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         <button
                           type="button"
                           onClick={() => openCarryForwardPush(flight.id)}
-                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full tone-amber border hover:bg-amber-600 hover:text-white hover:border-amber-600 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
                           title={`Carry forward to ${nextShiftTarget.shift}`}
                         >
                           Carry <ArrowRight className="w-2.5 h-2.5" />
@@ -5673,7 +5673,7 @@ export const ShiftBriefing: React.FC<ShiftBriefingProps> = ({ user, isSidebarCol
                         <button
                           type="button"
                           onClick={() => openCarryForwardPush(flight.id)}
-                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500 hover:text-white text-amber-400 border border-amber-500/35 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
+                          className="absolute bottom-2.5 right-3 z-10 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full tone-amber border hover:bg-amber-600 hover:text-white hover:border-amber-600 backdrop-blur-md shadow-sm text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer opacity-0 pointer-events-none group-hover/item:opacity-100 group-hover/item:pointer-events-auto focus:opacity-100 focus:pointer-events-auto"
                           title={`Carry forward to ${nextShiftTarget.shift}`}
                         >
                           Carry <ArrowRight className="w-2.5 h-2.5" />

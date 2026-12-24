@@ -749,18 +749,74 @@ const emptyGroundData = {
       }
 
       // ── 4. LAST 7 DAYS JET A-1 SALES (Into-Plane, Seaplane, Marine) ───────
+      const rangeStart = past7Dates[0].dStr;
+      const rangeEnd = past7Dates[past7Dates.length - 1].dStr;
+      const [pdfDailySalesRes, pdfFetched7DayLogs] = await Promise.all([
+        supabaseService.getDailyJetSalesForDates(past7Dates.map(p => p.dStr)),
+        (async (): Promise<FlightLog[]> => {
+          if (
+            stockBq7DayRangeRef.current.start === rangeStart &&
+            stockBq7DayRangeRef.current.end === rangeEnd &&
+            stockBq7DayLogs.length > 0
+          ) {
+            return stockBq7DayLogs;
+          }
+          try {
+            const firstPage = await supabaseService.getFlightLogs({
+              startDate: rangeStart,
+              endDate: rangeEnd,
+              limit: 500,
+              page: 1,
+            });
+            const total = Number(firstPage?.totalCount || 0);
+            const all = [...(firstPage?.logs || [])];
+            const totalPages = Math.min(6, Math.ceil(total / 500));
+            if (totalPages > 1) {
+              const rest = await Promise.all(
+                Array.from({ length: totalPages - 1 }, (_, idx) =>
+                  supabaseService.getFlightLogs({
+                    startDate: rangeStart,
+                    endDate: rangeEnd,
+                    limit: 500,
+                    page: idx + 2,
+                  })
+                )
+              );
+              for (const r of rest) all.push(...(r?.logs || []));
+            }
+            return all;
+          } catch {
+            return [];
+          }
+        })(),
+      ]);
+
+      const pdfLogsById = new Map<string, FlightLog>();
+      for (const l of pdfFetched7DayLogs) {
+        if (!l) continue;
+        const key = l.id || `${l.deliveryNumber || ''}_${l.flightNumber || ''}_${l.operationalDate || ''}`;
+        pdfLogsById.set(key, l);
+      }
+      for (const l of (flightLogs || [])) {
+        if (!l) continue;
+        const key = l.id || `${l.deliveryNumber || ''}_${l.flightNumber || ''}_${l.operationalDate || ''}`;
+        pdfLogsById.set(key, l);
+      }
+      const pdf7DayLogs = Array.from(pdfLogsById.values());
+
       const last7DaysSalesData = past7Dates.map(({ dStr, dayName, displayDate }) => {
-        const dayJetLogs = (flightLogs || []).filter(l => {
+        const dayJetLogs = pdf7DayLogs.filter(l => {
           if (!isJetLog(l)) return false;
           const lDate = normalizeToYMD(l.operationalDate || l.timestampStart || l.timestampFinalEnd);
           return lDate === dStr;
         });
         const dayVol = dayJetLogs.reduce((sum, l) => sum + (Number(l.volume) || 0), 0);
+        const bqDayVol = pdfDailySalesRes?.dailyTotals?.[dStr] || 0;
         return {
           day: dayName,
           date: displayDate,
           dateStr: dStr,
-          volume: dayVol
+          volume: Math.max(Math.round(dayVol), Math.round(bqDayVol))
         };
       });
 
@@ -834,7 +890,7 @@ const emptyGroundData = {
           .reduce((sum, b) => sum + (Number(b.volume) || 0), 0);
 
         // 2) From flight logs categorized as refueller loading / bridging
-        const dayFlightBridgingVol = (flightLogs || [])
+        const dayFlightBridgingVol = pdf7DayLogs
           .filter(l => {
             const isBridging = (l.logType as any) === 'BRIDGING' || 
                                (l.flightNumber || '').toUpperCase().startsWith('LOAD-') ||
@@ -850,7 +906,7 @@ const emptyGroundData = {
         const dayRfLoadingVol = dayBridgingVol + dayFlightBridgingVol;
 
         // B. All Hydrant Refuellings sales (fuelling with equipments HD-) on this day
-        const dayHydrantVol = (flightLogs || [])
+        const dayHydrantVol = pdf7DayLogs
           .filter(l => {
             if (!isHydrantLog(l)) return false;
             const lDate = normalizeToYMD(l.operationalDate || l.timestampStart || l.timestampFinalEnd);
@@ -874,7 +930,7 @@ const emptyGroundData = {
 
       // ── 8. OFF JET A-1 ESTIMATED STOCK AVAILABILITY (OFF ONLY) ────────────
       // User specified: "OFF only" -> burn rate from Refueller (RF) into-plane sales
-      const last7DaysRfSales = (flightLogs || []).filter(l => {
+      const last7DaysRfSales = pdf7DayLogs.filter(l => {
         if (!isJetLog(l)) return false;
         const vId = (l.vehicleId || '').toUpperCase().replace(/[\s-_]/g, '');
         if (!vId.startsWith('RF')) return false;
@@ -2020,6 +2076,9 @@ const emptyGroundData = {
   // Live BigQuery daily Jet A-1 sales (last 7d + 6-month monthly totals + ground fuel burn rates)
   const [stockBqDailySales, setStockBqDailySales] = useState<Record<string, number>>({});
   const [stockBqSixMonthTotals, setStockBqSixMonthTotals] = useState<Record<string, number>>({});
+  const [stockBq7DayLogs, setStockBq7DayLogs] = useState<FlightLog[]>([]);
+  const [stockBridgingLogs, setStockBridgingLogs] = useState<any[]>([]);
+  const stockBq7DayRangeRef = React.useRef<{ start: string; end: string }>({ start: '', end: '' });
   const [groundDailyAverages, setGroundDailyAverages] = useState<{ diesel: number; petrol: number }>({
     diesel: 0,
     petrol: 0,
@@ -2051,6 +2110,39 @@ const emptyGroundData = {
     supabaseService.getDailyJetSalesForDates(past7).then(({ dailyTotals }) => {
       if (!cancelled) setStockBqDailySales(dailyTotals);
     });
+
+    // 1b. Complete 7-day operations_log window (paginated beyond the 500-row global context cap)
+    (async () => {
+      const startDate = past7[0];
+      const endDate = past7[past7.length - 1];
+      try {
+        const firstPage = await supabaseService.getFlightLogs({ startDate, endDate, limit: 500, page: 1 });
+        const total = Number(firstPage?.totalCount || 0);
+        const all = [...(firstPage?.logs || [])];
+        const totalPages = Math.min(6, Math.ceil(total / 500));
+        if (totalPages > 1) {
+          const rest = await Promise.all(
+            Array.from({ length: totalPages - 1 }, (_, idx) =>
+              supabaseService.getFlightLogs({ startDate, endDate, limit: 500, page: idx + 2 })
+            )
+          );
+          for (const r of rest) all.push(...(r?.logs || []));
+        }
+        if (!cancelled) {
+          stockBq7DayRangeRef.current = { start: startDate, end: endDate };
+          setStockBq7DayLogs(all);
+        }
+      } catch {
+        // leave existing logs on failure
+      }
+    })();
+
+    // 1c. Live bridging / refueller loading logs for NFF transfers
+    supabaseService.getBridgingLogs().then((res) => {
+      if (!cancelled && res && Array.isArray(res.logs)) {
+        setStockBridgingLogs(res.logs);
+      }
+    }).catch(() => {});
 
     // 2. Live 6-month monthly Jet A-1 totals from BigQuery
     const monthQueries: Array<{ key: string; startDate: string; endDate: string }> = [];
@@ -2162,8 +2254,22 @@ const emptyGroundData = {
       });
     }
 
+    // Merge complete BigQuery 7-day logs with live in-memory flightLogs (live wins on duplicate ID)
+    const merged7DayMap = new Map<string, FlightLog>();
+    for (const l of (stockBq7DayLogs || [])) {
+      if (!l) continue;
+      const key = l.id || `${l.deliveryNumber || ''}_${l.flightNumber || ''}_${l.operationalDate || ''}`;
+      merged7DayMap.set(key, l);
+    }
+    for (const l of (flightLogs || [])) {
+      if (!l) continue;
+      const key = l.id || `${l.deliveryNumber || ''}_${l.flightNumber || ''}_${l.operationalDate || ''}`;
+      merged7DayMap.set(key, l);
+    }
+    const merged7DayLogs = Array.from(merged7DayMap.values());
+
     const last7DaysSales = past7Dates.map(({ dStr, dayName, displayDate }) => {
-      const localVol = (flightLogs || [])
+      const localVol = merged7DayLogs
         .filter(l => isJetLog(l) && normalizeYMD(l.operationalDate || l.timestampStart || l.timestampFinalEnd) === dStr)
         .reduce((sum, l) => sum + (Number(l.volume) || 0), 0);
       const bqVol = stockBqDailySales[dStr] || 0;
@@ -2192,17 +2298,30 @@ const emptyGroundData = {
       if (raw) cachedBridging = JSON.parse(raw);
     } catch {}
 
+    const mergedBridgingMap = new Map<string, any>();
+    for (const b of (stockBridgingLogs || [])) {
+      if (!b) continue;
+      const key = b.id || `${b.date || b.startTime || b.timestampStart || ''}_${b.volume || 0}`;
+      mergedBridgingMap.set(key, b);
+    }
+    for (const b of (cachedBridging || [])) {
+      if (!b) continue;
+      const key = b.id || `${b.date || b.startTime || b.timestampStart || ''}_${b.volume || 0}`;
+      if (!mergedBridgingMap.has(key)) mergedBridgingMap.set(key, b);
+    }
+    const mergedBridgingLogs = Array.from(mergedBridgingMap.values());
+
     const last7DaysTransfers = past7Dates.map(({ dStr, dayName, displayDate }) => {
-      const bridgingVol = (cachedBridging || [])
+      const bridgingVol = mergedBridgingLogs
         .filter(b => normalizeYMD(b.date || b.startTime || b.timestampStart) === dStr)
         .reduce((sum, b) => sum + (Number(b.volume) || 0), 0);
-      const flightBridgingVol = (flightLogs || [])
+      const flightBridgingVol = merged7DayLogs
         .filter(l => {
           const isB = (l.logType as any) === 'BRIDGING' || (l.flightNumber || '').toUpperCase().startsWith('LOAD-');
           return isB && normalizeYMD(l.operationalDate || l.timestampStart || l.timestampFinalEnd) === dStr;
         })
         .reduce((sum, l) => sum + (Number(l.volume) || 0), 0);
-      const hydrantVol = (flightLogs || [])
+      const hydrantVol = merged7DayLogs
         .filter(l => isHydrantLog(l) && normalizeYMD(l.operationalDate || l.timestampStart || l.timestampFinalEnd) === dStr)
         .reduce((sum, l) => sum + (Number(l.volume) || 0), 0);
       return { day: dayName, date: displayDate, dateStr: dStr, volume: bridgingVol + flightBridgingVol + hydrantVol };
@@ -2260,6 +2379,8 @@ const emptyGroundData = {
     shipmentLogs,
     stockBqDailySales,
     stockBqSixMonthTotals,
+    stockBq7DayLogs,
+    stockBridgingLogs,
   ]);
 
   // Aggregate current inventory (strictly separated with zero overlap!)
@@ -3478,10 +3599,10 @@ const emptyGroundData = {
                 </div>
                 <div className="divide-y divide-outline/40 flex-1">
                   {stockSummaryReconciliation.last7DaysSales.map(row => (
-                    <div key={row.dateStr} className="px-4 py-2 flex items-center justify-between text-xs lg:text-sm hover:bg-amber-500/[0.03] transition-colors">
-                      <span className="font-semibold text-on-surface-dim w-12">{row.day}</span>
-                      <span className="font-mono text-on-surface-dim opacity-80">{row.date}</span>
-                      <span className="font-mono font-bold text-on-surface">{row.volume.toLocaleString()} L</span>
+                    <div key={row.dateStr} className="px-4 py-2 grid grid-cols-[3rem_1fr_7.5rem] items-center gap-2 text-xs lg:text-sm hover:bg-amber-500/[0.03] transition-colors">
+                      <span className="font-semibold text-on-surface-dim">{row.day}</span>
+                      <span className="font-mono tabular-nums text-center text-on-surface-dim opacity-80">{row.date}</span>
+                      <span className="font-mono tabular-nums font-bold text-on-surface text-right whitespace-nowrap">{row.volume.toLocaleString()} L</span>
                     </div>
                   ))}
                 </div>
@@ -3495,10 +3616,10 @@ const emptyGroundData = {
                 </div>
                 <div className="divide-y divide-outline/40 flex-1">
                   {stockSummaryReconciliation.last7DaysTransfers.map(row => (
-                    <div key={row.dateStr} className="px-4 py-2 flex items-center justify-between text-xs lg:text-sm hover:bg-cyan-500/[0.03] transition-colors">
-                      <span className="font-semibold text-on-surface-dim w-12">{row.day}</span>
-                      <span className="font-mono text-on-surface-dim opacity-80">{row.date}</span>
-                      <span className="font-mono font-bold text-on-surface">{row.volume.toLocaleString()} L</span>
+                    <div key={row.dateStr} className="px-4 py-2 grid grid-cols-[3rem_1fr_7.5rem] items-center gap-2 text-xs lg:text-sm hover:bg-cyan-500/[0.03] transition-colors">
+                      <span className="font-semibold text-on-surface-dim">{row.day}</span>
+                      <span className="font-mono tabular-nums text-center text-on-surface-dim opacity-80">{row.date}</span>
+                      <span className="font-mono tabular-nums font-bold text-on-surface text-right whitespace-nowrap">{row.volume.toLocaleString()} L</span>
                     </div>
                   ))}
                 </div>

@@ -13,6 +13,7 @@ import { activityLogService, LogModule, LogAction } from './activityLogService';
 import { api, getStaffAuthToken, isBigQueryApiAvailable } from './apiClient';
 import { serverTimeService } from './serverTimeService';
 import { resolveAlertRoute } from '../utils/notificationRouting';
+import { buildMasterAirlinesFromBigQueryRecords, MASTER_DB_START_DATE, MasterSeedAirline } from '../utils/masterDbNormalizer';
 
 const localBridgingLogs: BridgingLog[] = [
   {
@@ -910,18 +911,21 @@ export const supabaseService = {
         const data = await batchRes.json();
         const totals = (data?.dailyTotals || {}) as Record<string, number>;
         const counts = (data?.dailyCounts || {}) as Record<string, number>;
-        for (const d of uncached) {
-          const vol = Math.round(Number(totals[d] || 0));
-          const cnt = Math.round(Number(counts[d] || 0));
-          this._dailyJetSalesCache.set(d, { volume: vol, count: cnt, fetchedAt: now });
-          if (vol > 0) dailyTotals[d] = vol;
-          if (cnt > 0) dailyCounts[d] = cnt;
+        if (Object.keys(totals).length > 0) {
+          for (const d of uncached) {
+            const vol = Math.round(Number(totals[d] || 0));
+            const cnt = Math.round(Number(counts[d] || 0));
+            this._dailyJetSalesCache.set(d, { volume: vol, count: cnt, fetchedAt: now });
+            if (vol > 0) dailyTotals[d] = vol;
+            if (cnt > 0) dailyCounts[d] = cnt;
+          }
+          return { dailyTotals, dailyCounts };
         }
-        return { dailyTotals, dailyCounts };
+        // If deployed Cloud Run returns empty {}, fall through without caching zeros
       }
 
-      // 2. Fallback for deployed Cloud Run server without /analytics/daily-jet-sales:
-      //    First pull up to 365 days in 1 shot via /analytics/forecast-baseline?days=365
+      // 2. Fallback for deployed Cloud Run server without working /analytics/daily-jet-sales:
+      //    Pull recent days via /analytics/forecast-baseline?days=365 (note: backend returns last 30 days in byDay)
       const remaining = new Set<string>(uncached);
       try {
         const fbRes = await fetch(`${this._bqBase()}/analytics/forecast-baseline?days=365`, {
@@ -935,15 +939,15 @@ export const supabaseService = {
           for (const row of byDay) {
             if (row?.date) fbMap.set(row.date, Math.round(Number(row.liters || 0)));
           }
-          // Any uncached date within the last 360 days is covered by forecast-baseline
-          const cutoffMs = new Date(`${todayMvt}T00:00:00Z`).getTime() - 360 * 86400000;
+          // Only satisfy dates actually returned with > 0 liters; leave all others for Step 3
           for (const d of Array.from(remaining)) {
-            const dMs = new Date(`${d}T00:00:00Z`).getTime();
-            if (dMs >= cutoffMs) {
+            if (fbMap.has(d)) {
               const vol = fbMap.get(d) || 0;
-              this._dailyJetSalesCache.set(d, { volume: vol, count: 0, fetchedAt: now });
-              if (vol > 0) dailyTotals[d] = vol;
-              remaining.delete(d);
+              if (vol > 0) {
+                this._dailyJetSalesCache.set(d, { volume: vol, count: 0, fetchedAt: now });
+                dailyTotals[d] = vol;
+                remaining.delete(d);
+              }
             }
           }
         }
@@ -3751,14 +3755,7 @@ export const supabaseService = {
     } catch (e) {}
   },
 
-  async bulkSeedMasterDB(airlineList: Array<{
-    airline_name: string;
-    category: 'INT' | 'DOM';
-    iata?: string;
-    icao?: string;
-    flights: string[];
-    aircrafts: Array<{ aircraft_reg: string; aircraft_type: string }>;
-  }>): Promise<{ airlinesCount: number; flightsCount: number; aircraftsCount: number }> {
+  async bulkSeedMasterDB(airlineList: Array<MasterSeedAirline>): Promise<{ airlinesCount: number; flightsCount: number; aircraftsCount: number }> {
     await this.clearMasterDB();
 
     const airlinesToPut: AirlineMaster[] = [];
@@ -3776,15 +3773,16 @@ export const supabaseService = {
       // Rule 2: Exclude anything with 0 Registered Aircrafts
       if (!item.aircrafts || item.aircrafts.length === 0) continue;
 
+      const cat: 'INT' | 'DOM' = (item.category || 'INT').toUpperCase() === 'DOM' ? 'DOM' : 'INT';
       const cleanName = (u === 'MALDIVIAN DOMESTIC' || u.includes('ISLAND AVIATION') || u === 'IAS') ? 'Maldivian' : name;
-      const airlineId = `airline-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+      const airlineId = `airline-${cat.toLowerCase()}-${cleanName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
 
       airlinesToPut.push({
         id: airlineId,
         name: cleanName,
         iataCode: item.iata?.toUpperCase().trim() || undefined,
         icaoCode: item.icao?.toUpperCase().trim() || undefined,
-        category: item.category || 'INT',
+        category: cat,
         isActive: true,
         createdAt: serverTimeService.getServerIso()
       });
@@ -3806,7 +3804,7 @@ export const supabaseService = {
       for (const ac of (item.aircrafts || [])) {
         const reg = ac.aircraft_reg?.trim().toUpperCase();
         if (!reg) continue;
-        const acId = `ac-${reg.replace(/[^a-z0-9]/gi, '-')}`;
+        const acId = `ac-${airlineId}-${reg.replace(/[^a-z0-9]/gi, '-')}`;
         aircraftsToPut.push({
           id: acId,
           airlineId,
@@ -3897,6 +3895,52 @@ export const supabaseService = {
     };
   },
 
+  async syncMasterDBFromBigQuery(force = true, startDate = MASTER_DB_START_DATE): Promise<{
+    airlinesCount: number;
+    flightsCount: number;
+    aircraftsCount: number;
+    scannedRecords: number;
+    source: 'bigquery' | 'fallback';
+  }> {
+    let airlineList: MasterSeedAirline[] = [];
+    let scannedRecords = 0;
+    let source: 'bigquery' | 'fallback' = 'bigquery';
+
+    try {
+      const res = await api.master.getBigQueryMasterRecords(force, startDate);
+      const records = Array.isArray(res?.records) ? res.records : [];
+      // Only ingest live rows if the deployed API honored the requested startDate filter
+      if (res?.startDate === startDate && records.length > 0) {
+        airlineList = buildMasterAirlinesFromBigQueryRecords(records, {
+          minRecordCount: 0
+        });
+        scannedRecords = Number(res.totalLogRecords || res.totalFlightRows || 0);
+      }
+    } catch (apiErr) {
+      console.warn('[MasterDB] Live BigQuery sync failed, falling back to bundled 2025+ dataset:', apiErr);
+    }
+
+    if (airlineList.length === 0) {
+      source = 'fallback';
+      const masterDbData = (await import('./masterDbData.json')).default as MasterSeedAirline[];
+      airlineList = masterDbData;
+      try {
+        const summary = await api.master.getBigQueryMasterSummary(false, startDate);
+        scannedRecords = Number(summary.totalLogRecords || summary.totalFlightRows || 0);
+      } catch (_) {}
+      if (!scannedRecords) {
+        scannedRecords = masterDbData.reduce((sum, a) => sum + Number(a.recordCount || 0), 0);
+      }
+    }
+
+    const stats = await this.bulkSeedMasterDB(airlineList);
+    return {
+      ...stats,
+      scannedRecords,
+      source
+    };
+  },
+
   dedupeAirlines(list: AirlineMaster[]): AirlineMaster[] {
     const map = new Map<string, AirlineMaster>();
     for (const item of list) {
@@ -3904,7 +3948,8 @@ export const supabaseService = {
       const u = name.toUpperCase();
       if (u === 'MALDIVIAN DOMESTIC' || u.includes('ISLAND AVIATION') || u === 'IAS') name = 'Maldivian';
       if (u.includes('FLYME') || u.includes('VILLA AIR')) name = 'Villa Air';
-      const key = name.toUpperCase();
+      const cat = (item.category || 'INT').toUpperCase();
+      const key = `${cat}|${name.toUpperCase()}`;
       if (!map.has(key)) {
         map.set(key, { ...item, name });
       }
@@ -4095,7 +4140,7 @@ export const supabaseService = {
       const u = airlineName.toUpperCase();
       if (u === 'MALDIVIAN DOMESTIC' || u.includes('ISLAND AVIATION') || u === 'IAS') airlineName = 'Maldivian';
       if (u.includes('FLYME') || u.includes('VILLA AIR')) airlineName = 'Villa Air';
-      const key = `${airlineName.toUpperCase()}|${item.flightNumber.trim().toUpperCase()}`;
+      const key = `${item.airlineId || airlineName.toUpperCase()}|${item.flightNumber.trim().toUpperCase()}`;
       if (!map.has(key)) map.set(key, { ...item, airlineName });
     }
     return Array.from(map.values());
@@ -4281,7 +4326,7 @@ export const supabaseService = {
       const u = airlineName.toUpperCase();
       if (u === 'MALDIVIAN DOMESTIC' || u.includes('ISLAND AVIATION') || u === 'IAS') airlineName = 'Maldivian';
       if (u.includes('FLYME') || u.includes('VILLA AIR')) airlineName = 'Villa Air';
-      const key = item.aircraftReg.trim().toUpperCase();
+      const key = `${item.airlineId || airlineName.toUpperCase()}|${item.aircraftReg.trim().toUpperCase()}`;
       if (!map.has(key)) map.set(key, { ...item, airlineName });
     }
     return Array.from(map.values());
@@ -4436,8 +4481,12 @@ export const supabaseService = {
     const aircrafts = this.dedupeAircrafts(rawAircrafts);
 
     const hierarchy: AirlineHierarchyNode[] = airlines.map(airline => {
-      const airlineFlights = flights.filter(f => f.airlineId === airline.id || f.airlineName.toLowerCase() === airline.name.toLowerCase());
-      const airlineAircrafts = aircrafts.filter(a => a.airlineId === airline.id || a.airlineName.toLowerCase() === airline.name.toLowerCase());
+      const airlineFlights = flights.filter(
+        f => f.airlineId === airline.id || (!f.airlineId && f.airlineName.toLowerCase() === airline.name.toLowerCase())
+      );
+      const airlineAircrafts = aircrafts.filter(
+        a => a.airlineId === airline.id || (!a.airlineId && a.airlineName.toLowerCase() === airline.name.toLowerCase())
+      );
 
       return {
         airline,

@@ -244,7 +244,7 @@ export const InchargeRefuelingLogTab: React.FC<InchargeRefuelingLogTabProps> = (
             <div className="text-[10px] font-mono text-on-surface-dim flex items-center gap-2 mt-0.5">
               <span>{records.length} flights</span>
               <span>•</span>
-              <span className="text-emerald-400 font-bold">
+              <span className="tone-text-emerald font-bold">
                 {records.reduce((s, r) => s + r.quantity, 0).toLocaleString()} L
               </span>
             </div>
@@ -275,7 +275,7 @@ export const InchargeRefuelingLogTab: React.FC<InchargeRefuelingLogTabProps> = (
               <div className="text-[10px] font-mono text-on-surface-dim flex items-center gap-2 mt-0.5">
                 <span>{m.count} flights</span>
                 <span>•</span>
-                <span className="text-emerald-400 font-bold">{m.volume.toLocaleString()} L</span>
+                <span className="tone-text-emerald font-bold">{m.volume.toLocaleString()} L</span>
               </div>
             </div>
           </button>
@@ -399,10 +399,10 @@ export const InchargeRefuelingLogTab: React.FC<InchargeRefuelingLogTabProps> = (
                       </td>
                       <td className="py-2 px-3 font-black text-on-surface whitespace-nowrap">{r.flightNumber}</td>
                       <td className="py-2 px-2 font-mono text-on-surface-dim whitespace-nowrap">{r.aircraftType}</td>
-                      <td className="py-2 px-2 font-mono font-bold text-sky-300 whitespace-nowrap">{r.equipment}</td>
+                      <td className="py-2 px-2 font-mono font-bold tone-text-sky whitespace-nowrap">{r.equipment}</td>
                       <td className="py-2 px-3 text-on-surface-dim whitespace-nowrap">{r.operatorName}</td>
                       <td className="py-2 px-2 font-bold text-on-surface whitespace-nowrap">{r.stand}</td>
-                      <td className="py-2 px-3 font-mono font-black text-emerald-300 text-right whitespace-nowrap">
+                      <td className="py-2 px-3 font-mono font-black tone-text-emerald text-right whitespace-nowrap">
                         {r.quantity.toLocaleString()}
                       </td>
                       <td className="py-2 px-3 text-on-surface-dim max-w-[200px] truncate" title={r.remarks}>
@@ -440,7 +440,7 @@ export const InchargeRefuelingLogTab: React.FC<InchargeRefuelingLogTabProps> = (
                     <td colSpan={10} className="py-3 px-4 uppercase tracking-widest text-on-surface-dim">
                       Total ({filtered.length} flights)
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-emerald-300 whitespace-nowrap">
+                    <td className="py-3 px-3 text-right font-mono tone-text-emerald whitespace-nowrap">
                       {totalVolume.toLocaleString()} L
                     </td>
                     <td colSpan={canEdit ? 2 : 1} />
@@ -473,10 +473,10 @@ export const InchargeRefuelingLogTab: React.FC<InchargeRefuelingLogTabProps> = (
                     <div className="text-sm font-black text-on-surface">{r.managerName}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm font-black font-mono text-emerald-300">
+                    <div className="text-sm font-black font-mono tone-text-emerald">
                       {r.quantity.toLocaleString()} L
                     </div>
-                    <div className="text-[10px] font-mono text-sky-300 font-bold">{r.equipment}</div>
+                    <div className="text-[10px] font-mono tone-text-sky font-bold">{r.equipment}</div>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-outline/30">

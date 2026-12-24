@@ -894,14 +894,14 @@ app.get('/analytics/daily-jet-sales', requireAuth, async (req: Request, res: Res
         AND NOT STARTS_WITH(flight_number, 'LOAD-')
         AND NOT STARTS_WITH(flight_number, 'GROUND-')
         AND volume > 0
-        AND op_date IN UNNEST(@targetDates)
+        AND FORMAT_DATE('%Y-%m-%d', op_date) IN UNNEST(@targetDates)
       GROUP BY op_date_str
     `;
 
     const [rows] = await bigquery.query({
       query: sql,
       params: { targetDates: uniqueDates },
-      types: { targetDates: ['DATE'] },
+      types: { targetDates: ['STRING'] },
       location: 'US',
     });
 
@@ -2734,27 +2734,119 @@ app.post('/migrate-legacy-data', requireAuth, requireRole('ADMIN'), async (req: 
 // ═══════════════════════════════════════════════════════════════════════════
 app.get('/master-db-records', requireAuth, async (req: Request, res: Response) => {
   try {
-    const cached = req.query.force !== 'true' ? getCached<any>('master_db_records') : null;
+    const force = req.query.force === 'true';
+    const summaryOnly = req.query.summaryOnly === 'true';
+    const rawStartDate = String(req.query.startDate || '2025-01-01').trim();
+    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(rawStartDate) ? rawStartDate : '2025-01-01';
+    const cacheKey = `${summaryOnly ? 'master_db_summary' : 'master_db_records'}:${startDate}`;
+    const cached = !force ? getCached<any>(cacheKey) : null;
     if (cached) {
       res.setHeader('X-Cache', 'HIT');
       res.json(cached);
       return;
     }
-    const query = `
-      SELECT DISTINCT
+
+    const baseFlightCte = `
+      WITH deduped_flights AS (
+        SELECT * EXCEPT(rn)
+        FROM (
+          SELECT *,
+                 ROW_NUMBER() OVER (
+                   PARTITION BY id
+                   ORDER BY COALESCE(updated_at, created_at, TIMESTAMP('1970-01-01')) DESC
+                 ) AS rn
+          FROM ${TABLE_REF}
+        )
+        WHERE rn = 1
+          AND COALESCE(is_deleted, FALSE) = FALSE
+          AND COALESCE(operational_date, DATE(created_at)) >= DATE('${startDate}')
+          AND (log_type = 'FLIGHT' OR log_type IS NULL)
+          AND NOT STARTS_WITH(COALESCE(flight_number, ''), 'SEAPLANE')
+          AND NOT STARTS_WITH(COALESCE(flight_number, ''), 'GROUND-')
+          AND NOT STARTS_WITH(COALESCE(flight_number, ''), 'VESSEL-')
+          AND NOT STARTS_WITH(COALESCE(flight_number, ''), 'LOAD-')
+          AND NOT UPPER(COALESCE(airline, co, '')) LIKE '%SEAPLANE%'
+          AND NOT UPPER(COALESCE(airline, co, '')) LIKE '%LOCAL SALES%'
+          AND NOT UPPER(COALESCE(airline, co, '')) LIKE '%OTHERS%'
+          AND NOT UPPER(COALESCE(route, '')) = 'SEA'
+          AND NOT UPPER(COALESCE(int_dom, '')) = 'SEA'
+      )
+    `;
+
+    const summaryQuery = `
+      ${baseFlightCte}
+      SELECT
+        COUNT(1) AS total_flight_rows,
+        COUNTIF(UPPER(TRIM(COALESCE(int_dom, ''))) IN ('INT', 'DOM')) AS total_log_records,
+        COUNTIF(UPPER(TRIM(COALESCE(int_dom, ''))) = 'INT') AS int_log_records,
+        COUNTIF(UPPER(TRIM(COALESCE(int_dom, ''))) = 'DOM') AS dom_log_records
+      FROM deduped_flights
+    `;
+
+    if (summaryOnly) {
+      const [summaryRows] = await bigquery.query({ query: summaryQuery, location: 'US' });
+      const s = summaryRows?.[0] || {};
+      const payload = {
+        startDate,
+        totalFlightRows: Number(s.total_flight_rows || 0),
+        totalLogRecords: Number(s.total_log_records || 0),
+        intLogRecords: Number(s.int_log_records || 0),
+        domLogRecords: Number(s.dom_log_records || 0),
+      };
+      setCached(cacheKey, payload, 15 * 60 * 1000);
+      res.setHeader('X-Cache', 'MISS');
+      res.json(payload);
+      return;
+    }
+
+    const recordsQuery = `
+      ${baseFlightCte}
+      SELECT
+        UPPER(TRIM(int_dom)) AS int_dom,
         TRIM(airline) AS airline_name,
-        TRIM(flight_number) AS flight_number,
-        TRIM(aircraft_reg) AS aircraft_reg,
-        TRIM(aircraft_type) AS aircraft_type
-      FROM \`${PROJECT_ID}.${DATASET_ID}.${TABLE_ID}\`
-      WHERE airline IS NOT NULL AND TRIM(airline) != ''
+        UPPER(TRIM(flight_number)) AS flight_number,
+        UPPER(TRIM(aircraft_reg)) AS aircraft_reg,
+        TRIM(ANY_VALUE(aircraft_type)) AS aircraft_type,
+        COUNT(*) AS record_count
+      FROM deduped_flights
+      WHERE UPPER(TRIM(COALESCE(int_dom, ''))) IN ('INT', 'DOM')
+        AND airline IS NOT NULL AND TRIM(airline) != ''
         AND flight_number IS NOT NULL AND TRIM(flight_number) != ''
         AND aircraft_reg IS NOT NULL AND TRIM(aircraft_reg) != ''
+      GROUP BY 1, 2, 3, 4
       ORDER BY airline_name, flight_number, aircraft_reg
     `;
-    const [rows] = await bigquery.query({ query });
-    const payload = { count: rows.length, records: rows };
-    setCached('master_db_records', payload, 15 * 60 * 1000);
+
+    const [[summaryRows], [rows]] = await Promise.all([
+      bigquery.query({ query: summaryQuery, location: 'US' }),
+      bigquery.query({ query: recordsQuery, location: 'US' }),
+    ]);
+
+    const s = summaryRows?.[0] || {};
+    const payload = {
+      startDate,
+      count: rows.length,
+      totalFlightRows: Number(s.total_flight_rows || 0),
+      totalLogRecords: Number(s.total_log_records || 0),
+      intLogRecords: Number(s.int_log_records || 0),
+      domLogRecords: Number(s.dom_log_records || 0),
+      records: rows.map((r: any) => ({
+        int_dom: r.int_dom,
+        airline_name: r.airline_name,
+        flight_number: r.flight_number,
+        aircraft_reg: r.aircraft_reg,
+        aircraft_type: r.aircraft_type,
+        record_count: Number(r.record_count || 0),
+      })),
+    };
+    setCached(cacheKey, payload, 15 * 60 * 1000);
+    setCached(`master_db_summary:${startDate}`, {
+      startDate,
+      totalFlightRows: payload.totalFlightRows,
+      totalLogRecords: payload.totalLogRecords,
+      intLogRecords: payload.intLogRecords,
+      domLogRecords: payload.domLogRecords,
+    }, 15 * 60 * 1000);
     res.setHeader('X-Cache', 'MISS');
     res.json(payload);
   } catch (err: any) {

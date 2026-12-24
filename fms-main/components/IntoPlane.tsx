@@ -23,6 +23,7 @@ import { EmailDispatchModal } from './EmailDispatchModal';
 import { ManualTimeInput as NumpadTimeInput } from './ManualTimeInput';
 import { useFuelDispatch } from '../hooks/useFuelDispatch';
 import { useFinanceData, FuelRateRecord, getCustomerBalanceLiters } from '../context/FinanceDataContext';
+import { AirlineTailLogo } from './AirlineTailLogo';
 
 interface IntoPlaneProps {
     user: User;
@@ -1156,8 +1157,6 @@ const ScreenDashboard: React.FC<{
           displayStatus = job.status;
       }
 
-      const airlineCode = (job.flightNumber || '').replace(/\s+/g, '').slice(0, 2).toLowerCase();
-      const logoUrl = airlineCode.length === 2 ? `https://fis.com.mv/tail/${airlineCode.toUpperCase()}.png` : null;
       const {
           dispatchStatus,
           isDispatchAcknowledged,
@@ -1304,16 +1303,14 @@ const ScreenDashboard: React.FC<{
                                   )}
 
                                   {/* Tail Logo right next to flight number (enlarged on mobile) */}
-                                  {!(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && logoUrl && (
-                                      <div className="flex w-9 h-9 sm:w-8 sm:h-8 flex-shrink-0 items-center justify-center">
-                                          <img
-                                              src={logoUrl}
-                                              alt=""
-                                              aria-hidden="true"
-                                              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                              className="w-full h-full object-contain select-none flex-shrink-0"
-                                          />
-                                      </div>
+                                  {!(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && (
+                                      <AirlineTailLogo
+                                          flightNumber={job.flightNumber}
+                                          airlineName={airlineName || (job as any).airline}
+                                          ariaHidden
+                                          wrapperClassName="flex w-9 h-9 sm:w-8 sm:h-8 flex-shrink-0 items-center justify-center"
+                                          className="w-full h-full object-contain select-none flex-shrink-0"
+                                      />
                                   )}
 
                                   {/* Mobile Edit Aircraft Pencil right next to tail logo */}
@@ -1332,17 +1329,13 @@ const ScreenDashboard: React.FC<{
                               {/* Domestic airline logo & name next to flight number */}
                               {(job.isDomestic || isDomesticFlight(job) || viewMode === 'DOM') && (
                                   <div className="flex items-center gap-1.5 shrink-0">
-                                      {logoUrl && (
-                                          <div className="w-8 h-8 sm:w-6 sm:h-6 flex-shrink-0 flex items-center justify-center">
-                                              <img
-                                                  src={logoUrl}
-                                                  alt=""
-                                                  aria-hidden="true"
-                                                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                                  className="w-full h-full object-contain select-none"
-                                              />
-                                          </div>
-                                      )}
+                                      <AirlineTailLogo
+                                          flightNumber={job.flightNumber}
+                                          airlineName={airlineName || (job as any).airline}
+                                          ariaHidden
+                                          wrapperClassName="w-8 h-8 sm:w-6 sm:h-6 flex-shrink-0 flex items-center justify-center"
+                                          className="w-full h-full object-contain select-none"
+                                      />
                                       {airlineName && (
                                           <span className="text-[11px] sm:text-xs font-black text-on-surface-dim opacity-70 uppercase tracking-wider whitespace-nowrap">
                                               {airlineName}

@@ -387,7 +387,56 @@ export const api = {
     seed: (data: { airlines?: any[]; flights?: any[]; aircraft?: any[] }) => apiFetch<{ success: boolean }>('/master/seed', {
       method: 'POST',
       body: JSON.stringify(data)
-    })
+    }),
+    getBigQueryMasterSummary: async (force = false, startDate = '2025-01-01'): Promise<{
+      totalFlightRows: number;
+      totalLogRecords: number;
+      intLogRecords?: number;
+      domLogRecords?: number;
+      startDate?: string;
+    }> => {
+      const qs = `?summaryOnly=true&startDate=${encodeURIComponent(startDate)}${force ? '&force=true' : ''}`;
+      const data = await apiFetch<any>(`/master-db-records${qs}`);
+      if (data?.startDate === startDate && typeof data?.totalLogRecords === 'number' && data.totalLogRecords > 0) {
+        return {
+          startDate: data.startDate,
+          totalFlightRows: Number(data.totalFlightRows || data.totalLogRecords),
+          totalLogRecords: Number(data.totalLogRecords),
+          intLogRecords: typeof data.intLogRecords === 'number' ? data.intLogRecords : undefined,
+          domLogRecords: typeof data.domLogRecords === 'number' ? data.domLogRecords : undefined,
+        };
+      }
+      // Fallback for older deployed API that doesn't filter /master-db-records by startDate yet
+      const logMeta = await apiFetch<{ totalCount?: number }>(
+        `/operations-log?logType=FLIGHT&startDate=${encodeURIComponent(startDate)}&limit=1`
+      );
+      const total = Number(logMeta?.totalCount || 0);
+      return {
+        startDate,
+        totalFlightRows: total,
+        totalLogRecords: total,
+      };
+    },
+    getBigQueryMasterRecords: async (force = true, startDate = '2025-01-01'): Promise<{
+      startDate?: string;
+      count: number;
+      totalFlightRows?: number;
+      totalLogRecords?: number;
+      intLogRecords?: number;
+      domLogRecords?: number;
+      records: Array<{
+        airline_name?: string;
+        flight_number?: string;
+        aircraft_reg?: string;
+        aircraft_type?: string;
+        int_dom?: string;
+        is_domestic?: boolean;
+        record_count?: number;
+      }>;
+    }> => {
+      const qs = `?startDate=${encodeURIComponent(startDate)}${force ? '&force=true' : ''}`;
+      return apiFetch<any>(`/master-db-records${qs}`);
+    }
   },
 
   // ── International Schedules ────────────────────────────────────────────────

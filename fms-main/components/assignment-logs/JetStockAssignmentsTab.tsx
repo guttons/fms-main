@@ -101,8 +101,8 @@ export const JetStockAssignmentsTab: React.FC<JetStockAssignmentsTabProps> = ({
         <div
           className={`shrink-0 px-3.5 py-2 rounded-xl border flex items-center gap-2.5 whitespace-nowrap ${
             mode === 'JET'
-              ? 'bg-purple-500/10 border-purple-500/30 text-purple-300'
-              : 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+              ? 'tone-purple'
+              : 'tone-sky'
           }`}
         >
           {mode === 'JET' ? <Droplet className="w-3.5 h-3.5 shrink-0" /> : <Package className="w-3.5 h-3.5 shrink-0" />}
@@ -253,7 +253,7 @@ export const JetStockAssignmentsTab: React.FC<JetStockAssignmentsTabProps> = ({
                         </td>
                         {viewMode === 'DETAILED' && (
                           <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-500/30 text-[10px] font-black uppercase">
+                            <span className="px-2 py-0.5 rounded-md tone-purple border text-[10px] font-black uppercase">
                               {r.enabled ? 'Active' : 'Inactive'}
                             </span>
                           </td>

@@ -531,8 +531,8 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[8.5px] sm:text-[9px] font-black uppercase tracking-wider border whitespace-nowrap ${
                     canEdit
-                      ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
-                      : 'bg-sky-500/10 text-sky-500 border-sky-500/30'
+                      ? 'tone-emerald'
+                      : 'tone-sky'
                   }`}
                 >
                   {canEdit ? <ShieldCheck className="w-3 h-3 shrink-0" /> : <Eye className="w-3 h-3 shrink-0" />}
@@ -573,7 +573,7 @@ export const AssignmentLogsHub: React.FC<AssignmentLogsHubProps> = ({ canEdit })
               type="button"
               onClick={handleExportFullWorkbook}
               title="Export all 7 sheets to Excel (.xlsx)"
-              className="h-10 flex-1 sm:flex-none px-3 sm:px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 text-emerald-500 text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              className="h-10 flex-1 sm:flex-none px-3 sm:px-3.5 rounded-xl tone-emerald border hover:brightness-95 text-[11px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
               <span>Excel All</span>

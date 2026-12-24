@@ -137,13 +137,13 @@ export const StaffRotationMatrixTab: React.FC<StaffRotationMatrixTabProps> = ({
     const isOverdue = ago !== null && ago >= 14;
     return (
       <div className="inline-flex flex-col items-center leading-tight">
-        <span className={`text-[11px] font-bold font-mono ${isOverdue ? 'text-amber-300' : 'text-on-surface'}`}>
+        <span className={`text-[11px] font-bold font-mono ${isOverdue ? 'tone-text-amber' : 'text-on-surface'}`}>
           {formatDateDDMMM(dateStr)}
         </span>
         <span
           className={`text-[9px] font-black px-1.5 py-0 rounded mt-0.5 ${
             isOverdue
-              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+              ? 'tone-amber border'
               : 'text-on-surface-dim opacity-70'
           }`}
         >

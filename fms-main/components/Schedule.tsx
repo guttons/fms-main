@@ -16,6 +16,7 @@ import { FuelDispatchControl } from './FuelDispatchControl';
 import { useRolePermissions } from '../hooks/useRolePermissions';
 import { serverTimeService } from '../services/serverTimeService';
 import { ManualTimeInput } from './ManualTimeInput';
+import { AirlineTailLogo } from './AirlineTailLogo';
 
 export const COMMON_MLE_STANDS = [
   'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9',
@@ -249,12 +250,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
   const isFlightImported = (flightNo: string) => {
     const cleanNo = (flightNo || '').replace(/\s+/g, '').toLowerCase();
     return flightJobs.some(job => (job.flightNumber || '').replace(/\s+/g, '').toLowerCase() === cleanNo);
-  };
-
-  const getLogoUrl = (flightNumber?: string) => {
-    if (!flightNumber) return null;
-    const airlineCode = flightNumber.replace(/\s+/g, '').slice(0, 2).toUpperCase();
-    return airlineCode.length === 2 ? `https://fis.com.mv/tail/${airlineCode}.png` : null;
   };
 
   const getFidsStatusColor = (status?: string) => {
@@ -1579,7 +1574,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                   </thead>
                   <tbody className="bg-surface divide-y divide-outline text-on-surface">
                     {scheduledFlights.map((item, idx) => {
-                      const logoUrl = getLogoUrl(item.flightNumber);
                       const delayed = isDelayed(item.sta, item.eta);
                       const activeEquipmentUsage = item.equipmentUsage || 'HYDRANT';
                       const isDeparted = (item.status || '').toUpperCase() === 'DEPARTED';
@@ -1590,27 +1584,23 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                               {/* Yellow gradient stand badge */}
                               <div 
                                 onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                                className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
+                                className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 min-w-[34px] min-h-[20px] rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center ${
                                   isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500 shadow-md' : ''
                                 }`}
                                 title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
                               >
-                                <span>{item.stand}</span>
+                                <span>{item.stand?.trim() || '---'}</span>
                               </div>
                               <div className="flex flex-col items-start gap-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xl font-[900] tracking-tighter italic">{item.flightNumber}</span>
-                                  {logoUrl && (
-                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                      <img
-                                        src={logoUrl}
-                                        alt=""
-                                        aria-hidden="true"
-                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                        className="w-full h-full object-contain select-none flex-shrink-0"
-                                      />
-                                    </div>
-                                  )}
+                                  <AirlineTailLogo
+                                    flightNumber={item.flightNumber}
+                                    airlineName={item.airline}
+                                    ariaHidden
+                                    wrapperClassName="w-8 h-8 flex-shrink-0 flex items-center justify-center"
+                                    className="w-full h-full object-contain select-none flex-shrink-0"
+                                  />
                                 </div>
                                 {renderDispatchTimingBadge(getDispatchState(item))}
                               </div>
@@ -1749,7 +1739,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               {/* Mobile View */}
               <div className="block md:hidden space-y-4">
                 {scheduledFlights.map((item) => {
-                  const logoUrl = getLogoUrl(item.flightNumber);
                   const delayed = isDelayed(item.sta, item.eta);
                   const activeEquipmentUsage = item.equipmentUsage || 'HYDRANT';
                   const isDeparted = (item.status || '').toUpperCase() === 'DEPARTED';
@@ -1760,25 +1749,21 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                           {/* Yellow gradient stand badge (original size) */}
                           <div 
                             onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
-                            className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center shrink-0 whitespace-nowrap ${
+                            className={`bg-amber-400 text-slate-950 text-[10px] font-[900] px-2 py-0.5 min-w-[34px] min-h-[20px] rounded-md shadow-sm select-none uppercase tracking-wider flex items-center justify-center shrink-0 whitespace-nowrap ${
                               isItpManagerOrAdmin ? 'cursor-pointer hover:scale-105 active:scale-95 transition-all ring-1 ring-amber-400/40 hover:ring-amber-500' : ''
                             }`}
                             title={isItpManagerOrAdmin ? "Click to edit aircraft & stand" : undefined}
                           >
-                            <span>{item.stand}</span>
+                            <span>{item.stand?.trim() || '---'}</span>
                           </div>
                           <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase shrink-0 whitespace-nowrap leading-none">{item.flightNumber}</h3>
-                          {logoUrl && (
-                            <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                              <img
-                                src={logoUrl}
-                                alt=""
-                                aria-hidden="true"
-                                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                className="w-full h-full object-contain select-none flex-shrink-0"
-                              />
-                            </div>
-                          )}
+                          <AirlineTailLogo
+                            flightNumber={item.flightNumber}
+                            airlineName={item.airline}
+                            ariaHidden
+                            wrapperClassName="w-8 h-8 flex-shrink-0 flex items-center justify-center"
+                            className="w-full h-full object-contain select-none flex-shrink-0"
+                          />
                           <div className="flex items-center gap-1 text-[9.5px] sm:text-[10px] font-black text-on-surface-dim uppercase tracking-tight min-w-0 overflow-hidden">
                             <div
                               onClick={isItpManagerOrAdmin ? (e) => { e.stopPropagation(); setEditingFlight(item); } : undefined}
@@ -1955,24 +1940,19 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                     </thead>
                     <tbody className="divide-y divide-outline text-on-surface">
                       {domesticFlightsToRender.map((flight, idx) => {
-                        const logoUrl = getLogoUrl(flight.flightNumber);
                         return (
                           <tr key={flight.id} className={`hover:bg-primary/[0.01] transition-colors group animate-in fade-in slide-in-from-left-4 duration-300 stagger-${Math.min(idx + 1, 5)}`}>
                             <td className="px-4 py-6 whitespace-nowrap">
                               <div className="flex flex-col items-start gap-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
-                                  {logoUrl && (
-                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                      <img
-                                        src={logoUrl}
-                                        alt=""
-                                        aria-hidden="true"
-                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                        className="w-full h-full object-contain select-none flex-shrink-0"
-                                      />
-                                    </div>
-                                  )}
+                                  <AirlineTailLogo
+                                    flightNumber={flight.flightNumber}
+                                    airlineName={flight.airline}
+                                    ariaHidden
+                                    wrapperClassName="w-8 h-8 flex-shrink-0 flex items-center justify-center"
+                                    className="w-full h-full object-contain select-none flex-shrink-0"
+                                  />
                                 </div>
                                 {renderDispatchTimingBadge(getDispatchState(flight))}
                               </div>
@@ -2034,7 +2014,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
               {/* Mobile View */}
               <div className="block md:hidden space-y-4">
                 {domesticFlightsToRender.map((flight) => {
-                  const logoUrl = getLogoUrl(flight.flightNumber);
                   const delayed = isDelayed(flight.sta, flight.eta);
                   return (
                     <div key={flight.id} className="bg-surface-container-lowest p-4 sm:p-5 rounded-2xl border border-outline group transition-all w-full shadow-sm">
@@ -2043,17 +2022,13 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase">{flight.flightNumber}</h3>
-                              {logoUrl && (
-                                <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
-                                  <img
-                                    src={logoUrl}
-                                    alt=""
-                                    aria-hidden="true"
-                                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                    className="w-full h-full object-contain select-none flex-shrink-0"
-                                  />
-                                </div>
-                              )}
+                              <AirlineTailLogo
+                                flightNumber={flight.flightNumber}
+                                airlineName={flight.airline}
+                                ariaHidden
+                                wrapperClassName="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center"
+                                className="w-full h-full object-contain select-none flex-shrink-0"
+                              />
                             </div>
                             <div className="text-[10px] font-black text-on-surface-dim uppercase tracking-widest flex items-center gap-1.5 flex-wrap">
                               <div
@@ -2149,24 +2124,19 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                         </tr>
                       ) : (
                         adhocFlightsToRender.map((flight, idx) => {
-                        const logoUrl = getLogoUrl(flight.flightNumber);
                         return (
                           <tr key={flight.id} className={`hover:bg-primary/[0.01] transition-colors group animate-in fade-in slide-in-from-left-4 duration-300 stagger-${Math.min(idx + 1, 5)}`}>
                             <td className="px-4 py-6 whitespace-nowrap">
                               <div className="flex flex-col items-start gap-1">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-lg font-[900] italic tracking-tighter">{flight.flightNumber}</span>
-                                  {logoUrl && (
-                                    <div className="w-8 h-8 flex-shrink-0 flex items-center justify-center">
-                                      <img
-                                        src={logoUrl}
-                                        alt=""
-                                        aria-hidden="true"
-                                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                        className="w-full h-full object-contain select-none flex-shrink-0"
-                                      />
-                                    </div>
-                                  )}
+                                  <AirlineTailLogo
+                                    flightNumber={flight.flightNumber}
+                                    airlineName={flight.airline}
+                                    ariaHidden
+                                    wrapperClassName="w-8 h-8 flex-shrink-0 flex items-center justify-center"
+                                    className="w-full h-full object-contain select-none flex-shrink-0"
+                                  />
                                   <span className="ml-2 bg-amber-500/10 text-amber-500 text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border border-amber-500/20">
                                     Ad-Hoc
                                   </span>
@@ -2236,7 +2206,6 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                   </div>
                 ) : (
                   adhocFlightsToRender.map((flight) => {
-                  const logoUrl = getLogoUrl(flight.flightNumber);
                   return (
                     <div key={flight.id} className="bg-surface-container-lowest p-5 sm:p-6 rounded-2xl border border-outline group transition-all w-full shadow-sm">
                       <div className="flex justify-between items-start mb-6">
@@ -2244,17 +2213,13 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                           <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <h3 className="text-2xl font-[900] text-on-surface tracking-tighter italic uppercase">{flight.flightNumber}</h3>
-                              {logoUrl && (
-                                <div className="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center">
-                                  <img
-                                    src={logoUrl}
-                                    alt=""
-                                    aria-hidden="true"
-                                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                    className="w-full h-full object-contain select-none flex-shrink-0"
-                                  />
-                                </div>
-                              )}
+                              <AirlineTailLogo
+                                flightNumber={flight.flightNumber}
+                                airlineName={flight.airline}
+                                ariaHidden
+                                wrapperClassName="w-10 h-10 sm:w-8 sm:h-8 flex-shrink-0 flex items-center justify-center"
+                                className="w-full h-full object-contain select-none flex-shrink-0"
+                              />
                               <span className="bg-amber-500/10 text-amber-500 text-[8px] font-black px-2 py-0.5 rounded-md uppercase tracking-wider border border-amber-500/20">
                                 Ad-Hoc
                               </span>
@@ -2766,10 +2731,11 @@ export const Schedule: React.FC<ScheduleProps> = ({ user, onStartJob, canEditSch
                                 <div className="w-8 h-8 rounded-lg bg-surface-dim border border-outline flex items-center justify-center font-black text-[10px] text-on-surface-dim uppercase overflow-hidden relative">
                                   {airlineCode ? (
                                     <>
-                                      <img
-                                        src={`https://fis.com.mv/tail/${airlineCode}.png`}
+                                      <AirlineTailLogo
+                                        code={flight.airlineCode}
+                                        flightNumber={flight.flightNumber}
+                                        airlineName={flight.airline}
                                         alt={flight.airlineCode}
-                                        onError={(e) => { (e.target as any).style.display = 'none'; }}
                                         className="w-full h-full object-contain p-1 absolute inset-0 bg-surface-dim z-10"
                                       />
                                       <span className="group-hover:scale-110 transition-transform relative z-0">{flight.airlineCode || flight.airline?.slice(0, 2)}</span>

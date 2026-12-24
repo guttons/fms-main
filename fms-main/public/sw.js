@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fms-v50';
+const CACHE_NAME = 'fms-v51';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -20,6 +20,7 @@ const STATIC_ASSETS = [
   '/apple-touch-icon.png',
   '/icon-light.svg',
   '/icon-dark.svg',
+  '/macl-tail-fallback.png',
 ];
 
 function stripLeadingEmojis(text) {

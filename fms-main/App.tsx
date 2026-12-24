@@ -1905,7 +1905,7 @@ const AppContextContent: React.FC<any> = ({
                                     <p className="text-[9px] font-bold text-on-surface-dim opacity-50">Select application theme</p>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
+                                <div className="flex lg:hidden items-center gap-1.5 shrink-0">
                                   <button
                                     onClick={() => {
                                       haptic('TAP');

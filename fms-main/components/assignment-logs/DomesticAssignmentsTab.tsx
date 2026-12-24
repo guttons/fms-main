@@ -207,19 +207,19 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                   </th>
                   <th
                     colSpan={6}
-                    className="bg-amber-500/15 text-amber-300 border-b border-amber-500/30 border-r-2 border-outline/60 text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
+                    className="tone-amber border-b border-r-2 text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
                   >
                     Morning Shift
                   </th>
                   <th
                     colSpan={6}
-                    className="bg-sky-500/15 text-sky-300 border-b border-sky-500/30 border-r-2 border-outline/60 text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
+                    className="tone-sky border-b border-r-2 text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
                   >
                     Evening Shift
                   </th>
                   <th
                     colSpan={4}
-                    className="bg-rose-500/15 text-rose-300 border-b border-rose-500/30 text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
+                    className="tone-rose border-b text-[10.5px] font-black uppercase tracking-[0.2em] py-1.5"
                   >
                     Night Shift
                   </th>
@@ -229,7 +229,7 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                     <th
                       key={`mt-${t}`}
                       colSpan={2}
-                      className={`py-1.5 px-2 text-amber-300/90 whitespace-nowrap ${
+                      className={`py-1.5 px-2 tone-text-amber whitespace-nowrap ${
                         i === 2 ? 'border-r-2 border-outline/60' : 'border-r border-outline/30'
                       }`}
                     >
@@ -240,7 +240,7 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                     <th
                       key={`et-${t}`}
                       colSpan={2}
-                      className={`py-1.5 px-2 text-sky-300/90 whitespace-nowrap ${
+                      className={`py-1.5 px-2 tone-text-sky whitespace-nowrap ${
                         i === 2 ? 'border-r-2 border-outline/60' : 'border-r border-outline/30'
                       }`}
                     >
@@ -251,7 +251,7 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                     <th
                       key={`nt-${t}`}
                       colSpan={2}
-                      className={`py-1.5 px-2 text-rose-300/90 whitespace-nowrap ${
+                      className={`py-1.5 px-2 tone-text-rose whitespace-nowrap ${
                         i === 0 ? 'border-r border-outline/30' : ''
                       }`}
                     >
@@ -374,10 +374,10 @@ export const DomesticAssignmentsTab: React.FC<DomesticAssignmentsTabProps> = ({
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase ${
                               r.shift === 'Morning'
-                                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                ? 'tone-amber border'
                                 : r.shift === 'Evening'
-                                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
-                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                                ? 'tone-sky border'
+                                : 'tone-rose border'
                             }`}
                           >
                             {r.shift}

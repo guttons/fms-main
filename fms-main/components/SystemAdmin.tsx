@@ -27,7 +27,13 @@ import { useSlidingPill } from '../hooks/useSlidingPill';
 // ─── Types ────────────────────────────────────────────────────────────────────
 type Tab = 'staff' | 'equipment' | 'tanks' | 'vessels' | 'flight-master' | 'intl-schedule' | 'activity-log' | 'ticket-settings' | 'role-manager';
 
-interface ConfirmState { open: boolean; message: string; onConfirm: () => void; }
+interface ConfirmOptions {
+  title?: string;
+  subtitle?: string;
+  confirmLabel?: string;
+  variant?: 'danger' | 'primary';
+}
+interface ConfirmState extends ConfirmOptions { open: boolean; message: string; onConfirm: () => void; }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -108,22 +114,23 @@ const ConfirmDialog: React.FC<{ state: ConfirmState; onClose: () => void }> = ({
   }, [state.open]);
 
   if (!state.open) return null;
+  const isPrimary = state.variant === 'primary';
   return createPortal(
     <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto" onClick={onClose}>
       <div className="bg-surface rounded-3xl p-8 max-w-sm w-full mx-4 shadow-premium border border-outline my-auto" onClick={e => e.stopPropagation()}>
         <div className="flex items-center gap-4 mb-6">
-          <div className="p-3 rounded-2xl bg-error/10 border border-error/20">
-            <AlertTriangle className="w-6 h-6 text-error" />
+          <div className={`p-3 rounded-2xl border ${isPrimary ? 'bg-primary/10 border-primary/20' : 'bg-error/10 border-error/20'}`}>
+            {isPrimary ? <RefreshCw className="w-6 h-6 text-primary" /> : <AlertTriangle className="w-6 h-6 text-error" />}
           </div>
           <div>
-            <p className="text-sm font-black text-on-surface uppercase tracking-tight">Confirm Action</p>
-            <p className="text-[11px] text-on-surface-dim opacity-60 uppercase tracking-widest mt-1">This cannot be undone</p>
+            <p className="text-sm font-black text-on-surface uppercase tracking-tight">{state.title || 'Confirm Action'}</p>
+            <p className="text-[11px] text-on-surface-dim opacity-60 uppercase tracking-widest mt-1">{state.subtitle || 'This cannot be undone'}</p>
           </div>
         </div>
         <p className="text-sm text-on-surface-dim mb-8">{state.message}</p>
         <div className="flex gap-3">
           <button onClick={onClose} className="flex-1 px-4 py-3 rounded-xl bg-surface-container-low hover:bg-surface-container border border-outline text-[11px] font-black uppercase tracking-widest text-on-surface hover:text-primary transition-all active:scale-95 shadow-sm">Cancel</button>
-          <button onClick={() => { state.onConfirm(); onClose(); }} className="flex-1 px-4 py-3 rounded-xl bg-error text-white text-[11px] font-black uppercase tracking-widest hover:bg-error/90 transition-all active:scale-95">Delete</button>
+          <button onClick={() => { state.onConfirm(); onClose(); }} className={`flex-1 px-4 py-3 rounded-xl text-white text-[11px] font-black uppercase tracking-widest transition-all active:scale-95 ${isPrimary ? 'kinetic-gradient shadow-premium hover:opacity-90' : 'bg-error hover:bg-error/90'}`}>{state.confirmLabel || 'Delete'}</button>
         </div>
       </div>
       <style>{`
@@ -1495,8 +1502,8 @@ export const SystemAdmin: React.FC<{ currentUser?: any }> = ({ currentUser }) =>
     };
   }, []);
 
-  const confirmAction = useCallback((message: string, onConfirm: () => void) => {
-    setConfirm({ open: true, message, onConfirm });
+  const confirmAction = useCallback((message: string, onConfirm: () => void, options?: ConfirmOptions) => {
+    setConfirm({ open: true, message, onConfirm, ...options });
   }, []);
 
   const navPill = useSlidingPill(activeTab);

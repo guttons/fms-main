@@ -4,13 +4,24 @@ import { Plane, Plus, Pencil, Trash2, X, Check, Search, RefreshCw, ChevronDown, 
 import { UserRole } from '../types';
 import type { AirlineMaster, FlightMaster, AircraftMaster, AirlineHierarchyNode } from '../types';
 import { supabaseService } from '../services/supabaseService';
+import { api } from '../services/apiClient';
+import { MASTER_DB_START_DATE } from '../utils/masterDbNormalizer';
 import { aircraftLookupService, normalizeRegistration, cleanAircraftTypeName } from '../services/aircraftLookupService';
 import type { NotificationType } from '../context/NotificationContext';
 import { useSlidingPill } from '../hooks/useSlidingPill';
 
 interface FlightMasterTabProps {
   push: (msg: string, type?: NotificationType) => void;
-  confirm: (msg: string, cb: () => void) => void;
+  confirm: (
+    msg: string,
+    cb: () => void,
+    options?: {
+      title?: string;
+      subtitle?: string;
+      confirmLabel?: string;
+      variant?: 'danger' | 'primary';
+    }
+  ) => void;
   currentUser?: any;
 }
 
@@ -29,6 +40,7 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
   const [hierarchy, setHierarchy] = useState<AirlineHierarchyNode[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
+  const [bqRecordCount, setBqRecordCount] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<'INT' | 'DOM'>('INT');
   const categoryPill = useSlidingPill(categoryFilter, [hierarchy.length]);
@@ -91,6 +103,18 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    let cancelled = false;
+    api.master.getBigQueryMasterSummary(false, MASTER_DB_START_DATE)
+      .then((summary) => {
+        if (!cancelled && summary?.totalLogRecords > 0) {
+          setBqRecordCount(summary.totalLogRecords);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   const toggleExpand = (id: string) => {
     setExpandedAirlines(prev => {
       if (prev.has(id)) {
@@ -103,21 +127,52 @@ export const FlightMasterTab: React.FC<FlightMasterTabProps> = ({ push, confirm,
 
   const handleBigQuerySync = async () => {
     if (!isAdmin) return;
-    confirm('Sync all distinct historical Scheduled INT & DOM Airlines, Flight Numbers, and Aircraft Registrations extracted from BigQuery (14,728 Log Records)?', async () => {
-      setSyncing(true);
-      push('Syncing Master Database from BigQuery log dataset...', 'info');
+    let countToShow = bqRecordCount;
+    if (!countToShow) {
       try {
-        const masterDbData = (await import('../services/masterDbData.json')).default;
-        const stats = await supabaseService.bulkSeedMasterDB(masterDbData as any[]);
-        push(`BigQuery Sync Complete! Synced ${stats.airlinesCount} Airlines (${stats.flightsCount} Flight Numbers, ${stats.aircraftsCount} Registered Aircrafts).`, 'success');
-        await loadData();
-      } catch (err: any) {
-        console.error('[FlightMasterTab] Sync error:', err);
-        push('Failed to complete BigQuery sync: ' + err.message, 'error');
-      } finally {
-        setSyncing(false);
+        const summary = await api.master.getBigQueryMasterSummary(false, MASTER_DB_START_DATE);
+        if (summary?.totalLogRecords > 0) {
+          countToShow = summary.totalLogRecords;
+          setBqRecordCount(summary.totalLogRecords);
+        }
+      } catch (_) {}
+    }
+
+    const message = countToShow
+      ? `Sync all distinct historical Scheduled INT & DOM Airlines, Flight Numbers, and Aircraft Registrations from BigQuery (Jan 1, 2025 – present, ${countToShow.toLocaleString()} Flight Log Records)?`
+      : 'Sync all distinct historical Scheduled INT & DOM Airlines, Flight Numbers, and Aircraft Registrations from BigQuery (Jan 1, 2025 – present)?';
+
+    confirm(
+      message,
+      async () => {
+        setSyncing(true);
+        push('Syncing Master Database (Jan 1, 2025 – present) from BigQuery...', 'info');
+        try {
+          const stats = await supabaseService.syncMasterDBFromBigQuery(true, MASTER_DB_START_DATE);
+          if (stats.scannedRecords > 0) {
+            setBqRecordCount(stats.scannedRecords);
+          }
+          const sourceLabel = stats.source === 'bigquery' ? 'BigQuery Sync Complete' : '2025+ Snapshot Sync Complete';
+          const scannedLabel = stats.scannedRecords > 0 ? ` across ${stats.scannedRecords.toLocaleString()} log records (Jan 2025+)` : '';
+          push(
+            `${sourceLabel}! Synced ${stats.airlinesCount} Airlines (${stats.flightsCount} Flight Numbers, ${stats.aircraftsCount} Registered Aircrafts)${scannedLabel}.`,
+            stats.source === 'bigquery' ? 'success' : 'warning'
+          );
+          await loadData();
+        } catch (err: any) {
+          console.error('[FlightMasterTab] Sync error:', err);
+          push('Failed to complete BigQuery sync: ' + err.message, 'error');
+        } finally {
+          setSyncing(false);
+        }
+      },
+      {
+        title: 'Sync from BigQuery',
+        subtitle: 'Jan 1, 2025 – Present',
+        confirmLabel: 'Sync Now',
+        variant: 'primary'
       }
-    });
+    );
   };
 
   // Open Modals

@@ -1252,3 +1252,123 @@ input[type="checkbox"] {
   mask: url('/macl-logo.svg') center / contain no-repeat;
   aspect-ratio: 392.77 / 127.81;
 }
+
+/* ─── Theme-Aware High-Contrast Tone Utilities (Light / Dark / Black) ─── */
+:root, [data-theme='light'] {
+  --tone-amber-bg: rgba(217, 119, 6, 0.14);
+  --tone-amber-text: #92400e;
+  --tone-amber-border: rgba(217, 119, 6, 0.38);
+
+  --tone-sky-bg: rgba(2, 132, 199, 0.13);
+  --tone-sky-text: #075985;
+  --tone-sky-border: rgba(2, 132, 199, 0.36);
+
+  --tone-rose-bg: rgba(225, 29, 72, 0.12);
+  --tone-rose-text: #9f1239;
+  --tone-rose-border: rgba(225, 29, 72, 0.35);
+
+  --tone-emerald-bg: rgba(5, 150, 105, 0.13);
+  --tone-emerald-text: #065f46;
+  --tone-emerald-border: rgba(5, 150, 105, 0.38);
+
+  --tone-purple-bg: rgba(126, 34, 206, 0.12);
+  --tone-purple-text: #6b21a8;
+  --tone-purple-border: rgba(126, 34, 206, 0.35);
+
+  --tone-cyan-bg: rgba(8, 145, 178, 0.12);
+  --tone-cyan-text: #155e75;
+  --tone-cyan-border: rgba(8, 145, 178, 0.35);
+
+  --tone-indigo-bg: rgba(79, 70, 229, 0.12);
+  --tone-indigo-text: #3730a3;
+  --tone-indigo-border: rgba(79, 70, 229, 0.35);
+
+  --tone-text-amber: #92400e;
+  --tone-text-sky: #0369a1;
+  --tone-text-rose: #9f1239;
+  --tone-text-emerald: #047857;
+}
+
+[data-theme='dark'], [data-theme='black'] {
+  --tone-amber-bg: rgba(245, 158, 11, 0.15);
+  --tone-amber-text: #fcd34d;
+  --tone-amber-border: rgba(245, 158, 11, 0.30);
+
+  --tone-sky-bg: rgba(14, 165, 233, 0.15);
+  --tone-sky-text: #7dd3fc;
+  --tone-sky-border: rgba(14, 165, 233, 0.30);
+
+  --tone-rose-bg: rgba(244, 63, 94, 0.15);
+  --tone-rose-text: #fda4af;
+  --tone-rose-border: rgba(244, 63, 94, 0.30);
+
+  --tone-emerald-bg: rgba(16, 185, 129, 0.15);
+  --tone-emerald-text: #6ee7b7;
+  --tone-emerald-border: rgba(16, 185, 129, 0.30);
+
+  --tone-purple-bg: rgba(168, 85, 247, 0.15);
+  --tone-purple-text: #d8b4fe;
+  --tone-purple-border: rgba(168, 85, 247, 0.30);
+
+  --tone-cyan-bg: rgba(6, 182, 212, 0.15);
+  --tone-cyan-text: #67e8f9;
+  --tone-cyan-border: rgba(6, 182, 212, 0.30);
+
+  --tone-indigo-bg: rgba(99, 102, 241, 0.15);
+  --tone-indigo-text: #a5b4fc;
+  --tone-indigo-border: rgba(99, 102, 241, 0.30);
+
+  --tone-text-amber: #fcd34d;
+  --tone-text-sky: #7dd3fc;
+  --tone-text-rose: #fda4af;
+  --tone-text-emerald: #34d399;
+}
+
+.tone-amber {
+  background-color: var(--tone-amber-bg);
+  color: var(--tone-amber-text);
+  border-color: var(--tone-amber-border);
+}
+.tone-sky {
+  background-color: var(--tone-sky-bg);
+  color: var(--tone-sky-text);
+  border-color: var(--tone-sky-border);
+}
+.tone-rose {
+  background-color: var(--tone-rose-bg);
+  color: var(--tone-rose-text);
+  border-color: var(--tone-rose-border);
+}
+.tone-emerald {
+  background-color: var(--tone-emerald-bg);
+  color: var(--tone-emerald-text);
+  border-color: var(--tone-emerald-border);
+}
+.tone-purple {
+  background-color: var(--tone-purple-bg);
+  color: var(--tone-purple-text);
+  border-color: var(--tone-purple-border);
+}
+.tone-cyan {
+  background-color: var(--tone-cyan-bg);
+  color: var(--tone-cyan-text);
+  border-color: var(--tone-cyan-border);
+}
+.tone-indigo {
+  background-color: var(--tone-indigo-bg);
+  color: var(--tone-indigo-text);
+  border-color: var(--tone-indigo-border);
+}
+
+.tone-text-amber { color: var(--tone-text-amber); }
+.tone-text-sky { color: var(--tone-text-sky); }
+.tone-text-rose { color: var(--tone-text-rose); }
+.tone-text-emerald { color: var(--tone-text-emerald); }
+
+.tone-interactive:hover {
+  filter: brightness(0.95);
+}
+[data-theme='dark'] .tone-interactive:hover,
+[data-theme='black'] .tone-interactive:hover {
+  filter: brightness(1.12);
+}

@@ -125,7 +125,7 @@ export const StaffNameTooltip: React.FC<StaffNameTooltipProps> = ({
                   <span className="text-on-surface-dim/40">•</span>
                 )}
                 {meta && (
-                  <span className="font-black text-sky-400 uppercase tracking-wider text-[9px]">
+                  <span className="font-black tone-text-sky uppercase tracking-wider text-[9px]">
                     {meta}
                   </span>
                 )}
