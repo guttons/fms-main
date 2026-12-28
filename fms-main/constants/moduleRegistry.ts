@@ -14,6 +14,7 @@ export const ALL_MODULES: ModuleDefinition[] = [
   { key: 'briefing', label: 'Shift Briefing', group: 'Operations', description: 'Shift handovers, crew briefings, and daily operational notes' },
   { key: 'assignment-logs', label: 'Assignments & In-Charge Logs', group: 'Operations', description: 'Domestic, Daily, Diesel, Jet Transfer & Stock assignment matrices, staff rotation overview, and Duty In-Charge refuelling logs' },
   { key: 'qc-checks', label: 'Quality Control Checks', group: 'Operations', description: 'Daily RF/HD equipment safety checks (OM-001), daily fuel sampling logs (O-003-I / O-003), and Duty Incharge reviews' },
+  { key: 'internal-sales', label: 'Internal Fuel Sales', group: 'Operations', description: 'MACL departmental internal fuel sales (Jet A-1 by ITP Managers; Diesel & Petrol by Depot Operators)' },
   { key: 'history', label: 'Flight Log History', group: 'Operations', description: 'Comprehensive searchable historical flight refueling archive' },
   
   // Fleet & Infrastructure

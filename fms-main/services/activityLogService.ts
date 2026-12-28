@@ -21,6 +21,7 @@ export const LogModule = {
   TANKER_DISCHARGE: 'TANKER_DISCHARGE',
   STOCK: 'STOCK',
   SEAPLANE: 'SEAPLANE',
+  INTERNAL_SALES: 'INTERNAL_SALES',
 } as const;
 
 export type LogModuleType = typeof LogModule[keyof typeof LogModule];

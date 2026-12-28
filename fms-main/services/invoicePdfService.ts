@@ -957,9 +957,13 @@ export function generateInvoiceHtml(log: Partial<FlightLog>, operatorUser?: Part
     customerDisplay = vesselName;
     operatorDisplay = vesselName;
   } else if (log.logType === 'FILLING_STATION' || (log.flightNumber || '').startsWith('GROUND-')) {
-    const fsCust = log.airline || (log as any).customer || log.operatorName || 'GROUND OPERATIONS';
+    const isInternalMacl = (log.airline || log.co || '').toUpperCase() === 'MACL' || String(log.remarks || '').includes('[INTERNAL_SALE:');
+    const fsCust = isInternalMacl ? 'MACL (INTERNAL)' : (log.airline || (log as any).customer || log.operatorName || 'GROUND OPERATIONS');
     customerDisplay = fsCust;
-    operatorDisplay = log.operatorName || log.airline || '';
+    operatorDisplay = log.operatorName || (isInternalMacl ? '' : (log.airline || ''));
+  } else if ((log.airline || log.co || '').toUpperCase() === 'MACL' || String(log.remarks || '').includes('[INTERNAL_SALE:')) {
+    customerDisplay = 'MACL (INTERNAL)';
+    operatorDisplay = log.operatorName || '';
   } else {
     customerDisplay = log.airline || (log as any).customer || 'Maldivian';
     operatorDisplay = log.operatorName || (log.co && log.co !== customerDisplay ? log.co : '');
@@ -1698,9 +1702,13 @@ function resolveInvoiceFields(log: Partial<FlightLog>, operatorUser?: Partial<Us
     customerDisplay = vesselName;
     operatorDisplay = vesselName;
   } else if (log.logType === 'FILLING_STATION' || (log.flightNumber || '').startsWith('GROUND-')) {
-    const fsCust = log.airline || (log as any).customer || log.operatorName || 'GROUND OPERATIONS';
+    const isInternalMacl = (log.airline || log.co || '').toUpperCase() === 'MACL' || String(log.remarks || '').includes('[INTERNAL_SALE:');
+    const fsCust = isInternalMacl ? 'MACL (INTERNAL)' : (log.airline || (log as any).customer || log.operatorName || 'GROUND OPERATIONS');
     customerDisplay = fsCust;
-    operatorDisplay = log.operatorName || log.airline || '';
+    operatorDisplay = log.operatorName || (isInternalMacl ? '' : (log.airline || ''));
+  } else if ((log.airline || log.co || '').toUpperCase() === 'MACL' || String(log.remarks || '').includes('[INTERNAL_SALE:')) {
+    customerDisplay = 'MACL (INTERNAL)';
+    operatorDisplay = log.operatorName || '';
   } else {
     customerDisplay = log.airline || (log as any).customer || 'Maldivian';
     operatorDisplay = log.operatorName || (log.co && log.co !== customerDisplay ? log.co : '');

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { MOCK_USERS } from '../constants';
-import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship, History, HelpCircle } from 'lucide-react';
+import { FileText, Search, Download, Filter, X, Calendar, Plane, Anchor, Droplet, Fuel, Truck, Sailboat, AlertTriangle, Gauge, Printer, Pencil, Share2, Ship, History, HelpCircle, ArrowLeftRight } from 'lucide-react';
 import { Logo } from './Logo';
 import { ManualTimeInput } from './ManualTimeInput';
 import { useSlidingPill } from '../hooks/useSlidingPill';
@@ -13,6 +13,13 @@ import { supabase } from '../supabase';
 import { checkDuplicateTicketAcrossJetA1 } from '../services/ticketValidation';
 import { openPrintInvoice, shareInvoice } from '../services/invoicePdfService';
 import { serverTimeService } from '../services/serverTimeService';
+import {
+  isInternalMaclFlightLog,
+  flightLogToInternalSale,
+  fetchInternalSales,
+  internalSaleToFlightLog,
+  formatFuelTypeLabel,
+} from '../services/internalSalesService';
 import {
   getMarineDischargeRecords,
   MARINE_DISCHARGE_UPDATED_EVENT,
@@ -568,6 +575,41 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
         fetchedTotalCount = res.totalCount;
         fetchedTotalVolume = res.totalVolume;
         searchEngineVersion = res.searchEngineVersion;
+      } else if (selectedLogType === 'INTERNAL_SALES') {
+        const internalRows = await fetchInternalSales({
+          startDate: effectiveStartDate || undefined,
+          endDate: effectiveEndDate || undefined,
+          contextFlightLogs: flightLogs,
+          contextFillingLogs: fillingStationLogs,
+        });
+        const q = activeSearch.toLowerCase();
+        const filteredRows = internalRows.filter(s => {
+          if (filterFuelType !== 'ALL' && s.fuelType !== filterFuelType) return false;
+          if (!q) return true;
+          return [
+            s.deliveryNumber,
+            s.operationalDate,
+            formatOperationalDate(s.operationalDate),
+            s.customerName,
+            s.department,
+            s.fuelType,
+            formatFuelTypeLabel(s.fuelType),
+            s.equipmentId,
+            s.method,
+            s.service,
+            s.eqOperator,
+            s.officer,
+            s.remarks,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase()
+            .includes(q);
+        });
+        fetchedTotalCount = filteredRows.length;
+        fetchedTotalVolume = filteredRows.reduce((sum, s) => sum + (Number(s.volume) || 0), 0);
+        const startIdx = (currentPage - 1) * pageSize;
+        fetchedLogsList = filteredRows.slice(startIdx, startIdx + pageSize).map(internalSaleToFlightLog);
       } else if (selectedLogType === 'BRIDGING') {
         const res = await supabaseService.getBridgingLogs(filters);
         fetchedLogsList = (res.logs || []).map(mapBridgingRow);
@@ -585,6 +627,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
       // Compatibility Bridge: If user searched and backend is not yet on v2 all-column search,
       // perform smart candidate date + wide fetch and apply full all-column client-side search engine
       const needsClientFallback = Boolean(
+        selectedLogType !== 'INTERNAL_SALES' &&
         activeSearch &&
         searchEngineVersion !== 'fms-all-col-v2' &&
         (
@@ -789,8 +832,9 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
     const currentTicketCanonical = (editingLog.deliveryNumber || '').trim().toUpperCase();
 
     if (type !== 'BRIDGING') {
+      const isInternalJetLog = isInternalMaclFlightLog(editingLog);
       const isCustomSeries = finalCleanTicket.includes('-D-') || finalCleanTicket.includes('-P-') || finalCleanTicket.includes('-MGO-');
-      if (!isCustomSeries && cleanDigits.length !== 6) {
+      if (!isInternalJetLog && !isCustomSeries && cleanDigits.length !== 6) {
         setEditError('Delivery ticket number must be exactly 6 numeric digits.');
         return;
       } else if (isCustomSeries && finalCleanTicket.length < 6) {
@@ -1281,6 +1325,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
           { id: 'SEAPLANE', label: 'Seaplane', icon: Sailboat },
           { id: 'MARINE', label: 'Marine Loading', icon: Anchor },
           { id: 'FILLING_STATION', label: 'Filling Stations', icon: Fuel },
+          { id: 'INTERNAL_SALES', label: 'Internal Sales', icon: ArrowLeftRight },
           { id: 'BRIDGING', label: 'Refueller Loading', icon: Truck },
           { id: 'TOTALIZER_READINGS', label: 'Totalizer Readings', icon: Gauge },
           { id: 'SHIPMENTS', label: 'Shipments', icon: Ship },
@@ -1382,6 +1427,23 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                        className="w-full px-4 py-3 bg-surface-lowest border border-outline rounded-xl text-[12px] font-bold text-on-surface focus:border-primary outline-none cursor-pointer"
                     >
                        <option value="ALL">ALL FUEL TYPES</option>
+                       <option value="DIESEL">DIESEL</option>
+                       <option value="PETROL">PETROL</option>
+                    </select>
+                 </div>
+              )}
+
+              {/* Fuel Type Dropdown (only on INTERNAL_SALES) */}
+              {selectedLogType === 'INTERNAL_SALES' && (
+                 <div className="flex flex-col">
+                    <label className="text-[10px] font-black text-on-surface-dim uppercase tracking-[0.2em] mb-2">Fuel Type</label>
+                    <select
+                       value={filterFuelType}
+                       onChange={(e) => setFilterFuelType(e.target.value)}
+                       className="w-full px-4 py-3 bg-surface-lowest border border-outline rounded-xl text-[12px] font-bold text-on-surface focus:border-primary outline-none cursor-pointer"
+                    >
+                       <option value="ALL">ALL FUEL TYPES</option>
+                       <option value="JET_A1">JET A-1</option>
                        <option value="DIESEL">DIESEL</option>
                        <option value="PETROL">PETROL</option>
                     </select>
@@ -1510,6 +1572,22 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume (L)</th>
                       {renderSortableHeader('ticket', 'Invoice', 'px-5 lg:px-6')}
                       <th className="px-5 lg:px-6 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
+                    </>
+                  )}
+                  {selectedLogType === 'INTERNAL_SALES' && (
+                    <>
+                      {renderSortableHeader('ticket', 'Delivery', 'px-4 lg:px-5')}
+                      {renderSortableHeader('date', 'Date', 'px-4 lg:px-5')}
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Fuel</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Customer Name</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Department</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">EQ</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Method</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Service</th>
+                      <th className="px-4 lg:px-5 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Volume</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">EQ Operator</th>
+                      <th className="px-4 lg:px-5 py-4 text-left text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Officer</th>
+                      <th className="px-4 lg:px-5 py-4 text-right text-[11px] lg:text-xs font-bold text-on-surface-dim uppercase tracking-wider opacity-60">Registry</th>
                     </>
                   )}
                   {selectedLogType === 'MARINE' && (
@@ -1679,7 +1757,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                   )
                 ) : sortedLogs.length === 0 ? (
                   <tr>
-                    <td colSpan={selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : 6)))} className="px-6 py-20 text-center text-sm font-bold text-on-surface-dim uppercase tracking-wider opacity-50">Zero matches in historical database</td>
+                    <td colSpan={selectedLogType === 'INTERNAL_SALES' ? 12 : (selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : 6))))} className="px-6 py-20 text-center text-sm font-bold text-on-surface-dim uppercase tracking-wider opacity-50">Zero matches in historical database</td>
                   </tr>
                 ) : (
                   sortedLogs.map((log) => {
@@ -1710,7 +1788,7 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                       const groundData = parseGroundLog(log);
                       const marineData = parseMarineLog(log);
                       
-                      const colSpanCount = selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : (selectedLogType === 'SEAPLANE' ? 7 : 6))));
+                      const colSpanCount = selectedLogType === 'INTERNAL_SALES' ? 12 : (selectedLogType === 'TOTALIZER_READINGS' ? 8 : (selectedLogType === 'FLIGHT' ? 9 : (selectedLogType === 'MARINE' ? 8 : (selectedLogType === 'FILLING_STATION' ? 7 : (selectedLogType === 'SEAPLANE' ? 7 : 6)))));
 
                       return (
                         <React.Fragment key={log.id}>
@@ -1731,9 +1809,11 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                   <div className="text-sm lg:text-base font-extrabold text-on-surface tracking-tight uppercase group-hover:text-primary transition-colors">
                                       <HighlightMatch text={log.flightNumber} tokens={highlightTokens} />
                                   </div>
-                                  {log.route && (
+                                  {isInternalMaclFlightLog(log) && log.operatorName ? (
+                                      <div className="text-[11px] font-bold text-primary uppercase tracking-wider mt-0.5"><HighlightMatch text={log.operatorName} tokens={highlightTokens} /></div>
+                                  ) : log.route ? (
                                       <div className="text-[11px] font-semibold text-on-surface-dim opacity-60 uppercase tracking-wider mt-0.5"><HighlightMatch text={log.route} tokens={highlightTokens} /></div>
-                                  )}
+                                  ) : null}
                               </td>
                               <td className="px-5 lg:px-6 py-4">
                                   {(() => {
@@ -1823,6 +1903,58 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                               </td>
                             </>
                           )}
+
+                          {/* INTERNAL_SALES View */}
+                          {selectedLogType === 'INTERNAL_SALES' && (() => {
+                            const isale = flightLogToInternalSale(log);
+                            const badgeCls =
+                              isale.fuelType === 'JET_A1'
+                                ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                : isale.fuelType === 'DIESEL'
+                                ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                : 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+                            return (
+                              <>
+                                <td className="px-4 lg:px-5 py-4 text-left font-mono whitespace-nowrap">
+                                  {renderTicketCell(isale.deliveryNumber)}
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-bold text-on-surface-dim font-mono uppercase whitespace-nowrap">
+                                  <HighlightMatch text={formatOperationalDate(isale.operationalDate)} tokens={highlightTokens} />
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 whitespace-nowrap">
+                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${badgeCls}`}>
+                                    {formatFuelTypeLabel(isale.fuelType)}
+                                  </span>
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase whitespace-nowrap">
+                                  <HighlightMatch text={isale.customerName} tokens={highlightTokens} />
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-bold text-primary uppercase whitespace-nowrap">
+                                  <HighlightMatch text={isale.department} tokens={highlightTokens} />
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-mono font-bold text-on-surface uppercase whitespace-nowrap">
+                                  <HighlightMatch text={isale.equipmentId || '-'} tokens={highlightTokens} />
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs font-bold text-on-surface-dim uppercase whitespace-nowrap">
+                                  {isale.method}
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 whitespace-nowrap">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-dim border border-outline text-[10px] font-black uppercase text-on-surface">
+                                    {isale.service}
+                                  </span>
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-right text-sm lg:text-base font-bold text-on-surface font-mono whitespace-nowrap">
+                                  {(isale.volume || 0).toLocaleString()}
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase whitespace-nowrap">
+                                  <HighlightMatch text={isale.eqOperator || '-'} tokens={highlightTokens} />
+                                </td>
+                                <td className="px-4 lg:px-5 py-4 text-xs lg:text-sm font-bold text-on-surface uppercase whitespace-nowrap">
+                                  <HighlightMatch text={isale.officer || '-'} tokens={highlightTokens} />
+                                </td>
+                              </>
+                            );
+                          })()}
 
                           {/* MARINE View */}
                           {selectedLogType === 'MARINE' && (
@@ -2268,6 +2400,35 @@ export const LogHistory: React.FC<LogHistoryProps> = ({ user }) => {
                                       </div>
                                    </div>
                                  )}
+
+                                 {/* Internal Sales details */}
+                                 {selectedLogType === 'INTERNAL_SALES' && (() => {
+                                    const isale = flightLogToInternalSale(log);
+                                    return (
+                                      <div className="grid grid-cols-2 md:grid-cols-4 gap-6 animate-in fade-in duration-300">
+                                        <div className="flex flex-col gap-1">
+                                          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Customer</span>
+                                          <span className="text-[11px] font-black text-on-surface uppercase tracking-widest">{isale.customerName}</span>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Department</span>
+                                          <span className="text-[11px] font-black text-primary uppercase tracking-widest">{isale.department}</span>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Fuel Grade / Station</span>
+                                          <span className="text-[11px] font-black text-on-surface uppercase tracking-widest">{formatFuelTypeLabel(isale.fuelType)} ({isale.sourceStation || '-'})</span>
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Equipment / Operator</span>
+                                          <span className="text-[11px] font-mono text-on-surface uppercase">{isale.equipmentId || '-'} / {isale.eqOperator || '-'}</span>
+                                        </div>
+                                        <div className="flex flex-col gap-1 col-span-2 md:col-span-4">
+                                          <span className="text-[9px] font-black text-on-surface-dim uppercase tracking-widest opacity-60">Remarks</span>
+                                          <span className="text-[11px] text-on-surface opacity-80">{isale.remarks || 'No additional remarks.'}</span>
+                                        </div>
+                                      </div>
+                                    );
+                                 })()}
 
                                  {/* Bridging details */}
                                  {selectedLogType === 'BRIDGING' && (

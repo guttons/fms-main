@@ -1402,18 +1402,65 @@ export const supabaseService = {
       const logs = (data.logs || []).map((row: any) => {
         const clean = (val: any) => (val && typeof val === 'object' && 'value' in val) ? val.value : val;
         const rowDate = clean(row.date);
+        const rawRemarks = String(row.remarks || '');
+        const stationCode = String(row.station || 'LFS').toUpperCase();
+        const isInternal = rawRemarks.includes('[INTERNAL_SALE:') || String(row.driver_name || '').trim().toUpperCase() === 'MACL';
+        const standLabel = stationCode === 'LFS' ? 'LANDSIDE STATION' : stationCode === 'AFS' ? 'AIRSIDE STATION' : 'DEPOT / FUEL FARM';
+        const rawInvoice = String(row.invoice_number || '').trim();
+        const deliveryNumber = rawInvoice
+          ? (/^(?:LMPD|MPD|MLE)-/i.test(rawInvoice) ? rawInvoice.toUpperCase() : `MLE-${rawInvoice}`)
+          : undefined;
+        const eqOpMatch = rawRemarks.match(/EQ Operator:\s*([^|\n]+)/i);
+        const parsedEqOp = eqOpMatch ? eqOpMatch[1].trim() : undefined;
+
+        if (isInternal) {
+          return {
+            id: row.id,
+            flightNumber: `GROUND-${stationCode}-${String(row.fuel_type || 'DIESEL').toUpperCase()}`,
+            aircraftReg: String(row.vehicle_reg || '-').toUpperCase(),
+            aircraftType: String(row.equipment_name || '-').toUpperCase(),
+            stand: standLabel,
+            operatorId: row.operator_id || 'System Admin',
+            vehicleId: String(row.vehicle_reg || '-').toUpperCase(),
+            status: 'COMPLETED',
+            logType: 'FILLING_STATION' as any,
+            operationalDate: rowDate,
+            deliveryNumber,
+            airline: 'MACL',
+            co: 'MACL',
+            operatorName: row.received_by || '',
+            tacticalOperator: parsedEqOp || '-',
+            officer: row.operator_id || '',
+            paymentType: String(row.payment_mode || 'CREDIT').toUpperCase(),
+            intDom: 'INTERNAL',
+            isDomestic: true,
+            timestampStart: `${rowDate}T08:00:00.000Z`,
+            timestampFinalEnd: `${rowDate}T16:00:00.000Z`,
+            timestampClearance: clean(row.created_at) || serverTimeService.getServerIso(),
+            meterOpen: 0,
+            meterClose: Number(row.volume),
+            volume: Number(row.volume),
+            panelCheck: true,
+            walkAroundCheck: true,
+            appearanceCheck: true,
+            waterCheck: true,
+            remarks: rawRemarks,
+            product: String(row.fuel_type || 'DIESEL').toUpperCase(),
+          };
+        }
+
         return {
           id: row.id,
-          flightNumber: `GROUND-${row.station}-${row.fuel_type.toUpperCase()}`,
-          aircraftReg: row.vehicle_reg.toUpperCase(),
+          flightNumber: `GROUND-${stationCode}-${String(row.fuel_type || 'DIESEL').toUpperCase()}`,
+          aircraftReg: String(row.vehicle_reg || '-').toUpperCase(),
           aircraftType: 'GROUND VEHICLE',
-          stand: row.station === 'LFS' ? 'LANDSIDE STATION' : 'AIRSIDE STATION',
+          stand: standLabel,
           operatorId: row.operator_id || 'System Admin',
-          vehicleId: row.vehicle_reg.toUpperCase(),
+          vehicleId: String(row.vehicle_reg || '-').toUpperCase(),
           status: 'COMPLETED',
           logType: 'FILLING_STATION' as any,
           operationalDate: rowDate,
-          deliveryNumber: row.invoice_number ? `MLE-${row.invoice_number}` : undefined,
+          deliveryNumber,
           timestampStart: `${rowDate}T08:00:00.000Z`,
           timestampFinalEnd: `${rowDate}T16:00:00.000Z`,
           timestampClearance: clean(row.created_at) || serverTimeService.getServerIso(),
@@ -1434,7 +1481,7 @@ export const supabaseService = {
     }
   },
 
-  async createFillingStationLog(log: any): Promise<void> {
+  async createFillingStationLog(log: any): Promise<{ id?: string }> {
     try {
       const headers = await this._bqAuthHeaders();
       const res = await fetch(`${this._bqBase()}/filling-station-log`, {
@@ -1443,7 +1490,9 @@ export const supabaseService = {
         body: JSON.stringify(log),
       });
       if (!res.ok) throw new Error(`BigQuery POST failed: ${res.status} ${await res.text()}`);
+      const data = await res.json().catch(() => ({}));
       console.log('[BigQuery] createFillingStationLog saved successfully.');
+      return data || {};
     } catch (error) {
       console.error('[BigQuery] createFillingStationLog failed:', error);
       throw error;

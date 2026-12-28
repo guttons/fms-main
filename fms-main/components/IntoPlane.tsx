@@ -137,11 +137,10 @@ const MobileHeader: React.FC<{
 }> = ({ user, isOnline, activeFlight, selectedVehicleId, setSelectedVehicleId, equipment, paymentType, setPaymentType, cashRate, setCashRate, cashCurrency = 'USD', setCashCurrency, fuelRates = [], onEditActiveAircraft, onEditActiveStand }) => {
   const claimedEqId = useClaimedEquipmentId(user.id);
   return (
-  <div className="bg-surface text-on-surface p-4 border-b border-outline sticky top-0 z-30 transition-colors shadow-sm flex items-center justify-between gap-3 overflow-hidden">
-      <div className="flex items-center flex-1 min-w-0">
-          <Truck className="w-5 h-5 mr-3 text-primary animate-pulse flex-shrink-0" />
-          
+  <div className="bg-surface text-on-surface px-3 py-2.5 sm:p-4 border-b border-outline sticky top-0 z-30 transition-colors shadow-sm flex items-start sm:items-center justify-between gap-2 sm:gap-3 overflow-hidden">
+      <div className={`flex flex-1 min-w-0 ${activeFlight ? 'items-center' : 'flex-wrap sm:flex-nowrap items-center gap-2'}`}>
           <div className="flex items-center gap-2 flex-shrink-0">
+              <Truck className="w-4 h-4 sm:w-5 sm:h-5 mr-0.5 sm:mr-1 text-primary animate-pulse flex-shrink-0" />
               <span className="text-[10px] font-black text-primary uppercase tracking-[0.2em] opacity-80 leading-none hidden sm:block">Unit</span>
               
               {activeFlight && (
@@ -194,94 +193,100 @@ const MobileHeader: React.FC<{
 
               {/* Payment Type Dropdown — hidden once job is active */}
               {!activeFlight && (
-                  <div className="flex items-center gap-2">
-                      <div className="relative">
-                          <select
-                              value={paymentType}
-                              onChange={(e) => setPaymentType(e.target.value)}
-                              className={`h-9 rounded-lg py-0 pl-3 pr-7 text-[11px] font-black shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-widest border
-                                  ${ paymentType === 'VOID'
-                                      ? 'bg-error/10 border-error/40 text-error'
-                                      : paymentType === 'CASH'
-                                      ? 'border-[#22c55e]/50 text-[#22c55e]'
-                                      : 'bg-surface-container-highest border-outline text-on-surface-dim'}
-                              `}
-                              style={paymentType === 'CASH' ? { backgroundColor: 'rgba(34,197,94,0.1)' } : undefined}
-                          >
-                              <option value="CREDIT" className="bg-surface-dim text-on-surface">CREDIT</option>
-                              <option value="CASH" className="bg-surface-dim text-on-surface">CASH</option>
-                              <option value="VOID" className="bg-surface-dim text-on-surface">VOID</option>
-                          </select>
-                          <ChevronRight className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-dim rotate-90 pointer-events-none" />
-                      </div>
-
-                      {paymentType === 'CASH' && (
-                          <div className="flex items-center space-x-1.5 bg-surface-container-highest border border-outline rounded-lg py-1 px-2.5 shadow-sm">
-                              {/* Currency Selector */}
-                              <select
-                                  value={cashCurrency}
-                                  onChange={(e) => {
-                                      const newCurr = e.target.value as 'USD' | 'MVR';
-                                      if (setCashCurrency) setCashCurrency(newCurr);
-                                      if (fuelRates && fuelRates.length > 0) {
-                                          const matched = fuelRates.find(r => r.currency === newCurr && r.active);
-                                          if (matched) {
-                                              setCashRate(newCurr === 'MVR' ? String(matched.rateMvr) : String(matched.rateUsd));
-                                          }
-                                      }
-                                  }}
-                                  className="bg-transparent border-none outline-none text-[10px] font-black text-[#22c55e] cursor-pointer"
-                              >
-                                  <option value="USD" className="bg-surface-dim text-on-surface">USD ($)</option>
-                                  <option value="MVR" className="bg-surface-dim text-on-surface">MVR (Rf)</option>
-                              </select>
-
-                              {/* Tariff Rate Quick Picker */}
-                              {fuelRates && fuelRates.length > 0 && (
-                                  <div className="relative hidden sm:block">
-                                      <select
-                                          onChange={(e) => {
-                                              const selectedId = e.target.value;
-                                              const r = fuelRates.find(fr => fr.id === selectedId);
-                                              if (r) {
-                                                  if (setCashCurrency) setCashCurrency(r.currency);
-                                                  setCashRate(r.currency === 'MVR' ? String(r.rateMvr) : String(r.rateUsd));
-                                              }
-                                          }}
-                                          defaultValue=""
-                                          className="bg-surface-dim border border-outline/60 text-[9px] font-black uppercase text-on-surface py-0.5 px-1.5 rounded cursor-pointer pr-4 appearance-none"
-                                          title="Tariff Rate Schedule"
-                                      >
-                                          <option value="" disabled>Tariff</option>
-                                          {fuelRates.filter(r => r.active).map(r => (
-                                              <option key={r.id} value={r.id} className="bg-surface-dim text-on-surface">
-                                                  {r.airlineOrSector}: {r.currency === 'MVR' ? `Rf ${r.rateMvr}` : `$${r.rateUsd}`}
-                                              </option>
-                                          ))}
-                                      </select>
-                                      <ChevronRight className="absolute right-0.5 top-1/2 -translate-y-1/2 w-2.5 h-2.5 text-on-surface-dim rotate-90 pointer-events-none" />
-                                  </div>
-                              )}
-
-                              <span className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider opacity-60">
-                                  {cashCurrency === 'MVR' ? 'Rf' : '$'}
-                              </span>
-                              {user.role === UserRole.ITP_MANAGER ? (
-                                  <input 
-                                      type="text" 
-                                      value={cashRate}
-                                      onChange={(e) => setCashRate(e.target.value)}
-                                      className="bg-transparent border-none outline-none text-[11px] font-black text-[#22c55e] w-12 p-0 focus:ring-0 font-mono"
-                                      placeholder="0.00"
-                                  />
-                              ) : (
-                                  <span className="text-[11px] font-black text-[#22c55e] font-mono">{cashRate}</span>
-                              )}
-                          </div>
-                      )}
+                  <div className="relative">
+                      <select
+                          value={paymentType}
+                          onChange={(e) => setPaymentType(e.target.value)}
+                          className={`h-9 rounded-lg py-0 pl-2.5 sm:pl-3 pr-6 sm:pr-7 text-[10px] sm:text-[11px] font-black shadow-sm appearance-none focus:border-primary transition-all cursor-pointer uppercase tracking-wide sm:tracking-widest border ${paymentType === 'ADVANCE PAYMENT' ? 'w-[144px] sm:w-auto' : 'w-[88px] sm:w-auto'}
+                              ${ paymentType === 'VOID'
+                                  ? 'bg-error/10 border-error/40 text-error'
+                                  : paymentType === 'CASH'
+                                  ? 'border-[#22c55e]/50 text-[#22c55e]'
+                                  : paymentType === 'ADVANCE PAYMENT'
+                                  ? 'bg-primary/10 border-primary/40 text-primary'
+                                  : 'bg-surface-container-highest border-outline text-on-surface-dim'}
+                          `}
+                          style={paymentType === 'CASH' ? { backgroundColor: 'rgba(34,197,94,0.1)' } : undefined}
+                      >
+                          <option value="CREDIT" className="bg-surface-dim text-on-surface">CREDIT</option>
+                          <option value="CASH" className="bg-surface-dim text-on-surface">CASH</option>
+                          <option value="ADVANCE PAYMENT" className="bg-surface-dim text-on-surface">ADVANCE PAYMENT</option>
+                          <option value="VOID" className="bg-surface-dim text-on-surface">VOID</option>
+                      </select>
+                      <ChevronRight className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-dim rotate-90 pointer-events-none" />
                   </div>
               )}
           </div>
+
+          {!activeFlight && paymentType === 'CASH' && (
+              <div className="w-full sm:w-auto h-9 flex items-center justify-between sm:justify-start gap-2 bg-surface-container-highest border border-outline rounded-lg px-2.5 shadow-sm">
+                  {/* Currency Selector */}
+                  <div className="relative flex items-center shrink-0">
+                      <select
+                          value={cashCurrency}
+                          onChange={(e) => {
+                              const newCurr = e.target.value as 'USD' | 'MVR';
+                              if (setCashCurrency) setCashCurrency(newCurr);
+                              if (fuelRates && fuelRates.length > 0) {
+                                  const matched = fuelRates.find(r => r.currency === newCurr && r.active);
+                                  if (matched) {
+                                      setCashRate(newCurr === 'MVR' ? String(matched.rateMvr) : String(matched.rateUsd));
+                                  }
+                              }
+                          }}
+                          className="h-7 py-0 pl-0.5 pr-4 bg-transparent border-none outline-none text-[11px] font-black text-[#22c55e] cursor-pointer appearance-none leading-none"
+                      >
+                          <option value="USD" className="bg-surface-dim text-on-surface">USD ($)</option>
+                          <option value="MVR" className="bg-surface-dim text-on-surface">MVR (Rf)</option>
+                      </select>
+                      <ChevronRight className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-3 text-[#22c55e] rotate-90 pointer-events-none" />
+                  </div>
+
+                  {/* Tariff Rate Quick Picker */}
+                  {fuelRates && fuelRates.length > 0 && (
+                      <div className="relative flex items-center flex-1 sm:flex-none min-w-0">
+                          <select
+                              onChange={(e) => {
+                                  const selectedId = e.target.value;
+                                  const r = fuelRates.find(fr => fr.id === selectedId);
+                                  if (r) {
+                                      if (setCashCurrency) setCashCurrency(r.currency);
+                                      setCashRate(r.currency === 'MVR' ? String(r.rateMvr) : String(r.rateUsd));
+                                  }
+                              }}
+                              defaultValue=""
+                              className="w-full sm:w-auto sm:max-w-[180px] h-7 min-h-0 py-0 px-2 pr-6 bg-surface-dim border border-outline/60 text-[10px] font-black uppercase tracking-wide text-on-surface rounded-md cursor-pointer appearance-none leading-none truncate"
+                              title="Tariff Rate Schedule"
+                          >
+                              <option value="" disabled>Tariff</option>
+                              {fuelRates.filter(r => r.active).map(r => (
+                                  <option key={r.id} value={r.id} className="bg-surface-dim text-on-surface">
+                                      {r.airlineOrSector}: {r.currency === 'MVR' ? `Rf ${r.rateMvr}` : `$${r.rateUsd}`}
+                                  </option>
+                              ))}
+                          </select>
+                          <ChevronRight className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-dim rotate-90 pointer-events-none" />
+                      </div>
+                  )}
+
+                  <div className="flex items-center gap-1 h-7 shrink-0">
+                      <span className="text-[10px] font-black text-on-surface-dim uppercase tracking-wider opacity-60 leading-none">
+                          {cashCurrency === 'MVR' ? 'Rf' : '$'}
+                      </span>
+                      {user.role === UserRole.ITP_MANAGER ? (
+                          <input 
+                              type="text" 
+                              value={cashRate}
+                              onChange={(e) => setCashRate(e.target.value)}
+                              className="bg-transparent border-none outline-none text-[11px] font-black text-[#22c55e] w-12 p-0 focus:ring-0 font-mono leading-none"
+                              placeholder="0.00"
+                          />
+                      ) : (
+                          <span className="text-[11px] font-black text-[#22c55e] font-mono leading-none">{cashRate}</span>
+                      )}
+                  </div>
+              </div>
+          )}
 
           {activeFlight && (
               <div className="flex flex-col md:flex-row md:items-center justify-center ml-3 pl-3 border-l border-outline min-w-0 flex-1">
@@ -322,12 +327,12 @@ const MobileHeader: React.FC<{
           )}
       </div>
 
-      <div className="flex flex-col items-center flex-shrink-0 ml-1 gap-1">
+      <div className={`flex flex-col items-center flex-shrink-0 ml-1 gap-1 ${!activeFlight ? 'self-start mt-3 sm:self-center sm:mt-0' : ''}`}>
           <div className={`w-2.5 h-2.5 rounded-full ${equipmentDotClass(activeFlight?.vehicleId || selectedVehicleId)} shadow-premium`} title={isOnline ? 'Synced' : 'Offline'}></div>
           {activeFlight && paymentType !== 'VOID' && (
               <div className="flex flex-col items-center">
                   <span className={`text-[8px] font-black uppercase tracking-widest leading-none
-                      ${paymentType === 'CASH' ? 'text-success' : 'text-on-surface-dim opacity-50'}
+                      ${paymentType === 'CASH' ? 'text-success' : paymentType === 'ADVANCE PAYMENT' ? 'text-primary' : 'text-on-surface-dim opacity-50'}
                   `}>
                       {paymentType}
                   </span>
@@ -3069,7 +3074,7 @@ export const IntoPlane: React.FC<IntoPlaneProps> = ({ user, initialJob, onClearI
     }
   });
   const originViewRef = React.useRef<string | null>(null);
-  const [paymentType, setPaymentType] = useState<'CREDIT' | 'CASH' | 'VOID'>('CREDIT');
+  const [paymentType, setPaymentType] = useState<'CREDIT' | 'CASH' | 'ADVANCE PAYMENT' | 'VOID'>('CREDIT');
   const [cashCurrency, setCashCurrency] = useState<'USD' | 'MVR'>('USD');
   const [cashRate, setCashRate] = useState<string>('1.85');
   const [showVoidModal, setShowVoidModal] = useState(false);

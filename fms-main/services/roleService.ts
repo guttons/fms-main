@@ -174,6 +174,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     briefing: { canView: true, canEdit: true },
     'assignment-logs': { canView: true, canEdit: true },
     'qc-checks': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: true },
     history: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     stock: { canView: true, canEdit: true },
@@ -199,6 +200,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     briefing: { canView: true, canEdit: true },
     'assignment-logs': { canView: true, canEdit: false },
     'qc-checks': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: true },
     schedule: { canView: true, canEdit: true },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
@@ -213,6 +215,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     'marine-loading': { canView: true, canEdit: true },
     seaplane: { canView: true, canEdit: true },
     'lfs-afs': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: true },
     marine: { canView: true, canEdit: true },
     forecasting: { canView: true, canEdit: true },
     'depot-reports': { canView: true, canEdit: true },
@@ -259,6 +262,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     'marine-loading': { canView: true, canEdit: true },
     seaplane: { canView: true, canEdit: true },
     'lfs-afs': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: true },
     marine: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
   },
@@ -272,6 +276,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     performance: { canView: true, canEdit: true },
     forecasting: { canView: true, canEdit: true },
     'depot-reports': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     executive: { canView: true, canEdit: true },
     'commercial-reports': { canView: true, canEdit: true },
     finance: { canView: true, canEdit: true },
@@ -279,6 +284,7 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   [UserRole.EXECUTIVE]: {
     dashboard: { canView: true, canEdit: false },
     executive: { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     forecasting: { canView: true, canEdit: false },
     'depot-reports': { canView: true, canEdit: false },
     'commercial-reports': { canView: true, canEdit: false },
@@ -286,12 +292,14 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
   },
   [UserRole.COMMERCIAL]: {
     'commercial-reports': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     forecasting: { canView: true, canEdit: true },
     'depot-reports': { canView: true, canEdit: true },
     finance: { canView: true, canEdit: true },
   },
   [UserRole.FINANCE]: {
     finance: { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     'depot-reports': { canView: true, canEdit: true },
   },
   [UserRole.CUSTOMER]: {
@@ -304,12 +312,14 @@ const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionMatrix> = {
     forecasting: { canView: true, canEdit: false },
     'depot-reports': { canView: true, canEdit: false },
     'commercial-reports': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     history: { canView: true, canEdit: false }
   },
   [UserRole.FUEL_ADMINISTRATION]: {
     dashboard: { canView: true, canEdit: true },
     schedule: { canView: true, canEdit: true },
     'qc-checks': { canView: true, canEdit: true },
+    'internal-sales': { canView: true, canEdit: false },
     intoplane: { canView: true, canEdit: true },
     equipment: { canView: true, canEdit: true },
     stock: { canView: true, canEdit: false },
@@ -345,7 +355,7 @@ class RoleService {
 
   private getLocalPermissions(): Record<string, PermissionMatrix> {
     try {
-      const versionKey = 'fms_permissions_seed_v4_tv';
+      const versionKey = 'fms_permissions_seed_v5_internal_sales';
       const stored = localStorage.getItem('fms_role_permissions_v1');
       if (stored) {
         const parsed = JSON.parse(stored);
@@ -362,6 +372,31 @@ class RoleService {
             qcRoles.forEach(r => {
               if (parsed[r] && !parsed[r]['qc-checks']) {
                 parsed[r]['qc-checks'] = { canView: true, canEdit: true };
+              }
+            });
+            // Grant Internal Fuel Sales permissions to authorized entry and oversight roles
+            const internalEditRoles = [
+              UserRole.ADMIN,
+              UserRole.ITP_MANAGER,
+              UserRole.DEPOT_OPERATOR,
+              UserRole.DEPOT_MANAGER,
+            ];
+            const internalViewRoles = [
+              UserRole.FUEL_MANAGEMENT,
+              UserRole.FUEL_ADMINISTRATION,
+              UserRole.FINANCE,
+              UserRole.COMMERCIAL,
+              UserRole.EXECUTIVE,
+              UserRole.MACL_MANAGEMENT,
+            ];
+            internalEditRoles.forEach(r => {
+              if (parsed[r] && !parsed[r]['internal-sales']) {
+                parsed[r]['internal-sales'] = { canView: true, canEdit: true };
+              }
+            });
+            internalViewRoles.forEach(r => {
+              if (parsed[r] && !parsed[r]['internal-sales']) {
+                parsed[r]['internal-sales'] = { canView: true, canEdit: false };
               }
             });
             // Strictly grant ITP TV Portrait Display ONLY to Admin and ITP Manager

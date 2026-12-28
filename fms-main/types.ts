@@ -147,7 +147,7 @@ export interface FlightLog {
   deliveryNumber?: string;
   pitNumber?: string;
   operationalDate?: string;
-  logType?: 'FLIGHT' | 'SEAPLANE' | 'FILLING_STATION' | 'MARINE' | 'BRIDGING';
+  logType?: 'FLIGHT' | 'SEAPLANE' | 'FILLING_STATION' | 'MARINE' | 'BRIDGING' | 'INTERNAL';
   equipmentUsage?: 'HYDRANT' | 'REFUELLER';
   
   // Timing & Planning Milestones
@@ -837,6 +837,39 @@ export interface ShiftBriefingHandoverRecord {
   pdfSizeBytes?: number;
   pdfSha256?: string;
   pdfGeneratedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// ============================================================================
+// MACL Departmental Internal Fuel Sales (Jet A-1, Diesel, Petrol)
+// ============================================================================
+
+export type InternalFuelType = 'JET_A1' | 'DIESEL' | 'PETROL';
+export type InternalSaleMethod = 'CREDIT' | 'INTERNAL';
+export type InternalSaleService = 'DOM' | 'INTERNAL';
+export type InternalSaleSourceStation = 'ITP' | 'LFS' | 'AFS' | 'DEPOT';
+
+export interface InternalFuelSale {
+  id: string;
+  deliveryNumber: string;
+  operationalDate: string; // YYYY-MM-DD
+  customerName: string; // Default 'MACL'
+  department: string; // e.g. 'HVAC', 'ELECTRICAL', 'WATER SUPPLY', 'POWER HOUSE'
+  fuelType: InternalFuelType;
+  sourceStation?: InternalSaleSourceStation;
+  equipmentId?: string; // '-' when not required
+  method: InternalSaleMethod;
+  service: InternalSaleService;
+  volume: number;
+  eqOperator?: string; // '-' when omitted
+  officer: string;
+  remarks?: string;
+  externalLogId?: string;
+  externalLogSource?: 'OPERATIONS_LOG' | 'FILLING_STATION_LOG' | 'SUPABASE_ONLY';
+  createdById?: string;
+  createdByName?: string;
+  createdByRole?: string;
   createdAt?: string;
   updatedAt?: string;
 }

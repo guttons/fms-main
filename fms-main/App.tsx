@@ -29,6 +29,7 @@ const Seaplane = lazy(() => import('./components/Seaplane').then(m => ({ default
 const EquipmentStatus = lazy(() => import('./components/EquipmentStatus').then(m => ({ default: m.EquipmentStatus })));
 const MarineLoading = lazy(() => import('./components/MarineLoading').then(m => ({ default: m.MarineLoading })));
 const LfsAfs = lazy(() => import('./components/LfsAfs').then(m => ({ default: m.LfsAfs })));
+const InternalSales = lazy(() => import('./components/InternalSales').then(m => ({ default: m.InternalSales })));
 const Forecasting = lazy(() => import('./components/Forecasting').then(m => ({ default: m.Forecasting })));
 const FinanceModule = lazy(() => import('./components/FinanceModule').then(m => ({ default: m.FinanceModule })));
 const ExecutiveModule = lazy(() => import('./components/ExecutiveModule').then(m => ({ default: m.ExecutiveModule })));
@@ -1327,6 +1328,8 @@ const AppContextContent: React.FC<any> = ({
         return <Stock user={currentUser} />;
       case 'lfs-afs':
         return <LfsAfs user={currentUser} />;
+      case 'internal-sales':
+        return <InternalSales user={currentUser} />;
       case 'history':
         return <LogHistory user={currentUser} />;
       case 'performance':

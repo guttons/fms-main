@@ -23,7 +23,8 @@ import {
   Gauge,
   ClipboardCheck,
   TableProperties,
-  Building2
+  Building2,
+  ArrowLeftRight
 } from 'lucide-react';
 import { StockIcon } from '../components/StockIcon';
 import { roleService, PermissionMatrix } from '../services/roleService';
@@ -68,6 +69,7 @@ export const MODULE_NAV_MAP: Record<string, { label: string; icon: React.Element
   marine: { label: 'Tanker Discharge', icon: Anchor },
   seaplane: { label: 'Seaplane Ops', icon: Sailboat },
   'lfs-afs': { label: 'Filling Stations', icon: Fuel },
+  'internal-sales': { label: 'Internal Sales', icon: ArrowLeftRight },
   forecasting: { label: 'Forecasting & Trends', icon: TrendingUp },
   executive: { label: 'Executive Module', icon: Briefcase },
   'commercial-reports': { label: 'Commercial Reports', icon: Coins },
@@ -115,6 +117,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'qc-checks', label: 'Quality Control', icon: ClipboardCheck },
         { id: 'schedule', label: 'Schedule & Assign', icon: Calendar },
         { id: 'intoplane', label: 'Flight Refueling', icon: Plane },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
         { id: 'history', label: 'Log History', icon: History },
         { id: 'performance', label: 'Refueling Performance', icon: Gauge },
@@ -129,6 +132,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'marine-loading', label: 'Marine Loading', icon: Ship },
         { id: 'seaplane', label: 'Seaplane Ops', icon: Sailboat },
         { id: 'lfs-afs', label: 'Filling Stations', icon: Fuel },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'marine', label: 'Tanker Discharge', icon: Anchor },
         { id: 'equipment', label: 'Equipment Status', icon: Truck },
       ];
@@ -141,6 +145,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'marine-loading', label: 'Marine Provisioning', icon: Ship },
         { id: 'seaplane', label: 'Seaplane Oversight', icon: Sailboat },
         { id: 'lfs-afs', label: 'Filling Stations', icon: Fuel },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'marine', label: 'Marine Oversight', icon: Anchor },
         { id: 'forecasting', label: 'Stock Forecasting', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
@@ -154,6 +159,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'executive', label: 'Executive Module', icon: Briefcase },
         { id: 'forecasting', label: 'Forecasting & Trends', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'commercial-reports', label: 'Commercial Reports', icon: Coins },
         { id: 'finance', label: 'Finance & Billing', icon: Receipt },
       ];
@@ -163,6 +169,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'commercial-reports', label: 'Commercial Reports', icon: Coins },
         { id: 'forecasting', label: 'Forecasting & Trends', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'finance', label: 'Finance & Billing', icon: Receipt },
       ];
 
@@ -170,6 +177,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
       return [
         { id: 'finance', label: 'Finance & Billing', icon: Receipt },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'reports', label: 'Financial Reports', icon: FileText },
       ];
 
@@ -189,6 +197,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'performance', label: 'Refueling Performance', icon: Gauge },
         { id: 'forecasting', label: 'Forecasting', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'executive', label: 'Executive Module', icon: Briefcase },
         { id: 'commercial-reports', label: 'Commercial Reports', icon: Coins },
         { id: 'finance', label: 'Finance & Billing', icon: Receipt },
@@ -201,6 +210,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'forecasting', label: 'Forecasting & Trends', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
         { id: 'commercial-reports', label: 'Commercial Reports', icon: Coins },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'schedule', label: 'Flight Schedule', icon: Calendar },
         { id: 'history', label: 'Log History', icon: History },
       ];
@@ -216,6 +226,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'history', label: 'Log History', icon: History },
         { id: 'performance', label: 'Refueling Performance', icon: Gauge },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'forecasting', label: 'Forecasting', icon: TrendingUp },
       ];
 
@@ -236,6 +247,7 @@ const getBaseRoleMenuItems = (role?: UserRole): NavigationItem[] => {
         { id: 'marine-loading', label: 'Marine Loading', icon: Ship },
         { id: 'seaplane', label: 'Seaplane Oversight', icon: Sailboat },
         { id: 'lfs-afs', label: 'Filling Stations', icon: Fuel },
+        { id: 'internal-sales', label: 'Internal Sales', icon: ArrowLeftRight },
         { id: 'marine', label: 'Marine Oversight', icon: Anchor },
         { id: 'forecasting', label: 'Forecasting', icon: TrendingUp },
         { id: 'depot-reports', label: 'Fuel Reports', icon: BarChart3 },
